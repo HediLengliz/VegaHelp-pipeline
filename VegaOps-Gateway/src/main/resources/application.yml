@@ -1,0 +1,113 @@
+spring:
+  application:
+    name: VegaOps-Gateway
+  config:
+    import: optional:configserver:http://localhost:8888
+  cloud:
+    gateway:
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+      routes:
+        - id: identity-service
+          uri: lb://VEGAOPS-IDENTITY-SERVICE
+          predicates:
+            - Path=/api/v1/identity/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: identityServiceCB
+                fallbackUri: forward:/fallback/identiy
+        - id: identity-service-swagger
+          uri: lb://VEGAOPS-IDENTITY-SERVICE
+          predicates:
+            - Path=/identity/swagger-ui/**, /identity/v3/api-docs/**
+      filters:
+          - name: CircuitBreaker
+            args:
+              name: identityServiceCB
+              fallbackUri: forward:/fallback/identi
+#        - id: asset-service
+#          uri: lb://VEGAOPS-ASSET-SERVICE
+#          predicates:
+#            - Path=/api/v1/assets/**
+#        - id: bitlocker-service
+#          uri: lb://VEGAOPS-BITLOCKER-SERVICE
+#          predicates:
+#            - Path=/api/v1/bitlocker/**
+#        - id: ticket-service
+#          uri: lb://VEGAOPS-TICKET-SERVICE
+#          predicates:
+#            - Path=/api/v1/tickets/**
+#        - id: audit-service
+#          uri: lb://VEGAOPS-AUDIT-SERVICE
+#          predicates:
+#            - Path=/api/v1/audit/**
+#        - id: notification-service
+#          uri: lb://VEGAOPS-NOTIFICATION-SERVICE
+#          predicates:
+#            - Path=/api/v1/notifications/**
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins:
+              - "http://localhost:4200"
+              - "http://localhost:3000"
+              - "https://vegaops.company.local"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            allowedHeaders:
+              - "*"
+            allowCredentials: true
+  security:
+    oauth2:
+      jwt:
+        issuer-uri: http://localhost:8180/realms/vegaops
+        jwk-set-uri: http://localhost:8180/realms/vegaops/protocol/openid-connect/certs
+
+server:
+  port: 8080
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    prefer-ip-address: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  endpoint:
+    health:
+      show-details: when_authorized
+    gateway:
+      enabled: true
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10s
+    instances:
+      identityServiceCB:
+        baseConfig: default
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 10s
+
+logging:
+  level:
+    org.springframework.cloud.gateway: INFO
+    org.springframework.security: INFO

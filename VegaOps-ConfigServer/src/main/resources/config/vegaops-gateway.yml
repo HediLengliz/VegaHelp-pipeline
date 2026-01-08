@@ -1,0 +1,106 @@
+server:
+  port: 8080
+
+spring:
+  cloud:
+    gateway:
+      discovery:
+        locator:
+          enabled: true
+          lower-case-service-id: true
+
+
+      routes:
+        # Identity Service
+        - id: identity-service
+          uri: lb://VEGAOPS-IDENTITY-SERVICE
+          predicates:
+            - Path=/api/v1/identity/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: identityServiceCB
+                fallbackUri: forward:/fallback/identity
+
+#        # Asset Service (future)
+#        - id: asset-service
+#          uri: lb://VEGAOPS-ASSET-SERVICE
+#          predicates:
+#            - Path=/api/v1/assets/**
+#
+#        # Bitlocker Service (future)
+#        - id: bitlocker-service
+#          uri: lb://VEGAOPS-BITLOCKER-SERVICE
+#          predicates:
+#            - Path=/api/v1/bitlocker/**
+#
+#        # Ticket Service (future)
+#        - id: ticket-service
+#          uri: lb://VEGAOPS-TICKET-SERVICE
+#          predicates:
+#            - Path=/api/v1/tickets/**
+#
+#        # Audit Service (future)
+#        - id: audit-service
+#          uri: lb://VEGAOPS-AUDIT-SERVICE
+#          predicates:
+#            - Path=/api/v1/audit/**
+#
+#        # Notification Service (future)
+#        - id: notification-service
+#          uri: lb://VEGAOPS-NOTIFICATION-SERVICE
+#          predicates:
+#            - Path=/api/v1/notifications/**
+
+
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins:
+              - "http://localhost:4200"
+              - "http://localhost:3000"
+              - "https://vegaops.company.local"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - PATCH
+              - OPTIONS
+            allowedHeaders:
+              - "*"
+            exposedHeaders:
+              - "Authorization"
+              - "Content-Type"
+            allowCredentials: true
+            maxAge: 3600
+
+
+
+
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        waitDurationInOpenState: 10s
+        failureRateThreshold: 50
+        eventConsumerBufferSize: 10
+    instances:
+      identityServiceCB:
+        baseConfig: default
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 10s
+
+
+logging:
+  level:
+    org.springframework.cloud.gateway: INFO
+    org.springframework.security: DEBUG
+    io.github.resilience4j: DEBUG

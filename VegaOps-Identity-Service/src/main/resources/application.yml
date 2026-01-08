@@ -1,0 +1,63 @@
+spring:
+  application:
+    name: VegaOps-Identity-Service
+  config:
+    import: optional:configserver:http://localhost:8888
+    datasource:
+      url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:vegaops_identity}
+      username: ${DB_USERNAME:vegaops}
+      password: ${DB_PASSWORD:vegaOPS@159}
+      driver-class-name: org.postgresql.Driver
+    jpa:
+      hibernate:
+        ddl-auto: validate
+      show-sql: false
+      properties:
+        hibernate:
+          format_sql: true
+          dialect: org.hibernate.dialect.PostgreSQLDialect
+    flyway:
+      enabled: true
+      locations: classpath:db/migration
+      baseline-on-migrate: true
+    security:
+      oauth2:
+        resourceserver:
+          jwt:
+            issuer-uri: http://localhost:8180/realms/vegaops
+            jwk-set-uri: http://localhost:8180/realms/vegaops/protocol/openid-connect/certs
+server:
+  port: 8081
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  instance:
+    prefer-ip-address: true
+#    instance-id: ${spring.application.name}:${server.port}
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: when_authorized
+integration:
+#  superops:
+#    base-url: ${SUPEROPS_BASE_URL:https://api.superops.ai}
+#    api-key: ${SUPEROPS_API_KEY:}
+  msgraph:
+    tenant-id: ${AZURE_TENANT_ID:}
+    client-id: ${AZURE_CLIENT_ID:}
+    client-secret: ${AZURE_CLIENT_SECRET:}
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+logging:
+  level:
+    com.vegaops.identity: DEBUG
+    org.springframework.web: INFO
+    org.hibernate.SQL: DEBUG

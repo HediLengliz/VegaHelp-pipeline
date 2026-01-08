@@ -1,0 +1,141 @@
+version: '3.8'
+services:
+  postgres:
+     image: postgres:16-alpine
+     container_name: vegaops-postgres
+     environment:
+      POSTGRES_USER: vegaops
+      POSTGRES_PASSWORD: vegaOPS@159
+      POSTGRES_DB: vegaops
+     ports:
+       - "5432:5432"
+     volumes:
+       - postgres_data:/var/lib/postgresql/data
+       - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+     networks:
+       - vegaops-network
+     healthcheck:
+       test: ["CMD-SHELL","pg_isready -U vegaops"]
+       interval: 10s
+       timeout: 5s
+       retries: 5
+
+
+
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:23.0
+    container_name: vegaops-keycloak
+    environment:
+      KEYCLOAK_ADMIN : vegaadmin
+      KEYCLOAK_ADMIN_PASSWORD: vegaOPS@159
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: vegaops
+      KC_DB_PASSWORD: vegaOPS@159
+      KC_SPI_EMAIL_SENDER: maildev
+      KC_FEATURES: preview
+      KC_HEALTH_ENABLED: true
+    ports:
+      - "8180:8080"
+    command: start-dev
+    depends_on:
+       postgres:
+         condition: service_healthy
+    networks:
+      - vegaops-network
+
+
+  maildev:
+     image: maildev/maildev
+     container_name: vegaops-maildev
+     ports:
+       - "1080:1080"
+       - "1025:1025"
+     networks:
+       - vegaops-network
+
+  discovery:
+     build:
+       context: ./VegaOps-Discovery
+       dockerfile: Dockerfile
+     container_name: vegaops-discovery
+     ports:
+       - "8671:8761"
+     networks:
+       - vegaops-network
+     healthcheck:
+       test: [ "CMD", "curl", "-f", "http://localhost:8761/actuator/health" ]
+       interval: 10s
+       timeout: 5s
+       retries: 5
+
+  config:
+    build:
+      context: ./VegaOps-ConfigServer
+      dockerfile: Dockerfile
+    container_name: vegaops-config
+    ports:
+      - "8888:8888"
+    environment:
+       EUREKA_URL: http://discovery:8761/eureka/
+    depends_on:
+       discovery:
+         condition: service_healthy
+    networks:
+      - vegaops-network
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8888/actuator/health" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  gateway:
+    build:
+      context: ./VegaOps-Gateway
+      dockerfile: Dockerfile
+    container_name: vegaops-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      EUREKA:_URL: http://discovery:8761/eureka/
+      CONFIG_URL: http://config:8888
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_REALM: vegaops
+    depends_on:
+       config:
+         condition: service_healthy
+    networks:
+      - vegaops-network
+
+  identity-service:
+    build:
+      context: ./VegaOps-Identity-Service
+      dockerfile: Dockerfile
+    container_name: vegaops-identity
+    ports:
+      - "8081:8081"
+    environment:
+      EUREKA_URL: http://discovery:8761/eureka/
+      CONFIG_URL: http://config:8888
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: vegaops_identity
+      DB_USERNAME: vegaops
+      DB_PASSWORD: vegaOPS@159
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_REALM: vegaops
+    depends_on:
+      config:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    networks:
+      - vegaops-network
+
+networks:
+   vegaops-network:
+     driver: bridge
+volumes:
+  postgres_data:
+

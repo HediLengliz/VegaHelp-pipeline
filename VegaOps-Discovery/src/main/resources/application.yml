@@ -1,0 +1,36 @@
+spring:
+   application:
+     name: VegaOps-Discovery
+server:
+  port: 8761
+eureka:
+  instance:
+    hostname: localhost
+  client:
+    # Don't register itself as a client
+    register-with-eureka: false
+    # Don't fetch registry (it IS the registry)
+    fetch-registry: false
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  server:
+    # Disable self-preservation for development
+    enable-self-preservation: false
+    # Faster eviction of unavailable services (dev only)
+    eviction-interval-timer-in-ms: 5000
+
+# Actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+# Logging
+logging:
+  level:
+    com.netflix.eureka: WARN
+    com.netflix.discovery: WARN
