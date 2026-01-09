@@ -125,6 +125,10 @@ services:
       DB_PASSWORD: vegaOPS@159
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_REALM: vegaops
+      MSGRAPH_ENABLED: "true"
+      AZURE_TENANT_ID: 1b87de2a-bf6b-495c-94a4-0a3291bad360
+      AZURE_CLIENT_ID: 17f91fd9-540a-482e-a6e4-3577240cadb4
+      AZURE_CLIENT_SECRET: gYS8Q~uBTXxZG515EH5.6R7hRWDmX4d1DFsHaboj
     depends_on:
       config:
         condition: service_healthy

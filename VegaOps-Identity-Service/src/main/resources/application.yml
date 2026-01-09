@@ -44,10 +44,20 @@ management:
     health:
       show-details: when_authorized
 integration:
-#  superops:
-#    base-url: ${SUPEROPS_BASE_URL:https://api.superops.ai}
-#    api-key: ${SUPEROPS_API_KEY:}
+  superops:
+    enabled: ${SUPEROPS_ENABLED:false}
+    api-url: https://api.superops.ai/graphql
+    org-id: ${SUPEROPS_ORG_ID:}
+    base-url: ${SUPEROPS_BASE_URL:https://api.superops.ai}
+    api-key: ${SUPEROPS_API_KEY:}
+    dc-asset-id: ${SUPEROPS_DC_ASSET_ID:}
+    timeout: 60
+    scripts:
+      unlock-account: ${SUPEROPS_SCRIPT_UNLOCK:}      # Script ID from SuperOps
+      get-user-status: ${SUPEROPS_SCRIPT_STATUS:}     # Script ID from SuperOps
+      reset-password: ${SUPEROPS_SCRIPT_RESET_PWD:}   # Script ID from SuperOps
   msgraph:
+    enabled: ${MSGRAPH_ENABLED:false}
     tenant-id: ${AZURE_TENANT_ID:}
     client-id: ${AZURE_CLIENT_ID:}
     client-secret: ${AZURE_CLIENT_SECRET:}
