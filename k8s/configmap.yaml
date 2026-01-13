@@ -1,0 +1,45 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vegaops-config
+  namespace: vegaops
+data:
+  # Database
+  DB_HOST: "postgres"
+  DB_PORT: "5432"
+  DB_USERNAME: "vegaops"
+
+  # Eureka
+  EUREKA_URL: "http://discovery:8761/eureka/"
+
+  # Config Server
+  CONFIG_URL: "http://config:8888"
+
+  # Keycloak
+  KEYCLOAK_URL: "http://keycloak:8081"
+  KEYCLOAK_REALM: "vegaops"
+
+  # Kafka
+  KAFKA_SERVERS: "kafka:9092"
+
+  # Elasticsearch
+  ELASTICSEARCH_URI: "http://elasticsearch:9200"
+
+  # Mail
+  MAIL_HOST: "maildev"
+  MAIL_PORT: "1025"
+
+  # Spring DevTools (for hot reload)
+  SPRING_DEVTOOLS_RESTART_ENABLED: "true"
+  SPRING_DEVTOOLS_LIVERELOAD_ENABLED: "true"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: vegaops-secrets
+  namespace: vegaops
+type: Opaque
+stringData:
+  DB_PASSWORD: "vegaOPS@159"
+  POSTGRES_PASSWORD: "vegaOPS@159"
+

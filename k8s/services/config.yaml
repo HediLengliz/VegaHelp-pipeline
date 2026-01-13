@@ -1,0 +1,43 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: config
+  namespace: vegaops
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: config
+  template:
+    metadata:
+      labels:
+        app: config
+    spec:
+      containers:
+        - name: config
+          image: vegaops-config:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8888
+          envFrom:
+            - configMapRef:
+                name: vegaops-config
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8888
+            initialDelaySeconds: 30
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: config
+  namespace: vegaops
+spec:
+  selector:
+    app: config
+  ports:
+    - port: 8888
+      targetPort: 8888
+

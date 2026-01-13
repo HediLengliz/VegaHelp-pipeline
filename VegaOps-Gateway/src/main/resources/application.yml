@@ -2,7 +2,7 @@ spring:
   application:
     name: VegaOps-Gateway
   config:
-    import: optional:configserver:http://localhost:8888
+    import: optional:configserver:${CONFIG_URL:http://localhost:8888}
   cloud:
     gateway:
       discovery:
@@ -18,36 +18,34 @@ spring:
             - name: CircuitBreaker
               args:
                 name: identityServiceCB
-                fallbackUri: forward:/fallback/identiy
+                fallbackUri: forward:/fallback/identity
         - id: identity-service-swagger
           uri: lb://VEGAOPS-IDENTITY-SERVICE
           predicates:
             - Path=/identity/swagger-ui/**, /identity/v3/api-docs/**
-      filters:
-          - name: CircuitBreaker
-            args:
-              name: identityServiceCB
-              fallbackUri: forward:/fallback/identi
-#        - id: asset-service
-#          uri: lb://VEGAOPS-ASSET-SERVICE
-#          predicates:
-#            - Path=/api/v1/assets/**
-#        - id: bitlocker-service
-#          uri: lb://VEGAOPS-BITLOCKER-SERVICE
-#          predicates:
-#            - Path=/api/v1/bitlocker/**
-#        - id: ticket-service
-#          uri: lb://VEGAOPS-TICKET-SERVICE
-#          predicates:
-#            - Path=/api/v1/tickets/**
-#        - id: audit-service
-#          uri: lb://VEGAOPS-AUDIT-SERVICE
-#          predicates:
-#            - Path=/api/v1/audit/**
-#        - id: notification-service
-#          uri: lb://VEGAOPS-NOTIFICATION-SERVICE
-#          predicates:
-#            - Path=/api/v1/notifications/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: identityServiceCB
+                fallbackUri: forward:/fallback/identity
+        - id: ticket-service
+          uri: lb://VEGAOPS-TICKET-SERVICE
+          predicates:
+            - Path=/ticketservice/**, /api/v1/tickets/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: ticketServiceCB
+                fallbackUri: forward:/fallback/ticket
+        - id: audit-service
+          uri: lb://VEGAOPS-AUDIT-SERVICE
+          predicates:
+            - Path=/auditservice/**, /api/v1/audit/**, /complianceservice/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: auditServiceCB
+                fallbackUri: forward:/fallback/audit
       globalcors:
         cors-configurations:
           '[/**]':
@@ -66,9 +64,10 @@ spring:
             allowCredentials: true
   security:
     oauth2:
-      jwt:
-        issuer-uri: http://localhost:8180/realms/vegaops
-        jwk-set-uri: http://localhost:8180/realms/vegaops/protocol/openid-connect/certs
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:vegaops}
+          jwk-set-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:vegaops}/protocol/openid-connect/certs
 
 server:
   port: 8080
@@ -76,7 +75,7 @@ server:
 eureka:
   client:
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
   instance:
     prefer-ip-address: true
 
@@ -101,6 +100,10 @@ resilience4j:
         waitDurationInOpenState: 10s
     instances:
       identityServiceCB:
+        baseConfig: default
+      ticketServiceCB:
+        baseConfig: default
+      auditServiceCB:
         baseConfig: default
   timelimiter:
     configs:

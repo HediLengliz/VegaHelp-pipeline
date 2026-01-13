@@ -1,0 +1,148 @@
+apiVersion: skaffold/v4beta6
+kind: Config
+metadata:
+  name: vegaops
+
+# Build configuration
+build:
+  local:
+    push: false  # Don't push to registry, use local images
+    useBuildkit: true
+  artifacts:
+    - image: vegaops-discovery
+      context: VegaOps-Discovery
+      docker:
+        dockerfile: Dockerfile
+      sync:
+        manual:
+          - src: "src/**/*.java"
+            dest: /app
+          - src: "src/**/*.yml"
+            dest: /app
+          - src: "src/**/*.yaml"
+            dest: /app
+          - src: "src/**/*.properties"
+            dest: /app
+
+    - image: vegaops-config
+      context: VegaOps-ConfigServer
+      docker:
+        dockerfile: Dockerfile
+      sync:
+        manual:
+          - src: "src/**/*.java"
+            dest: /app
+          - src: "src/**/*.yml"
+            dest: /app
+
+    - image: vegaops-gateway
+      context: VegaOps-Gateway
+      docker:
+        dockerfile: Dockerfile
+      sync:
+        manual:
+          - src: "src/**/*.java"
+            dest: /app
+          - src: "src/**/*.yml"
+            dest: /app
+
+    - image: vegaops-identity-service
+      context: VegaOps-Identity-Service
+      docker:
+        dockerfile: Dockerfile
+      sync:
+        manual:
+          - src: "src/**/*.java"
+            dest: /app
+          - src: "src/**/*.yml"
+            dest: /app
+          - src: "src/**/*.sql"
+            dest: /app
+
+    - image: vegaops-ticket-service
+      context: VegaOps-Ticket-Service
+      docker:
+        dockerfile: Dockerfile
+      sync:
+        manual:
+          - src: "src/**/*.java"
+            dest: /app
+          - src: "src/**/*.yml"
+            dest: /app
+
+    - image: vegaops-audit-service
+      context: VegaOps-Audit-Service
+      docker:
+        dockerfile: Dockerfile
+      sync:
+        manual:
+          - src: "src/**/*.java"
+            dest: /app
+          - src: "src/**/*.yml"
+            dest: /app
+
+# Deploy configuration
+deploy:
+  kubectl:
+    manifests:
+      - k8s/namespace.yaml
+      - k8s/configmap.yaml
+      - k8s/infrastructure/*.yaml
+      - k8s/services/*.yaml
+
+# Development profiles
+profiles:
+  # Development profile with hot reload
+  - name: dev
+    activation:
+      - command: dev
+    build:
+      local:
+        push: false
+    deploy:
+      kubectl:
+        manifests:
+          - k8s/namespace.yaml
+          - k8s/configmap.yaml
+          - k8s/infrastructure/*.yaml
+          - k8s/services/*.yaml
+
+  # Infrastructure only (for starting dependencies first)
+  - name: infra
+    deploy:
+      kubectl:
+        manifests:
+          - k8s/namespace.yaml
+          - k8s/configmap.yaml
+          - k8s/infrastructure/*.yaml
+
+  # Services only (after infrastructure is ready)
+  - name: services
+    deploy:
+      kubectl:
+        manifests:
+          - k8s/services/*.yaml
+
+# Port forwarding for local development
+portForward:
+  - resourceType: service
+    resourceName: discovery-external
+    namespace: vegaops
+    port: 8761
+    localPort: 8761
+  - resourceType: service
+    resourceName: gateway
+    namespace: vegaops
+    port: 8080
+    localPort: 8080
+  - resourceType: service
+    resourceName: identity-service-external
+    namespace: vegaops
+    port: 8081
+    localPort: 8081
+  - resourceType: service
+    resourceName: keycloak-external
+    namespace: vegaops
+    port: 8180
+    localPort: 8180
+

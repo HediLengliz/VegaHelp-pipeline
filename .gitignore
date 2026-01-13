@@ -31,3 +31,10 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Large binaries
+tools/minikube-linux-amd64
+tools/*.exe
+tools/*.bin
+*.tar.gz
+*.zip

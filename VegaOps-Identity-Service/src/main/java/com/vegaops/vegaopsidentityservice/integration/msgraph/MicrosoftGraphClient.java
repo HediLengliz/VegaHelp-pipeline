@@ -2,15 +2,14 @@ package com.vegaops.vegaopsidentityservice.integration.msgraph;
 
 import com.azure.identity.ClientSecretCredential;
 import com.azure.identity.ClientSecretCredentialBuilder;
-
+import com.microsoft.graph.authentication.TokenCredentialAuthProvider;
 import com.microsoft.graph.models.PasswordProfile;
+import com.microsoft.graph.models.User;
 import com.microsoft.graph.requests.GraphServiceClient;
-import com.vegaops.vegaopsidentityservice.domain.entity.User;
 import com.vegaops.vegaopsidentityservice.dto.response.SessionResponse;
 import jakarta.annotation.PostConstruct;
-import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -19,14 +18,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import static io.netty.util.ResourceLeakDetector.isEnabled;
-
 @Component
 @Slf4j
 public class MicrosoftGraphClient {
 
-
-    private GraphServiceClient graphClient;
+    private GraphServiceClient<okhttp3.Request> graphClient;
 
     @Value("${integration.msgraph.tenant-id:}")
     private String tenantId;
@@ -50,7 +46,13 @@ public class MicrosoftGraphClient {
                         .clientSecret(clientSecret)
                         .build();
 
-                graphClient = new GraphServiceClient(credential, "https://graph.microsoft.com/.default");
+                List<String> scopes = List.of("https://graph.microsoft.com/.default");
+                TokenCredentialAuthProvider authProvider = new TokenCredentialAuthProvider(scopes, credential);
+
+                graphClient = GraphServiceClient.builder()
+                        .authenticationProvider(authProvider)
+                        .buildClient();
+
                 log.info("Microsoft Graph client initialized successfully");
             } catch (Exception e) {
                 log.error("Failed to initialize Microsoft Graph client: {}", e.getMessage());
@@ -60,11 +62,11 @@ public class MicrosoftGraphClient {
         }
     }
 
-
-     //Reset user password via Microsoft Graph API
-
+    /**
+     * Reset user password via Microsoft Graph API
+     */
     public boolean resetPassword(String userId, String newPassword, boolean forceChangeOnNextLogin) {
-        if (!isEnabled()) {
+        if (!isClientEnabled()) {
             log.warn("Graph client not enabled, simulating password reset for: {}", userId);
             return true; // Simulate success for development
         }
@@ -73,13 +75,15 @@ public class MicrosoftGraphClient {
             log.info("Resetting password via MS Graph for user: {}", userId);
 
             PasswordProfile passwordProfile = new PasswordProfile();
-            passwordProfile.setPassword(newPassword);
-            passwordProfile.setForceChangePasswordNextSignIn(forceChangeOnNextLogin);
+            passwordProfile.password = newPassword;
+            passwordProfile.forceChangePasswordNextSignIn = forceChangeOnNextLogin;
 
             User user = new User();
-            user.setPasswordProfile(passwordProfile);
+            user.passwordProfile = passwordProfile;
 
-            graphClient.users().byUserId(userId).patch(user);
+            graphClient.users(userId)
+                    .buildRequest()
+                    .patch(user);
 
             log.info("Password reset successful for user: {}", userId);
             return true;
@@ -90,40 +94,54 @@ public class MicrosoftGraphClient {
         }
     }
 
-
-     //Reset MFA methods via Microsoft Graph API
-
-    public boolean resetPassword(String userId, String newPassword, boolean forceChangeOnNextLogin) {
-        if (!isEnabled()) {
-            log.warn("Graph client not enabled, simulating password reset for: {}", userId);
+    /**
+     * Reset MFA methods via Microsoft Graph API
+     */
+    public boolean resetMfa(String userId) {
+        if (!isClientEnabled()) {
+            log.warn("Graph client not enabled, simulating MFA reset for: {}", userId);
             return true; // Simulate success for development
         }
 
         try {
-            log.info("Resetting password via MS Graph for user: {}", userId);
+            log.info("Resetting MFA via MS Graph for user: {}", userId);
 
-            PasswordProfile passwordProfile = new PasswordProfile();
-            passwordProfile.setPassword(newPassword);
-            passwordProfile.setForceChangePasswordNextSignIn(forceChangeOnNextLogin);
+            // Delete all authentication methods for the user
+            // This forces them to re-register MFA
+            var authMethods = graphClient.users(userId)
+                    .authentication()
+                    .methods()
+                    .buildRequest()
+                    .get();
 
-            User user = new User();
-            user.setPasswordProfile(passwordProfile);
+            if (authMethods != null && authMethods.getCurrentPage() != null) {
+                for (var method : authMethods.getCurrentPage()) {
+                    try {
+                        graphClient.users(userId)
+                                .authentication()
+                                .methods(method.id)
+                                .buildRequest()
+                                .delete();
+                    } catch (Exception e) {
+                        log.warn("Could not delete auth method {}: {}", method.id, e.getMessage());
+                    }
+                }
+            }
 
-            graphClient.users().byUserId(userId).patch(user);
-
-            log.info("Password reset successful for user: {}", userId);
+            log.info("MFA reset successful for user: {}", userId);
             return true;
 
         } catch (Exception e) {
-            log.error("Failed to reset password for user {}: {}", userId, e.getMessage());
+            log.error("Failed to reset MFA for user {}: {}", userId, e.getMessage());
             return false;
         }
     }
 
-
-     //Get active sign-in sessions
+    /**
+     * Get active sign-in sessions
+     */
     public List<SessionResponse.SessionInfo> getActiveSessions(String userId) {
-        if (!isEnabled()) {
+        if (!isClientEnabled()) {
             log.warn("Graph client not enabled, returning empty sessions for: {}", userId);
             return Collections.emptyList();
         }
@@ -131,23 +149,23 @@ public class MicrosoftGraphClient {
         try {
             log.info("Getting active sessions via MS Graph for user: {}", userId);
 
-            var signInActivities = graphClient.users()
-                    .byUserId(userId)
+            User user = graphClient.users(userId)
+                    .buildRequest()
+                    .select("signInActivity")
                     .get();
 
             List<SessionResponse.SessionInfo> sessions = new ArrayList<>();
 
-            // Get sign-in activity
-            if (signInActivities != null && signInActivities.getSignInActivity() != null) {
-                var activity = signInActivities.getSignInActivity();
+            if (user != null && user.signInActivity != null) {
+                var activity = user.signInActivity;
 
                 SessionResponse.SessionInfo session = SessionResponse.SessionInfo.builder()
                         .sessionId("current")
                         .deviceInfo("Last Sign-In")
                         .ipAddress("N/A")
                         .location("N/A")
-                        .createdAt(toLocalDateTime(activity.getLastSignInDateTime()))
-                        .lastActivity(toLocalDateTime(activity.getLastNonInteractiveSignInDateTime()))
+                        .createdAt(toLocalDateTime(activity.lastSignInDateTime))
+                        .lastActivity(toLocalDateTime(activity.lastNonInteractiveSignInDateTime))
                         .build();
 
                 sessions.add(session);
@@ -162,10 +180,11 @@ public class MicrosoftGraphClient {
         }
     }
 
-
-    //Revoke all sign-in sessions
+    /**
+     * Revoke all sign-in sessions
+     */
     public boolean revokeAllSessions(String userId) {
-        if (!isEnabled()) {
+        if (!isClientEnabled()) {
             log.warn("Graph client not enabled, simulating session revocation for: {}", userId);
             return true;
         }
@@ -174,9 +193,9 @@ public class MicrosoftGraphClient {
             log.info("Revoking all sessions via MS Graph for user: {}", userId);
 
             // Revoke all refresh tokens - forces re-authentication
-            graphClient.users()
-                    .byUserId(userId)
+            graphClient.users(userId)
                     .revokeSignInSessions()
+                    .buildRequest()
                     .post();
 
             log.info("All sessions revoked for user: {}", userId);
@@ -187,15 +206,19 @@ public class MicrosoftGraphClient {
             return false;
         }
     }
+
+    /**
+     * Get user by ID
+     */
     public User getUser(String userId) {
-        if (!isEnabled()) {
+        if (!isClientEnabled()) {
             log.warn("Graph client not enabled");
             return null;
         }
 
         try {
-            return graphClient.users()
-                    .byUserId(userId)
+            return graphClient.users(userId)
+                    .buildRequest()
                     .get();
         } catch (Exception e) {
             log.error("Failed to get user {}: {}", userId, e.getMessage());
@@ -203,31 +226,32 @@ public class MicrosoftGraphClient {
         }
     }
 
-
-     //check if user account is locked
-
+    /**
+     * Check if user account is locked
+     */
     public boolean isAccountLocked(String userId) {
-        if (!isEnabled()) {
+        if (!isClientEnabled()) {
             return false;
         }
 
         try {
-            User user = graphClient.users()
-                    .byUserId(userId)
+            User user = graphClient.users(userId)
+                    .buildRequest()
+                    .select("accountEnabled")
                     .get();
 
-            return user != null && Boolean.FALSE.equals(user.getAccountEnabled());
+            return user != null && Boolean.FALSE.equals(user.accountEnabled);
         } catch (Exception e) {
             log.error("Failed to check lock status for user {}: {}", userId, e.getMessage());
             return false;
         }
     }
 
-
-     //Unlock user account (enable account)
-
+    /**
+     * Unlock user account (enable account)
+     */
     public boolean unlockAccount(String userId) {
-        if (!isEnabled()) {
+        if (!isClientEnabled()) {
             log.warn("Graph client not enabled, simulating unlock for: {}", userId);
             return true;
         }
@@ -236,9 +260,11 @@ public class MicrosoftGraphClient {
             log.info("Unlocking account via MS Graph for user: {}", userId);
 
             User user = new User();
-            user.setAccountEnabled(true);
+            user.accountEnabled = true;
 
-            graphClient.users().byUserId(userId).patch(user);
+            graphClient.users(userId)
+                    .buildRequest()
+                    .patch(user);
 
             log.info("Account unlocked for user: {}", userId);
             return true;
@@ -249,16 +275,16 @@ public class MicrosoftGraphClient {
         }
     }
 
-
-     //Check if Graph client is enabled and configured
-
-    private boolean isEnabled() {
+    /**
+     * Check if Graph client is enabled and configured
+     */
+    private boolean isClientEnabled() {
         return enabled && graphClient != null;
     }
 
-
-     //Convert OffsetDateTime to LocalDateTime
-
+    /**
+     * Convert OffsetDateTime to LocalDateTime
+     */
     private LocalDateTime toLocalDateTime(OffsetDateTime offsetDateTime) {
         if (offsetDateTime == null) {
             return null;

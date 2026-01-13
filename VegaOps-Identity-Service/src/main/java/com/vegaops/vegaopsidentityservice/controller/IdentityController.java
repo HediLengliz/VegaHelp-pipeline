@@ -19,7 +19,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/api/v1/identity")
+@RequestMapping("/identity")
 @RequiredArgsConstructor
 @Tag(name = "Identity Management", description = "AD Unlock, Password Reset, MFA Reset, Session Management")
 public class IdentityController {

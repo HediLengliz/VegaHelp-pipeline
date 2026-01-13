@@ -29,13 +29,20 @@ public class SecurityConfig {
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        // Public endpoints
-                        .requestMatchers("/actuator/health", "/actuator/info").permitAll()
-                        .requestMatchers("/api/v1/identity/health").permitAll()
-                        .requestMatchers("/swagger-ui/**", "/v3/api-docs/**").permitAll()
+                        // Public endpoints - Health & Actuator
+                        .requestMatchers("/actuator/**").permitAll()
+                        .requestMatchers("/identity/health").permitAll()
+
+                        // Swagger UI & OpenAPI - Allow all variations
+                        .requestMatchers("/swagger-ui/**").permitAll()
+                        .requestMatchers("/swagger-ui.html").permitAll()
+                        .requestMatchers("/swagger-resources/**").permitAll()
+                        .requestMatchers("/v3/api-docs/**").permitAll()
+                        .requestMatchers("/v3/api-docs").permitAll()
+                        .requestMatchers("/webjars/**").permitAll()
 
                         // Protected endpoints
-                        .requestMatchers("/api/v1/identity/**").authenticated()
+                        .requestMatchers("/identity/**").authenticated()
 
                         .anyRequest().authenticated()
                 )

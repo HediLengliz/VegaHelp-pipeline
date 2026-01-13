@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: identity-service
+  namespace: vegaops
+  labels:
+    app: identity-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: identity-service
+  template:
+    metadata:
+      labels:
+        app: identity-service
+    spec:
+      containers:
+        - name: identity-service
+          image: vegaops-identity-service:latest
+          imagePullPolicy: Never
+          ports:
+            - containerPort: 8081
+          envFrom:
+            - configMapRef:
+                name: vegaops-config
+          env:
+            - name: DB_NAME
+              value: "vegaops_identity"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: vegaops-secrets
+                  key: DB_PASSWORD
+            # Enable Spring DevTools for hot reload
+            - name: SPRING_DEVTOOLS_RESTART_ENABLED
+              value: "true"
+            - name: SPRING_DEVTOOLS_REMOTE_SECRET
+              value: "vegaops-secret"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8081
+            initialDelaySeconds: 60
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: identity-service
+  namespace: vegaops
+spec:
+  selector:
+    app: identity-service
+  ports:
+    - port: 8081
+      targetPort: 8081
+---
+# External access for development
+apiVersion: v1
+kind: Service
+metadata:
+  name: identity-service-external
+  namespace: vegaops
+spec:
+  selector:
+    app: identity-service
+  ports:
+    - port: 8081
+      targetPort: 8081
+  type: NodePort
+

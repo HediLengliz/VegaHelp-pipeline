@@ -34,10 +34,10 @@
 		<module>VegaOps-ConfigServer</module>
 		<module>VegaOps-Gateway</module>
 		<module>VegaOps-Identity-Service</module>
+        <module>VegaOps-Audit-Service</module>
+		<module>VegaOps-Ticket-Service</module>
 		<!-- <module>aura-asset-service</module> -->
 		<!-- <module>aura-bitlocker-service</module> -->
-		<!-- <module>aura-ticket-service</module> -->
-		<!-- <module>aura-audit-service</module> -->
 		<!-- <module>aura-notification-service</module> -->
 	</modules>
 	<properties>

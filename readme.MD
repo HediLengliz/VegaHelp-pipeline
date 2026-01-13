@@ -4,7 +4,14 @@
 [![Java](https://img.shields.io/badge/Java-17-orange.svg)](https://www.oracle.com/java/)
 [![Spring Cloud](https://img.shields.io/badge/Spring%20Cloud-2024.0.0-blue.svg)](https://spring.io/projects/spring-cloud)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791.svg)](https://www.postgresql.org/)
+[![Elasticsearch](https://img.shields.io/badge/Elasticsearch-8.11-005571.svg)](https://www.elastic.co/)
 [![Keycloak](https://img.shields.io/badge/Keycloak-23.0-4D4D4D.svg)](https://www.keycloak.org/)
+[![Docker](https://img.shields.io/badge/Docker-24.0-2496ED.svg)](https://www.docker.com/)
+[![Kubernetes](https://img.shields.io/badge/Kubernetes-1.28-326CE5.svg)](https://kubernetes.io/)
+[![Minikube](https://img.shields.io/badge/Minikube-1.32-0099FF.svg)](https://minikube.sigs.k8s.io/docs/)
+[![Apache Kafka](https://img.shields.io/badge/Apache%20Kafka-3.6-231F20.svg)](https://kafka.apache.org/)
+[![React JS](https://img.shields.io/badge/ReactJS-18.2-61DAFB.svg)](https://reactjs.org/)
+[![Maven](https://img.shields.io/badge/Maven-3.8+-C71A36.svg)](https://maven.apache.org/)
 
 ## 📋 Table of Contents
 - [Overview](#overview)
@@ -12,8 +19,16 @@
 - [Features](#features)
 - [Technology Stack](#technology-stack)
 - [Microservices](#microservices)
+  - [Discovery Service](#1-vegaops-discovery-service-registry)
+  - [Config Server](#2-vegaops-configserver-configuration-management)
+  - [Gateway](#3-vegaops-gateway-api-gateway)
+  - [Identity Service](#4-vegaops-identity-service-core-service)
+  - [Ticket Service](#5-vegaops-ticket-service-helpdesk)
+  - [Audit Service](#6-vegaops-audit-service-compliance--logging)
 - [Prerequisites](#prerequisites)
 - [Installation & Setup](#installation--setup)
+  - [Docker Compose](#3-start-infrastructure-with-docker-compose)
+  - [Kubernetes (Minikube)](#kubernetes-deployment-minikube)
 - [Configuration](#configuration)
 - [API Documentation](#api-documentation)
 - [Security](#security)
@@ -23,7 +38,6 @@
 - [Development Guide](#development-guide)
 - [Deployment](#deployment)
 - [Troubleshooting](#troubleshooting)
-- [Future Enhancements](#future-enhancements)
 - [License](#license)
 
 ## 🎯 Overview
@@ -50,13 +64,21 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 │        Routing, Load Balancing, Circuit Breaking                │
 └────────────────────────┬────────────────────────────────────────┘
                          │
-        ┌────────────────┼────────────────┐
-        │                │                │
-┌───────▼───────┐ ┌─────▼──────┐ ┌──────▼───────┐
-│   Identity    │ │   Asset    │ │   Ticket     │
-│   Service     │ │  Service   │ │   Service    │
-│  (Port 8081)  │ │  (Future)  │ │  (Future)    │
-└───────┬───────┘ └────────────┘ └──────────────┘
+        ┌────────────────┼────────────────┬────────────────┐
+        │                │                │                │
+┌───────▼───────┐ ┌─────▼──────┐ ┌──────▼───────┐ ┌──────▼───────┐
+│   Identity    │ │   Ticket   │ │    Audit     │ │    Asset     │
+│   Service     │ │  Service   │ │   Service    │ │   Service    │
+│  (Port 8081)  │ │ (Port 8082)│ │  (Port 8083) │ │   (Future)   │
+└───────┬───────┘ └─────┬──────┘ └──────┬───────┘ └──────────────┘
+        │               │               │
+        │     ┌─────────┴───────────────┴─────────┐
+        │     │                                   │
+        │     ▼                                   ▼
+        │  ┌──────────────────────┐    ┌──────────────────────┐
+        ├─►│    PostgreSQL        │    │    Elasticsearch     │
+        │  │    (Port 5432)       │    │    (Port 9200)       │
+        │  └──────────────────────┘    └──────────────────────┘
         │
         │     ┌──────────────────────┐
         ├────►│   Config Server      │
@@ -68,15 +90,15 @@ VegaOps follows a **microservices architecture** pattern with the following comp
         │     │  (Eureka: 8761)      │
         │     └──────────────────────┘
         │
-        │     ┌──────────────────────┐
-        ├────►│    PostgreSQL        │
-        │     │    (Port 5432)       │
-        │     └──────────────────────┘
+        │     ┌──────────────────────┐    ┌──────────────────────┐
+        ├────►│     Keycloak         │    │   Kafka/Zookeeper    │
+        │     │    (Port 8180)       │    │    (Port 9092)       │
+        │     └──────────────────────┘    └──────────────────────┘
         │
-        │     ┌──────────────────────┐
-        └────►│     Keycloak         │
-              │    (Port 8180)       │
-              └──────────────────────┘
+        │     ┌──────────────────────┐    ┌──────────────────────┐
+        └────►│       Redis          │    │      MailDev         │
+              │    (Port 6379)       │    │    (Port 1080)       │
+              └──────────────────────┘    └──────────────────────┘
 ```
 
 ### Architecture Patterns Used
@@ -91,25 +113,47 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 
 ### Current Features (v0.0.1-SNAPSHOT)
 
-#### Identity Management Service
-- **Active Directory Account Unlock**: Unlock locked user accounts
+#### Identity Management Service (Port 8081)
+- **Active Directory Account Unlock**: Unlock locked user accounts via Microsoft Graph API
 - **Password Reset**: Generate temporary passwords with configurable complexity
 - **MFA Reset**: Reset multi-factor authentication for users
 - **Session Management**: View and terminate active user sessions
 - **User Status Queries**: Check account status, lockout information, and session details
+- **Microsoft Graph API Integration**: Full Azure AD integration
+- **SuperOps RMM Integration**: Remote script execution on domain controllers
 - **Comprehensive Audit Logging**: Track all identity operations with full context
 
+#### Ticket Management Service (Port 8082)
+- **Ticket CRUD Operations**: Create, read, update, delete support tickets
+- **Ticket Categories**: PASSWORD_RESET, MFA_ISSUES, ACCOUNT_UNLOCK, ACCESS_REQUEST, GENERAL_INQUIRY, HARDWARE, SOFTWARE
+- **Priority Levels**: LOW, MEDIUM, HIGH, CRITICAL
+- **Ticket Status Workflow**: OPEN → IN_PROGRESS → PENDING → RESOLVED → CLOSED → CANCELLED
+- **Ticket Assignment**: Assign tickets to IT staff members
+- **Comment System**: Add comments and updates to tickets
+- **SLA Tracking**: Track ticket resolution times
+- **Scheduled Tasks**: Automatic escalation and reminder jobs
+- **Kafka Integration**: Event-driven ticket notifications
+
+#### Audit Service (Port 8083)
+- **Dual Storage**: PostgreSQL for structured data, Elasticsearch for full-text search
+- **Audit Log Search**: Advanced search with date range filtering
+- **Compliance Reporting**: Generate audit reports for compliance
+- **Action Types**: USER_UNLOCK, PASSWORD_RESET, MFA_RESET, SESSION_TERMINATE, USER_STATUS_CHECK
+- **High-Risk Action Tracking**: Flag and monitor sensitive operations
+- **Retention Policies**: Configurable log retention periods
+- **Real-time Indexing**: Elasticsearch integration for fast queries
+
 #### Infrastructure Services
-- **Service Discovery**: Automatic service registration and health monitoring
-- **API Gateway**: Single entry point with intelligent routing
-- **Centralized Configuration**: Dynamic configuration management without restarts
-- **OAuth 2.0 Security**: Token-based authentication and authorization
+- **Service Discovery**: Automatic service registration and health monitoring (Eureka)
+- **API Gateway**: Single entry point with intelligent routing (Spring Cloud Gateway)
+- **Centralized Configuration**: Dynamic configuration management without restarts (Config Server)
+- **OAuth 2.0 Security**: Token-based authentication and authorization (Keycloak)
+- **Event Messaging**: Kafka for event-driven architecture
+- **Caching**: Redis for session and data caching
 
 ### Planned Features
 - **Asset Service**: IT asset tracking and management
 - **BitLocker Service**: BitLocker key recovery and management
-- **Ticket Service**: IT helpdesk ticket management
-- **Audit Service**: Dedicated audit log analysis and reporting
 - **Notification Service**: Multi-channel notification system (Email, SMS, Teams)
 
 ## 🛠️ Technology Stack
@@ -125,12 +169,23 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 - **Spring Cloud Gateway**: API gateway and routing
 - **Resilience4j**: Circuit breaker and fault tolerance
 
-### Data & Security
-- **PostgreSQL 16**: Relational database
+### Data & Storage
+- **PostgreSQL 16**: Relational database for structured data
+- **Elasticsearch 8.11**: Full-text search and audit log indexing
+- **Redis**: Caching and session management
 - **Flyway**: Database migration and versioning
 - **Spring Data JPA**: Data access layer with Hibernate
+- **Spring Data Elasticsearch**: Elasticsearch integration
+
+### Security
 - **Spring Security OAuth2**: Resource server security
 - **Keycloak 23.0**: Identity and access management
+- **JWT Tokens**: Stateless authentication
+
+### Messaging & Events
+- **Apache Kafka 3.6**: Event-driven messaging
+- **Zookeeper**: Kafka coordination
+- **Spring Kafka**: Kafka integration
 
 ### Integration & Communication
 - **Spring WebFlux**: Reactive HTTP client for external APIs
@@ -143,10 +198,14 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 - **SpringDoc OpenAPI 3**: API documentation (Swagger UI)
 - **Docker & Docker Compose**: Containerization
 
-### DevOps & Monitoring
+### DevOps & Orchestration
+- **Docker**: Container runtime
+- **Docker Compose**: Local development orchestration
+- **Kubernetes**: Container orchestration for production
+- **Minikube**: Local Kubernetes cluster for development
+- **kubectl**: Kubernetes CLI
 - **Spring Boot Actuator**: Application monitoring and health checks
 - **MailDev**: Local email testing
-- **Docker**: Container orchestration
 
 ## 🎛️ Microservices
 
@@ -246,6 +305,92 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 
 ---
 
+### 5. VegaOps-Ticket-Service (Helpdesk)
+**Port**: 8082  
+**Purpose**: IT helpdesk ticket management and tracking
+
+**Key Features**:
+- Full ticket lifecycle management (CRUD)
+- Ticket assignment and reassignment
+- Priority-based ticket handling
+- Comment and update system
+- SLA tracking and escalation
+- Scheduled reminder jobs
+- Kafka event publishing for notifications
+
+**API Endpoints**:
+- `POST /api/v1/tickets` - Create a new ticket
+- `GET /api/v1/tickets` - List all tickets (paginated)
+- `GET /api/v1/tickets/{ticketId}` - Get ticket details
+- `PUT /api/v1/tickets/{ticketId}` - Update ticket information
+- `DELETE /api/v1/tickets/{ticketId}` - Delete a ticket
+- `POST /api/v1/tickets/{ticketId}/assign` - Assign ticket to technician
+- `PUT /api/v1/tickets/{ticketId}/status` - Update ticket status
+- `POST /api/v1/tickets/{ticketId}/comments` - Add a comment
+
+**Ticket Categories**:
+- `PASSWORD_RESET` - Password reset requests
+- `MFA_ISSUES` - MFA configuration issues
+- `ACCOUNT_UNLOCK` - Account unlock requests
+- `ACCESS_REQUEST` - Access permission requests
+- `GENERAL_INQUIRY` - General IT inquiries
+- `HARDWARE` - Hardware issues
+- `SOFTWARE` - Software issues
+
+**Ticket Statuses**:
+- `OPEN` → `IN_PROGRESS` → `PENDING` → `RESOLVED` → `CLOSED`
+- `CANCELLED` (can transition from any state)
+
+**Priority Levels**:
+- `LOW` - Non-urgent issues
+- `MEDIUM` - Normal priority
+- `HIGH` - Important issues
+- `CRITICAL` - Urgent, business-impacting
+
+**Database**: `vegaops_ticket`
+
+**Swagger UI**: `http://localhost:8082/swagger-ui.html`
+
+---
+
+### 6. VegaOps-Audit-Service (Compliance & Logging)
+**Port**: 8083  
+**Purpose**: Comprehensive audit logging and compliance reporting
+
+**Key Features**:
+- Dual storage: PostgreSQL + Elasticsearch
+- Full-text search across audit logs
+- Date range filtering
+- Action type filtering
+- High-risk action flagging
+- Compliance report generation
+- Real-time log indexing
+- Retention policy management
+
+**API Endpoints**:
+- `GET /api/v1/audit/logs` - Search audit logs (with filters)
+- `GET /api/v1/audit/logs/{logId}` - Get specific audit log
+- `POST /auditservice/createaudit` - Create audit entry (internal)
+- `GET /api/v1/audit/search` - Advanced Elasticsearch search
+- `GET /api/v1/audit/reports/compliance` - Generate compliance report
+
+**Action Types**:
+- `USER_UNLOCK` - Account unlock operations
+- `PASSWORD_RESET` - Password reset operations
+- `MFA_RESET` - MFA device reset operations
+- `SESSION_TERMINATE` - Session termination operations
+- `USER_STATUS_CHECK` - User status query operations
+
+**Storage**:
+- **PostgreSQL**: Structured audit log storage (`vegaops_audit`)
+- **Elasticsearch**: Full-text search index (`audit-logs`)
+
+**Database**: `vegaops_audit`
+
+**Swagger UI**: `http://localhost:8083/swagger-ui.html`
+
+---
+
 ## 📦 Prerequisites
 
 ### Required Software
@@ -255,10 +400,16 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 - **Docker Compose** (included with Docker Desktop)
 - **Git** ([Download](https://git-scm.com/downloads))
 
+### For Kubernetes Deployment
+- **Minikube 1.32+** ([Download](https://minikube.sigs.k8s.io/docs/start/))
+- **kubectl** ([Download](https://kubernetes.io/docs/tasks/tools/))
+
 ### Optional Tools
 - **IntelliJ IDEA** or **VS Code** with Java extensions
 - **Postman** or similar API testing tool
 - **pgAdmin** for PostgreSQL management
+- **Lens** or **k9s** for Kubernetes cluster management
+- **Elasticvue** for Elasticsearch management
 
 ### External Services (for Production)
 - **Microsoft Azure AD** (for Graph API integration)
@@ -283,23 +434,58 @@ cd VegaOps
 mvn clean install -DskipTests
 
 # Or build individual services
-cd VegaOps-Discovery && mvn clean install
-cd ../VegaOps-ConfigServer && mvn clean install
-cd ../VegaOps-Gateway && mvn clean install
-cd ../VegaOps-Identity-Service && mvn clean install
+cd VegaOps-Discovery && mvn clean package -DskipTests
+cd ../VegaOps-ConfigServer && mvn clean package -DskipTests
+cd ../VegaOps-Gateway && mvn clean package -DskipTests
+cd ../VegaOps-Identity-Service && mvn clean package -DskipTests
+cd ../VegaOps-Ticket-Service && mvn clean package -DskipTests
+cd ../VegaOps-Audit-Service && mvn clean package -DskipTests
+
+# Build specific services only
+mvn clean package -pl VegaOps-Identity-Service,VegaOps-Ticket-Service,VegaOps-Audit-Service -DskipTests
 ```
 
 ### 3. Start Infrastructure with Docker Compose
 ```bash
-# Start all services
+ # Start all services (infrastructure + applications)
 docker-compose up -d
+
+# Start only infrastructure (for local development)
+docker-compose up -d postgres keycloak maildev redis zookeeper kafka elasticsearch
 
 # View logs
 docker-compose logs -f
 
+# View logs for specific service
+docker-compose logs -f identity-service
+
 # Check service status
 docker-compose ps
+
+# Stop all services
+docker-compose down
+
+# Stop and remove volumes (clean start)
+docker-compose down -v
 ```
+
+#### Docker Compose Services Overview
+
+| Service | Port | Description |
+|---------|------|-------------|
+| `postgres` | 5432 | PostgreSQL database |
+| `keycloak` | 8180 | Identity and Access Management |
+| `maildev` | 1080, 1025 | Email testing (Web UI, SMTP) |
+| `redis` | 6379 | Caching layer |
+| `zookeeper` | 2181 | Kafka coordination |
+| `kafka` | 9092 | Message broker |
+| `elasticsearch` | 9200 | Search engine for Audit |
+| `discovery` | 8761 | Eureka Service Registry |
+| `config` | 8888 | Config Server |
+| `gateway` | 8080 | API Gateway |
+| `identity-service` | 8081 | Identity Management |
+| `ticket-service` | 8082 | Ticket Management |
+| `audit-service` | 8083 | Audit & Compliance |
 
 ### 4. Verify Services are Running
 
@@ -343,8 +529,8 @@ Open `http://localhost:1080`
 **Databases**:
 - `keycloak` - Keycloak data
 - `vegaops_identity` - Identity service data
-- `vegaops_ticket` - Ticket service (future)
-- `vegaops_audit` - Audit service (future)
+- `vegaops_ticket` - Ticket service data
+- `vegaops_audit` - Audit service data
 - `vegaops_asset` - Asset service (future)
 
 ## ⚙️ Configuration
@@ -400,28 +586,67 @@ integration:
 VegaOps-ConfigServer/src/main/resources/config/
 ├── application.yml                    # Common config for all services
 ├── vegaops-gateway.yml               # Gateway-specific configuration
-└── vegaops-identity-service.yml      # Identity service configuration
+├── vegaops-identity-service.yml      # Identity service configuration
+├── vegaops-ticket-service.yml        # Ticket service configuration
+└── vegaops-audit-service.yml         # Audit service configuration
 ```
+
+### Config Server Configuration
+
+The Config Server provides centralized configuration for all microservices:
+
+**Fetching configuration**:
+```bash
+# Get Identity Service config
+curl http://localhost:8888/VegaOps-Identity-Service/default
+
+# Get Ticket Service config
+curl http://localhost:8888/VegaOps-Ticket-Service/default
+
+# Get Audit Service config
+curl http://localhost:8888/VegaOps-Audit-Service/default
+```
+
+**Key Configuration Properties**:
+- Database connections (PostgreSQL)
+- Elasticsearch settings
+- Kafka broker configuration
+- Keycloak/OAuth2 settings
+- Microsoft Graph API credentials
+- SuperOps RMM integration
 
 ## 📚 API Documentation
 
 ### Swagger UI
 All microservices expose OpenAPI 3.0 documentation:
 
-- **Identity Service**: `http://localhost:8080/identity/swagger-ui.html`
-- **Direct Access** (dev): `http://localhost:8081/swagger-ui.html`
+| Service | Direct Access | Via Gateway |
+|---------|---------------|-------------|
+| **Identity Service** | http://localhost:8081/swagger-ui.html | http://localhost:8080/identity/swagger-ui.html |
+| **Ticket Service** | http://localhost:8082/swagger-ui.html | http://localhost:8080/ticket/swagger-ui.html |
+| **Audit Service** | http://localhost:8083/swagger-ui.html | http://localhost:8080/audit/swagger-ui.html |
+
+### OpenAPI JSON Endpoints
+
+| Service | Endpoint |
+|---------|----------|
+| **Identity Service** | http://localhost:8081/v3/api-docs |
+| **Ticket Service** | http://localhost:8082/v3/api-docs |
+| **Audit Service** | http://localhost:8083/v3/api-docs |
 
 ### Sample API Requests
 
-#### Get User Status
+#### Identity Service
+
+**Get User Status**
 ```bash
-curl -X GET "http://localhost:8080/api/v1/identity/users/john.doe@company.com/status" \
+curl -X GET "http://localhost:8081/api/v1/identity/users/john.doe@company.com/status" \
   -H "Authorization: Bearer {access_token}"
 ```
 
-#### Unlock User Account
+**Unlock User Account**
 ```bash
-curl -X POST "http://localhost:8080/api/v1/identity/users/unlock" \
+curl -X POST "http://localhost:8081/api/v1/identity/users/unlock" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer {access_token}" \
   -d '{
@@ -431,9 +656,9 @@ curl -X POST "http://localhost:8080/api/v1/identity/users/unlock" \
   }'
 ```
 
-#### Reset Password
+**Reset Password**
 ```bash
-curl -X POST "http://localhost:8080/api/v1/identity/users/password/reset" \
+curl -X POST "http://localhost:8081/api/v1/identity/users/password/reset" \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer {access_token}" \
   -d '{
@@ -444,10 +669,57 @@ curl -X POST "http://localhost:8080/api/v1/identity/users/password/reset" \
   }'
 ```
 
-#### Get Active Sessions
+#### Ticket Service
+
+**Create Ticket**
 ```bash
-curl -X GET "http://localhost:8080/api/v1/identity/users/john.doe@company.com/sessions" \
+curl -X POST "http://localhost:8082/api/v1/tickets" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer {access_token}" \
+  -d '{
+    "title": "Password Reset Request",
+    "description": "User needs password reset",
+    "category": "PASSWORD_RESET",
+    "priority": "HIGH",
+    "requestedBy": "john.doe@company.com"
+  }'
+```
+
+**List Tickets**
+```bash
+curl -X GET "http://localhost:8082/api/v1/tickets?page=0&size=20" \
   -H "Authorization: Bearer {access_token}"
+```
+
+**Update Ticket Status**
+```bash
+curl -X PUT "http://localhost:8082/api/v1/tickets/{id}/status" \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer {access_token}" \
+  -d '{
+    "status": "IN_PROGRESS"
+  }'
+```
+
+#### Audit Service
+
+**Search Audit Logs**
+```bash
+curl -X GET "http://localhost:8083/api/v1/audit/logs?startDate=2026-01-01&endDate=2026-01-31" \
+  -H "Authorization: Bearer {access_token}"
+```
+
+**Create Audit Log (Internal)**
+```bash
+curl -X POST "http://localhost:8083/auditservice/createaudit" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "auditAction": "USER_UNLOCK",
+    "targetUserId": "john.doe",
+    "performedBy": "admin@company.com",
+    "success": true,
+    "ipAddress": "192.168.1.100"
+  }'
 ```
 
 ## 🔒 Security
@@ -557,13 +829,46 @@ integration:
 ### Identity Service Database (`vegaops_identity`)
 
 **Tables**:
-- `audit_log` - Comprehensive audit trail
+- `audit_logs` - Comprehensive audit trail for identity operations
 - `password_history` - Password change tracking
 - `user_sessions` - Active session management
 - `lockout_events` - Account lockout tracking
 - `flyway_schema_history` - Database migration tracking
 
 **Migrations**: Located in `VegaOps-Identity-Service/src/main/resources/db/migration/`
+
+### Ticket Service Database (`vegaops_ticket`)
+
+**Tables**:
+- `tickets` - Main ticket table
+- `ticket_comments` - Comments on tickets
+- `ticket_attachments` - File attachments
+- `ticket_history` - Ticket status change history
+- `flyway_schema_history` - Database migration tracking
+
+**Migrations**: Located in `VegaOps-Ticket-Service/src/main/resources/db/migration/`
+
+### Audit Service Database (`vegaops_audit`)
+
+**Tables**:
+- `audit_logs` - Audit log entries (PostgreSQL)
+- `flyway_schema_history` - Database migration tracking
+
+**Elasticsearch Index**:
+- `audit-logs` - Full-text searchable audit entries
+
+**Migrations**: Located in `VegaOps-Audit-Service/src/main/resources/db/migration/`
+
+### Database Initialization
+
+The `init-db.sql` script creates all required databases:
+```sql
+CREATE DATABASE keycloak;
+CREATE DATABASE vegaops_identity;
+CREATE DATABASE vegaops_ticket;
+CREATE DATABASE vegaops_audit;
+CREATE DATABASE vegaops_asset;
+```
 
 ## 📊 Monitoring & Health Checks
 
@@ -761,8 +1066,209 @@ docker-compose -f docker-compose.prod.yml build
 docker-compose -f docker-compose.prod.yml up -d
 ```
 
-### Kubernetes Deployment (Future)
-Kubernetes manifests and Helm charts will be added in future releases.
+### Kubernetes Deployment (Minikube)
+
+VegaOps includes complete Kubernetes manifests for deploying to Minikube or any Kubernetes cluster.
+
+#### Kubernetes Directory Structure
+```
+k8s/
+├── namespace.yaml              # vegaops namespace
+├── configmap.yaml              # Shared configuration
+├── secrets.yaml                # Sensitive data (base64 encoded)
+├── infrastructure/
+│   ├── postgres.yaml           # PostgreSQL StatefulSet
+│   ├── elasticsearch.yaml      # Elasticsearch for Audit Service
+│   ├── kafka.yaml              # Kafka + Zookeeper
+│   ├── redis.yaml              # Redis cache
+│   ├── keycloak.yaml           # Keycloak IAM
+│   └── maildev.yaml            # Email testing
+└── services/
+    ├── discovery.yaml          # Eureka Server
+    ├── config.yaml             # Config Server
+    ├── gateway.yaml            # API Gateway
+    ├── identity-service.yaml   # Identity Service
+    ├── ticket-service.yaml     # Ticket Service
+    └── audit-service.yaml      # Audit Service
+```
+
+#### Prerequisites for Kubernetes
+```bash
+# Install Minikube
+curl -LO https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+sudo install minikube-linux-amd64 /usr/local/bin/minikube
+
+# Install kubectl
+curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+sudo install -o root -g root -m 0755 kubectl /usr/local/bin/kubectl
+```
+
+#### Quick Start with Minikube
+
+```bash
+# 1. Start Minikube with sufficient resources
+minikube start --cpus=4 --memory=8192 --driver=docker
+
+# 2. Create namespace and base resources
+kubectl apply -f k8s/namespace.yaml
+kubectl apply -f k8s/configmap.yaml
+kubectl apply -f k8s/secrets.yaml
+
+# 3. Deploy infrastructure
+kubectl apply -f k8s/infrastructure/
+
+# 4. Wait for infrastructure to be ready
+kubectl -n vegaops wait --for=condition=ready pod -l app=postgres --timeout=120s
+kubectl -n vegaops wait --for=condition=ready pod -l app=zookeeper --timeout=120s
+kubectl -n vegaops wait --for=condition=ready pod -l app=keycloak --timeout=180s
+
+# 5. Build service images in Minikube
+eval $(minikube docker-env)  # Use Minikube's Docker daemon
+
+# Build all service images
+cd VegaOps-Discovery && minikube image build -t vegaops-discovery:latest .
+cd ../VegaOps-ConfigServer && minikube image build -t vegaops-config:latest .
+cd ../VegaOps-Gateway && minikube image build -t vegaops-gateway:latest .
+cd ../VegaOps-Identity-Service && minikube image build -t vegaops-identity-service:latest .
+cd ../VegaOps-Ticket-Service && minikube image build -t vegaops-ticket-service:latest .
+cd ../VegaOps-Audit-Service && minikube image build -t vegaops-audit-service:latest .
+
+# 6. Deploy application services
+kubectl apply -f k8s/services/
+
+# 7. Check deployment status
+kubectl -n vegaops get pods
+kubectl -n vegaops get deployments
+kubectl -n vegaops get services
+```
+
+#### Accessing Services in Kubernetes
+
+**Option 1: Port Forwarding (Recommended for Development)**
+```bash
+# Kill any existing port forwards
+pkill -f "kubectl.*port-forward"
+
+# Start port forwarding for all services
+kubectl -n vegaops port-forward svc/discovery 8761:8761 &
+kubectl -n vegaops port-forward svc/gateway 8080:8080 &
+kubectl -n vegaops port-forward svc/identity-service 8081:8081 &
+kubectl -n vegaops port-forward svc/ticket-service 8082:8082 &
+kubectl -n vegaops port-forward svc/audit-service 8083:8083 &
+kubectl -n vegaops port-forward svc/keycloak 8180:8080 &
+kubectl -n vegaops port-forward svc/maildev 1080:1080 &
+
+# Access URLs:
+# Eureka Dashboard:    http://localhost:8761
+# Identity Swagger:    http://localhost:8081/swagger-ui.html
+# Ticket Swagger:      http://localhost:8082/swagger-ui.html
+# Audit Swagger:       http://localhost:8083/swagger-ui.html
+# Keycloak:            http://localhost:8180
+# MailDev:             http://localhost:1080
+```
+
+**Option 2: Minikube Service (Opens in Browser)**
+```bash
+minikube service discovery-external -n vegaops
+minikube service identity-service-external -n vegaops
+minikube service ticket-service-external -n vegaops
+minikube service audit-service-external -n vegaops
+```
+
+**Option 3: Minikube Tunnel (LoadBalancer Services)**
+```bash
+# In a separate terminal (requires sudo)
+minikube tunnel
+
+# Gateway will be accessible at http://localhost:8080
+```
+
+#### Kubernetes Commands Reference
+
+```bash
+# View all resources in vegaops namespace
+kubectl -n vegaops get all
+
+# View pod logs
+kubectl -n vegaops logs deployment/identity-service
+kubectl -n vegaops logs -f deployment/identity-service  # Follow logs
+
+# Restart a deployment (after code changes)
+kubectl -n vegaops rollout restart deployment/identity-service
+
+# Scale a deployment
+kubectl -n vegaops scale deployment/identity-service --replicas=3
+
+# Check pod health and events
+kubectl -n vegaops describe pod <pod-name>
+
+# Execute command in pod
+kubectl -n vegaops exec -it <pod-name> -- /bin/sh
+
+# Delete and recreate deployment
+kubectl -n vegaops delete deployment identity-service
+kubectl apply -f k8s/services/identity-service.yaml
+
+# View service endpoints
+kubectl -n vegaops get endpoints
+```
+
+#### Hot Reload Workflow (Kubernetes)
+
+For rapid development iteration:
+
+```bash
+# 1. Make code changes in your IDE
+
+# 2. Rebuild JAR file
+./mvnw clean package -pl VegaOps-Identity-Service -DskipTests
+
+# 3. Rebuild Docker image in Minikube
+cd VegaOps-Identity-Service
+minikube image build -t vegaops-identity-service:latest .
+
+# 4. Restart deployment to pick up new image
+kubectl -n vegaops rollout restart deployment/identity-service
+
+# 5. Watch rollout status
+kubectl -n vegaops rollout status deployment/identity-service
+
+# 6. View logs
+kubectl -n vegaops logs -f deployment/identity-service
+```
+
+#### Kubernetes Cleanup
+
+```bash
+# Delete all VegaOps resources
+kubectl delete namespace vegaops
+
+# Stop Minikube
+minikube stop
+
+# Delete Minikube cluster (removes all data)
+minikube delete
+
+# Remove all Minikube data
+minikube delete --all --purge
+```
+
+#### Service Ports Summary (Kubernetes)
+
+| Service | Internal Port | NodePort | Description |
+|---------|--------------|----------|-------------|
+| Discovery | 8761 | 30761 | Eureka Dashboard |
+| Config | 8888 | 30888 | Config Server |
+| Gateway | 8080 | 30080 | API Gateway |
+| Identity | 8081 | 30081 | Identity Service |
+| Ticket | 8082 | 30082 | Ticket Service |
+| Audit | 8083 | 30083 | Audit Service |
+| Keycloak | 8080 | 30180 | IAM Server |
+| PostgreSQL | 5432 | - | Database |
+| Elasticsearch | 9200 | - | Search Engine |
+| Kafka | 9092 | - | Message Broker |
+| Redis | 6379 | - | Cache |
+| MailDev | 1080 | 31080 | Email Testing |
 
 ## 🐛 Troubleshooting
 
@@ -817,6 +1323,73 @@ logging:
     org.springframework.web: DEBUG
 ```
 
+### Kubernetes Troubleshooting
+
+#### Pod Not Starting
+**Symptoms**: Pod stuck in `Pending`, `CrashLoopBackOff`, or `ImagePullBackOff`
+
+**Solutions**:
+```bash
+# Check pod events
+kubectl -n vegaops describe pod <pod-name>
+
+# Check pod logs
+kubectl -n vegaops logs <pod-name>
+
+# Check if image exists in Minikube
+minikube image ls | grep vegaops
+
+# Rebuild image if needed
+minikube image build -t vegaops-identity-service:latest ./VegaOps-Identity-Service
+```
+
+#### Service Not Accessible
+**Symptoms**: Cannot connect to service via port-forward
+
+**Solutions**:
+```bash
+# Check service exists
+kubectl -n vegaops get svc
+
+# Check endpoints
+kubectl -n vegaops get endpoints
+
+# Check pod is running
+kubectl -n vegaops get pods -l app=identity-service
+
+# Restart port forwarding
+pkill -f "kubectl.*port-forward"
+kubectl -n vegaops port-forward svc/identity-service 8081:8081
+```
+
+#### Kafka Not Starting
+**Symptoms**: Kafka pod in `CrashLoopBackOff`
+
+**Solutions**:
+```bash
+# Ensure Zookeeper is running first
+kubectl -n vegaops wait --for=condition=ready pod -l app=zookeeper --timeout=120s
+
+# Delete and recreate Kafka
+kubectl -n vegaops delete deployment kafka
+kubectl apply -f k8s/infrastructure/kafka.yaml
+```
+
+#### Database Connection Issues
+**Symptoms**: Service fails with database connection errors
+
+**Solutions**:
+```bash
+# Check PostgreSQL is running
+kubectl -n vegaops get pods -l app=postgres
+
+# Check PostgreSQL logs
+kubectl -n vegaops logs deployment/postgres
+
+# Connect to PostgreSQL
+kubectl -n vegaops exec -it deployment/postgres -- psql -U vegaops -d vegaops_identity
+```
+
 ### Get Help
 
 1. Check service logs: `docker-compose logs -f [service-name]`
@@ -833,4 +1406,4 @@ This project is proprietary software developed for internal use only.
 
 
 
-*Last Updated: January 2026*
+*Last Updated: tuesday 13 January 2026*

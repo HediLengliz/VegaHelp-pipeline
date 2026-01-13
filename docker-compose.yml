@@ -1,5 +1,5 @@
-version: '3.8'
 services:
+  #PostgreSQL Database
   postgres:
      image: postgres:16-alpine
      container_name: vegaops-postgres
@@ -11,7 +11,7 @@ services:
        - "5432:5432"
      volumes:
        - postgres_data:/var/lib/postgresql/data
-       - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql
+       - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:Z
      networks:
        - vegaops-network
      healthcheck:
@@ -20,14 +20,12 @@ services:
        timeout: 5s
        retries: 5
 
-
-
-
+  #Keycloak for identity and access management
   keycloak:
     image: quay.io/keycloak/keycloak:23.0
     container_name: vegaops-keycloak
     environment:
-      KEYCLOAK_ADMIN : vegaadmin
+      KEYCLOAK_ADMIN: vegaadmin
       KEYCLOAK_ADMIN_PASSWORD: vegaOPS@159
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
@@ -35,7 +33,9 @@ services:
       KC_DB_PASSWORD: vegaOPS@159
       KC_SPI_EMAIL_SENDER: maildev
       KC_FEATURES: preview
-      KC_HEALTH_ENABLED: true
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME_STRICT: "false"
+      KC_HTTP_ENABLED: "true"
     ports:
       - "8180:8080"
     command: start-dev
@@ -44,8 +44,14 @@ services:
          condition: service_healthy
     networks:
       - vegaops-network
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/8080 && echo -e 'GET /health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && cat <&3 | grep -q '200 OK'"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
 
-
+  #MailDev for email testing
   maildev:
      image: maildev/maildev
      container_name: vegaops-maildev
@@ -54,18 +60,105 @@ services:
        - "1025:1025"
      networks:
        - vegaops-network
+     healthcheck:
+       test: ["CMD", "wget", "-q", "--spider", "http://localhost:1080"]
+       interval: 10s
+       timeout: 5s
+       retries: 3
 
+  #Zookeeper for Kafka coordination
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: vegaops-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    networks:
+      - vegaops-network
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "2181"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Kafka for messaging between microservices
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: vegaops-kafka
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+    ports:
+      - "9092:9092"
+    networks:
+      - vegaops-network
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # Elasticsearch for audit logging and search capabilities
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: vegaops-elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ports:
+      - "9200:9200"
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    networks:
+      - vegaops-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  #Redis for caching
+  redis:
+    image: redis:7-alpine
+    container_name: vegaops-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - vegaops-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  #VegaOps Microservices
   discovery:
      build:
        context: ./VegaOps-Discovery
        dockerfile: Dockerfile
      container_name: vegaops-discovery
      ports:
-       - "8671:8761"
+       - "8761:8761"
+     environment:
+       EUREKA_HOSTNAME: discovery
      networks:
        - vegaops-network
      healthcheck:
-       test: [ "CMD", "curl", "-f", "http://localhost:8761/actuator/health" ]
+       test: ["CMD", "wget", "-q", "--spider", "http://localhost:8761/actuator/health"]
        interval: 10s
        timeout: 5s
        retries: 5
@@ -78,14 +171,14 @@ services:
     ports:
       - "8888:8888"
     environment:
-       EUREKA_URL: http://discovery:8761/eureka/
+      EUREKA_URL: http://discovery:8761/eureka/
     depends_on:
-       discovery:
-         condition: service_healthy
+      discovery:
+        condition: service_healthy
     networks:
       - vegaops-network
     healthcheck:
-      test: [ "CMD", "curl", "-f", "http://localhost:8888/actuator/health" ]
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8888/actuator/health"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -98,13 +191,15 @@ services:
     ports:
       - "8080:8080"
     environment:
-      EUREKA:_URL: http://discovery:8761/eureka/
+      EUREKA_URL: http://discovery:8761/eureka/
       CONFIG_URL: http://config:8888
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_REALM: vegaops
     depends_on:
-       config:
-         condition: service_healthy
+      config:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
     networks:
       - vegaops-network
 
@@ -126,13 +221,80 @@ services:
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_REALM: vegaops
       MSGRAPH_ENABLED: "true"
-      AZURE_TENANT_ID: 1b87de2a-bf6b-495c-94a4-0a3291bad360
-      AZURE_CLIENT_ID: 17f91fd9-540a-482e-a6e4-3577240cadb4
-      AZURE_CLIENT_SECRET: gYS8Q~uBTXxZG515EH5.6R7hRWDmX4d1DFsHaboj
+      AZURE_TENANT_ID: ${AZURE_TENANT_ID:-1b87de2a-bf6b-495c-94a4-0a3291bad360}
+      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-17f91fd9-540a-482e-a6e4-3577240cadb4}
+      AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-gYS8Q~uBTXxZG515EH5.6R7hRWDmX4d1DFsHaboj}
     depends_on:
       config:
         condition: service_healthy
       postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    networks:
+      - vegaops-network
+
+  ticket-service:
+    build:
+      context: ./VegaOps-Ticket-Service
+      dockerfile: Dockerfile
+    container_name: vegaops-ticket
+    ports:
+      - "8082:8082"
+    environment:
+      EUREKA_URL: http://discovery:8761/eureka/
+      CONFIG_URL: http://config:8888
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: vegaops_ticket
+      DB_USERNAME: vegaops
+      DB_PASSWORD: vegaOPS@159
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_REALM: vegaops
+      KAFKA_SERVERS: kafka:9092
+      MAIL_HOST: maildev
+      MAIL_PORT: 1025
+    depends_on:
+      config:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    networks:
+      - vegaops-network
+
+  audit-service:
+    build:
+      context: ./VegaOps-Audit-Service
+      dockerfile: Dockerfile
+    container_name: vegaops-audit
+    ports:
+      - "8083:8083"
+    environment:
+      EUREKA_URL: http://discovery:8761/eureka/
+      CONFIG_URL: http://config:8888
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: vegaops_audit
+      DB_USERNAME: vegaops
+      DB_PASSWORD: vegaOPS@159
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_REALM: vegaops
+      KAFKA_SERVERS: kafka:9092
+      ELASTICSEARCH_URI: http://elasticsearch:9200
+    depends_on:
+      config:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
     networks:
       - vegaops-network
@@ -140,6 +302,9 @@ services:
 networks:
    vegaops-network:
      driver: bridge
+
 volumes:
   postgres_data:
+  elasticsearch_data:
+  redis_data:
 

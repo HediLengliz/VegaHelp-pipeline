@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: discovery
+  namespace: vegaops
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: discovery
+  template:
+    metadata:
+      labels:
+        app: discovery
+    spec:
+      containers:
+        - name: discovery
+          image: vegaops-discovery:latest
+          imagePullPolicy: Never  # Use local images
+          ports:
+            - containerPort: 8761
+          env:
+            - name: EUREKA_HOSTNAME
+              value: "discovery"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8761
+            initialDelaySeconds: 30
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: discovery
+  namespace: vegaops
+spec:
+  selector:
+    app: discovery
+  ports:
+    - port: 8761
+      targetPort: 8761
+  type: ClusterIP
+---
+# External access for Eureka dashboard
+apiVersion: v1
+kind: Service
+metadata:
+  name: discovery-external
+  namespace: vegaops
+spec:
+  selector:
+    app: discovery
+  ports:
+    - port: 8761
+      targetPort: 8761
+  type: NodePort
+

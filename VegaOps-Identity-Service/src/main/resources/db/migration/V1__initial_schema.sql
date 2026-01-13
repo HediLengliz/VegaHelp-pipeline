@@ -20,7 +20,7 @@ CREATE TABLE users (
 -- Audit logs table
 CREATE TABLE audit_logs (
                             id UUID PRIMARY KEY,
-                            action VARCHAR(50) NOT NULL,
+                            audit_action VARCHAR(50) NOT NULL,
                             target_user_id VARCHAR(100),
                             target_username VARCHAR(100),
                             performed_by VARCHAR(100) NOT NULL,
