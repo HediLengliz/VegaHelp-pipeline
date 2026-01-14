@@ -18,7 +18,7 @@ public class AuditEventConsumer {
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
 
-    @KafkaListener(topics = "vegaops.audit.events", groupId = "audit-service")
+    @KafkaListener(topics = {"vegaops.audit.events", "audit-events"}, groupId = "audit-service")
     public void consumeAuditEvent(String message) {
         try {
             log.debug("Received audit event: {}", message);
@@ -44,7 +44,7 @@ public class AuditEventConsumer {
         }
     }
 
-    @KafkaListener(topics = "vegaops.ticket.events", groupId = "audit-service")
+    @KafkaListener(topics = {"vegaops.ticket.events", "ticket-events"}, groupId = "audit-service")
     public void consumeTicketEvent(String message) {
         try {
             log.debug("Received ticket event: {}", message);
@@ -76,7 +76,7 @@ public class AuditEventConsumer {
         }
     }
 
-    @KafkaListener(topics = "vegaops.identity.events", groupId = "audit-service")
+    @KafkaListener(topics = {"vegaops.identity.events", "identity-events"}, groupId = "audit-service")
     public void consumeIdentityEvent(String message) {
         try {
             log.debug("Received identity event: {}", message);
@@ -122,10 +122,53 @@ public class AuditEventConsumer {
 
     private AuditAction mapIdentityEventToAction(String eventType) {
         return switch (eventType) {
-            case "AD_UNLOCK" -> AuditAction.AD_ACCOUNT_UNLOCK;
+            case "AD_UNLOCK", "ACCOUNT_UNLOCKED" -> AuditAction.AD_ACCOUNT_UNLOCK;
             case "PASSWORD_RESET" -> AuditAction.PASSWORD_RESET;
             case "MFA_RESET" -> AuditAction.MFA_RESET;
-            case "SESSION_TERMINATE" -> AuditAction.SESSION_TERMINATE;
+            case "SESSION_TERMINATE", "SESSION_TERMINATED" -> AuditAction.SESSION_TERMINATE;
+            default -> null;
+        };
+    }
+
+    @KafkaListener(topics = {"vegaops.asset.events", "asset-events"}, groupId = "audit-service")
+    public void consumeAssetEvent(String message) {
+        try {
+            log.debug("Received asset event: {}", message);
+
+            Map<String, Object> event = objectMapper.readValue(message, Map.class);
+
+            String eventType = (String) event.get("eventType");
+            AuditAction action = mapAssetEventToAction(eventType);
+
+            if (action != null) {
+                CreateAuditRequest request = new CreateAuditRequest();
+                request.setAction(action);
+                request.setEntityType(EntityType.ASSET);
+                request.setEntityId((String) event.get("assetId"));
+                request.setEntityName((String) event.get("assetTag"));
+                request.setUserId((String) event.getOrDefault("userId", "system"));
+                request.setUserName((String) event.getOrDefault("userName", "System"));
+                request.setServiceName("asset-service");
+                request.setDescription(String.format("Asset %s: %s",
+                        event.get("assetTag"), event.get("description")));
+                request.setSeverity(AuditSeverity.LOW);
+                request.setSuccess(true);
+
+                auditService.createAudit(request);
+            }
+
+        } catch (Exception e) {
+            log.error("Failed to process asset event: {}", e.getMessage(), e);
+        }
+    }
+
+    private AuditAction mapAssetEventToAction(String eventType) {
+        return switch (eventType) {
+            case "ASSET_CREATED" -> AuditAction.ASSET_CREATED;
+            case "ASSET_UPDATED" -> AuditAction.ASSET_UPDATED;
+            case "ASSET_ASSIGNED" -> AuditAction.ASSET_ASSIGNED;
+            case "ASSET_DECOMMISSIONED" -> AuditAction.ASSET_DECOMMISSIONED;
+            case "ASSET_MAINTENANCE" -> AuditAction.ASSET_MAINTENANCE;
             default -> null;
         };
     }

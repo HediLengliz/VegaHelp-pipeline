@@ -37,6 +37,15 @@ spring:
               args:
                 name: ticketServiceCB
                 fallbackUri: forward:/fallback/ticket
+        - id: ticket-service-swagger
+          uri: lb://VEGAOPS-TICKET-SERVICE
+          predicates:
+            - Path=/ticket/swagger-ui/**, /ticket/v3/api-docs/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: ticketServiceCB
+                fallbackUri: forward:/fallback/ticket
         - id: audit-service
           uri: lb://VEGAOPS-AUDIT-SERVICE
           predicates:
@@ -46,6 +55,33 @@ spring:
               args:
                 name: auditServiceCB
                 fallbackUri: forward:/fallback/audit
+        - id: audit-service-swagger
+          uri: lb://VEGAOPS-AUDIT-SERVICE
+          predicates:
+            - Path=/audit/swagger-ui/**, /audit/v3/api-docs/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: auditServiceCB
+                fallbackUri: forward:/fallback/audit
+        - id: asset-service
+          uri: lb://VEGAOPS-ASSET-SERVICE
+          predicates:
+            - Path=/assets/**, /bitlocker/**, /api/v1/assets/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: assetServiceCB
+                fallbackUri: forward:/fallback/asset
+        - id: asset-service-swagger
+          uri: lb://VEGAOPS-ASSET-SERVICE
+          predicates:
+            - Path=/asset/swagger-ui/**, /asset/v3/api-docs/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: assetServiceCB
+                fallbackUri: forward:/fallback/asset
       globalcors:
         cors-configurations:
           '[/**]':
@@ -104,6 +140,8 @@ resilience4j:
       ticketServiceCB:
         baseConfig: default
       auditServiceCB:
+        baseConfig: default
+      assetServiceCB:
         baseConfig: default
   timelimiter:
     configs:

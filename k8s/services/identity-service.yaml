@@ -15,10 +15,12 @@ spec:
       labels:
         app: identity-service
     spec:
+      imagePullSecrets:
+        - name: dockerhub-secret
       containers:
         - name: identity-service
-          image: vegaops-identity-service:latest
-          imagePullPolicy: Never
+          image: vegadevops/vegaops:identity-service-latest
+          imagePullPolicy: Always
           ports:
             - containerPort: 8081
           envFrom:

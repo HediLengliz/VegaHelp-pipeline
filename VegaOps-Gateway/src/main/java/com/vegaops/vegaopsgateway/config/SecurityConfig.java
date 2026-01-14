@@ -28,9 +28,27 @@ public class SecurityConfig {
         http
                 .csrf(csrf -> csrf.disable())
                 .authorizeExchange(exchanges -> exchanges
-                        // Public endpoints
-                        .pathMatchers("/actuator/health", "/actuator/info").permitAll()
+                        // Root and public endpoints
+                        .pathMatchers("/").permitAll()
+                        .pathMatchers("/error").permitAll()
+                        .pathMatchers("/favicon.ico").permitAll()
+
+                        // Health & Actuator
+                        .pathMatchers("/actuator/**").permitAll()
+                        .pathMatchers("/health/**").permitAll()
                         .pathMatchers("/fallback/**").permitAll()
+
+                        // Swagger UI & OpenAPI - Allow all services
+                        .pathMatchers("/swagger-ui/**", "/swagger-ui.html", "/swagger-ui/index.html").permitAll()
+                        .pathMatchers("/swagger-resources/**").permitAll()
+                        .pathMatchers("/v3/api-docs/**", "/v3/api-docs", "/v3/api-docs.yaml").permitAll()
+                        .pathMatchers("/webjars/**").permitAll()
+
+                        // Gateway Swagger aggregation - route to services
+                        .pathMatchers("/*/swagger-ui/**", "/*/swagger-ui.html").permitAll()
+                        .pathMatchers("/*/v3/api-docs/**", "/*/v3/api-docs").permitAll()
+                        .pathMatchers("/**/swagger-ui/**").permitAll()
+                        .pathMatchers("/**/v3/api-docs/**").permitAll()
 
                         // Identity Service - Role based
                         .pathMatchers("/api/v1/identity/**").hasAnyRole("HELPDESK_AGENT", "IT_ADMIN", "SUPER_ADMIN")

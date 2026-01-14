@@ -13,10 +13,12 @@ spec:
       labels:
         app: config
     spec:
+      imagePullSecrets:
+        - name: dockerhub-secret
       containers:
         - name: config
-          image: vegaops-config:latest
-          imagePullPolicy: Never
+          image: vegadevops/vegaops:config-server-latest
+          imagePullPolicy: Always
           ports:
             - containerPort: 8888
           envFrom:

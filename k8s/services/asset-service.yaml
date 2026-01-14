@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: asset-service
+  namespace: vegaops
+  labels:
+    app: asset-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: asset-service
+  template:
+    metadata:
+      labels:
+        app: asset-service
+    spec:
+      imagePullSecrets:
+        - name: dockerhub-secret
+      containers:
+        - name: asset-service
+          image: vegadevops/vegaops:asset-service-latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8084
+          envFrom:
+            - configMapRef:
+                name: vegaops-config
+          env:
+            - name: DB_NAME
+              value: "vegaops_asset"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: vegaops-secrets
+                  key: DB_PASSWORD
+            # Enable Spring DevTools for hot reload
+            - name: SPRING_DEVTOOLS_RESTART_ENABLED
+              value: "true"
+            - name: SPRING_DEVTOOLS_REMOTE_SECRET
+              value: "vegaops-secret"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8084
+            initialDelaySeconds: 60
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: asset-service
+  namespace: vegaops
+spec:
+  selector:
+    app: asset-service
+  ports:
+    - port: 8084
+      targetPort: 8084
+---
+# External access for development
+apiVersion: v1
+kind: Service
+metadata:
+  name: asset-service-external
+  namespace: vegaops
+spec:
+  selector:
+    app: asset-service
+  ports:
+    - port: 8084
+      targetPort: 8084
+  type: NodePort
+

@@ -13,10 +13,12 @@ spec:
       labels:
         app: audit-service
     spec:
+      imagePullSecrets:
+        - name: dockerhub-secret
       containers:
         - name: audit-service
-          image: vegaops-audit-service:latest
-          imagePullPolicy: Never
+          image: vegadevops/vegaops:audit-service-latest
+          imagePullPolicy: Always
           ports:
             - containerPort: 8083
           envFrom:

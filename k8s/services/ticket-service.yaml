@@ -13,10 +13,12 @@ spec:
       labels:
         app: ticket-service
     spec:
+      imagePullSecrets:
+        - name: dockerhub-secret
       containers:
         - name: ticket-service
-          image: vegaops-ticket-service:latest
-          imagePullPolicy: Never
+          image: vegadevops/vegaops:ticket-service-latest
+          imagePullPolicy: Always
           ports:
             - containerPort: 8082
           envFrom:

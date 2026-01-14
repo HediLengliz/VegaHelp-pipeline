@@ -34,6 +34,19 @@ spring:
     baseline-on-migrate: true
     validate-on-migrate: true
 
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+      properties:
+        retry.backoff.ms: 1000
+    topics:
+      identity-events: identity-events
+      audit-events: audit-events
+
 
 integration:
   # SuperOps RMM Configuration

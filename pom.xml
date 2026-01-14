@@ -36,7 +36,7 @@
 		<module>VegaOps-Identity-Service</module>
         <module>VegaOps-Audit-Service</module>
 		<module>VegaOps-Ticket-Service</module>
-		<!-- <module>aura-asset-service</module> -->
+		<module>VegaOps-Asset-Service</module>
 		<!-- <module>aura-bitlocker-service</module> -->
 		<!-- <module>aura-notification-service</module> -->
 	</modules>

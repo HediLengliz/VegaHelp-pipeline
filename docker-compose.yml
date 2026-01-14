@@ -299,6 +299,36 @@ services:
     networks:
       - vegaops-network
 
+  asset-service:
+    build:
+      context: ./VegaOps-Asset-Service
+      dockerfile: Dockerfile
+    container_name: vegaops-asset
+    ports:
+      - "8084:8084"
+    environment:
+      EUREKA_URL: http://discovery:8761/eureka/
+      CONFIG_URL: http://config:8888
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: vegaops_asset
+      DB_USERNAME: vegaops
+      DB_PASSWORD: vegaOPS@159
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_REALM: vegaops
+      KAFKA_SERVERS: kafka:9092
+    depends_on:
+      config:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    networks:
+      - vegaops-network
+
 networks:
    vegaops-network:
      driver: bridge
