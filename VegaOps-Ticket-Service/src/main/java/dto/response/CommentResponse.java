@@ -18,4 +18,6 @@ public class CommentResponse {
     private boolean isPublic;
     private LocalDateTime createdAt;
     private LocalDateTime editedAt;
+    private UUID parentId;
+    private java.util.Map<String, Integer> reactions;
 }

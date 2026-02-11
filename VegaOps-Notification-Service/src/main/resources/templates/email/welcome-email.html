@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome to VegaOps</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            line-height: 1.6;
+            color: #333;
+            max-width: 600px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            text-align: center;
+            border-radius: 10px 10px 0 0;
+        }
+        .content {
+            background: #f9f9f9;
+            padding: 30px;
+            border-radius: 0 0 10px 10px;
+        }
+        .button {
+            display: inline-block;
+            padding: 12px 30px;
+            background: #667eea;
+            color: white;
+            text-decoration: none;
+            border-radius: 5px;
+            margin: 20px 0;
+        }
+        .footer {
+            text-align: center;
+            margin-top: 30px;
+            color: #666;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1 th:text="${appName}">VegaOps</h1>
+        <p>Welcome to the Platform</p>
+    </div>
+    <div class="content">
+        <h2>Hello <span th:text="${username}">User</span>!</h2>
+        <p>Welcome to VegaOps! Your account has been successfully created.</p>
+        <p>You can now access your dashboard and start using our services.</p>
+        <a th:href="${loginUrl}" class="button">Login to Your Account</a>
+        <p>If you have any questions, feel free to contact our support team.</p>
+    </div>
+    <div class="footer">
+        <p>&copy; 2024 VegaOps. All rights reserved.</p>
+    </div>
+</body>
+</html>

@@ -3,6 +3,13 @@ target/
 .mvn/wrapper/maven-wrapper.jar
 !**/src/main/**/target/
 !**/src/test/**/target/
+<<<<<<< Updated upstream
+=======
+/documents
+/scripts
+/k8s
+/.github
+>>>>>>> Stashed changes
 ### STS ###
 .apt_generated
 .classpath
@@ -37,3 +44,6 @@ tools/*.exe
 tools/*.bin
 *.tar.gz
 *.zip
+
+# Environment variables with sensitive data
+.env

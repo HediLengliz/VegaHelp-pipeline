@@ -15,10 +15,13 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+
 @Repository
-public interface TicketRepository extends JpaRepository<Ticket, UUID>, JpaSpecificationExecutor<Ticket>  {
+public interface TicketRepository extends JpaRepository<Ticket, UUID>, JpaSpecificationExecutor<Ticket> {
 
     Optional<Ticket> findByTicketNumber(String ticketNumber);
+
+    Optional<Ticket> findBySuperOpsTicketId(String superOpsTicketId);
 
     Page<Ticket> findByRequesterId(String requesterId, Pageable pageable);
 
@@ -44,10 +47,10 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID>, JpaSpecif
 
     @Query("SELECT t FROM Ticket t WHERE t.requesterId = :requesterId AND t.status NOT IN ('RESOLVED', 'CLOSED', 'CANCELLED')")
     Page<Ticket> findOpenTicketsByRequester(@Param("requesterId") String requesterId, Pageable pageable);
+
     // Unassigned tickets
     @Query("SELECT t FROM Ticket t WHERE t.assigneeId IS NULL AND t.status NOT IN ('RESOLVED', 'CLOSED', 'CANCELLED')")
     Page<Ticket> findUnassignedTickets(Pageable pageable);
-
 
     // SLA breach queries
     @Query("SELECT t FROM Ticket t WHERE t.slaResponseDeadline < :now AND t.firstResponseAt IS NULL AND t.slaResponseBreached = false AND t.status NOT IN ('RESOLVED', 'CLOSED', 'CANCELLED')")
@@ -62,7 +65,7 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID>, JpaSpecif
     @Query("SELECT t FROM Ticket t WHERE t.slaResolutionDeadline < :now AND t.status NOT IN ('RESOLVED', 'CLOSED', 'CANCELLED')")
     Page<Ticket> findOverdueTickets(@Param("now") LocalDateTime now, Pageable pageable);
 
-    //statistics queries
+    // statistics queries
     @Query("SELECT COUNT(t) FROM Ticket t WHERE t.status NOT IN ('RESOLVED', 'CLOSED', 'CANCELLED')")
     long countOpenTickets();
 
@@ -75,7 +78,7 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID>, JpaSpecif
     @Query("SELECT COUNT(t) FROM Ticket t WHERE t.createdAt >= :since")
     long countCreatedSince(@Param("since") LocalDateTime since);
 
-    //average times in hours
+    // average times in hours
     @Query(value = "SELECT AVG(EXTRACT(EPOCH FROM (t.resolved_at - t.created_at)) / 3600) FROM tickets t WHERE t.resolved_at IS NOT NULL AND t.created_at >= :since", nativeQuery = true)
     Double averageResolutionTimeHours(@Param("since") LocalDateTime since);
 
@@ -103,10 +106,10 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID>, JpaSpecif
     @Query("SELECT t.teamId, t.teamName, COUNT(t) FROM Ticket t WHERE t.teamId IS NOT NULL GROUP BY t.teamId, t.teamName ORDER BY COUNT(t) DESC")
     List<Object[]> countByTeam();
 
-
     // Full-text search using PostgreSQL's tsvector and tsquery
     @Query(value = "SELECT * FROM tickets WHERE to_tsvector('english', subject || ' ' || COALESCE(description, '')) @@ plainto_tsquery('english', :query)", nativeQuery = true)
     Page<Ticket> searchFullText(@Param("query") String query, Pageable pageable);
+
     // SLA breach updates
     @Modifying
     @Query("UPDATE Ticket t SET t.slaResponseBreached = true WHERE t.id IN :ids")
@@ -115,7 +118,5 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID>, JpaSpecif
     @Modifying
     @Query("UPDATE Ticket t SET t.slaResolutionBreached = true WHERE t.id IN :ids")
     void markResolutionSlaBreached(@Param("ids") List<UUID> ids);
-
-
 
 }

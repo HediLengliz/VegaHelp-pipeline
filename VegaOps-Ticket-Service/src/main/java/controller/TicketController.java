@@ -1,9 +1,8 @@
 package controller;
+
 import dto.request.*;
 import dto.response.*;
 import entity.enums.TicketStatus;
-import org.springframework.data.web.PageableDefault;
-import service.TicketService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -14,18 +13,21 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import service.TicketService;
 
+import java.util.List;
 import java.util.UUID;
+import java.util.Map;
 
 @RestController
-@RequestMapping("/ticketservice")
+@RequestMapping("/tickets")
 @RequiredArgsConstructor
 @Tag(name = "Ticket Service", description = "IT Helpdesk Ticketing API")
 public class TicketController {
-
 
     private final TicketService ticketService;
 
@@ -76,10 +78,23 @@ public class TicketController {
 
         String userId = jwt.getSubject();
         String userName = jwt.getClaimAsString("name");
+        List<String> roles = jwt.getClaimAsStringList("realm_access.roles");
+
+        // Check if user has permission to update this ticket
+        boolean isUser = roles != null && roles.contains("USER") &&
+                        !roles.contains("ADMIN") && !roles.contains("AGENT");
+
+        if (isUser) {
+            // USER role can only update their own tickets
+            TicketResponse ticket = ticketService.getTicket(id);
+            if (!userId.equals(ticket.getRequesterId())) {
+                return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(null);
+            }
+        }
 
         return ResponseEntity.ok(ticketService.updateTicket(id, request, userId, userName));
     }
-
 
     @PostMapping("/assignticket/{id}")
     @Operation(summary = "Assign ticket to an agent")
@@ -93,6 +108,7 @@ public class TicketController {
 
         return ResponseEntity.ok(ticketService.assignTicket(id, request, userId, userName));
     }
+
     @PostMapping("/escalateticket/{id}")
     @Operation(summary = "Escalate ticket")
     public ResponseEntity<TicketResponse> escalateTicket(
@@ -120,16 +136,33 @@ public class TicketController {
         return ResponseEntity.ok(ticketService.resolveTicket(id, resolution, resolutionCode, userId, userName));
     }
 
-    @PostMapping("/closeticket/{id}")
+    @PostMapping("/{id}/close")
     @Operation(summary = "Close ticket")
-    public ResponseEntity<TicketResponse> closeTicket(
+    public ResponseEntity<TicketResponse> closeTicket(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        String userId = jwt != null ? jwt.getSubject() : "system";
+        String userName = jwt != null ? jwt.getClaimAsString("name") : "System";
+        return ResponseEntity.ok(ticketService.closeTicket(id, userId, userName));
+    }
+
+    @PostMapping("/{id}/reopen")
+    @Operation(summary = "Reopen ticket")
+    public ResponseEntity<TicketResponse> reopenTicket(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        String userId = jwt != null ? jwt.getSubject() : "system";
+        String userName = jwt != null ? jwt.getClaimAsString("name") : "System";
+        return ResponseEntity.ok(ticketService.reopenTicket(id, userId, userName));
+    }
+
+    @DeleteMapping("/deleteticket/{id}")
+    @Operation(summary = "Delete ticket")
+    public ResponseEntity<Void> deleteTicket(
             @PathVariable UUID id,
             @AuthenticationPrincipal Jwt jwt) {
 
         String userId = jwt.getSubject();
         String userName = jwt.getClaimAsString("name");
 
-        return ResponseEntity.ok(ticketService.closeTicket(id, userId, userName));
+        ticketService.deleteTicket(id, userId, userName);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/getalltickets")
@@ -173,6 +206,9 @@ public class TicketController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
 
+        if (jwt == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         String userId = jwt.getSubject();
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
         return ResponseEntity.ok(ticketService.getOpenTicketsByAssignee(userId, pageable));
@@ -185,6 +221,9 @@ public class TicketController {
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
 
+        if (jwt == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+        }
         String userId = jwt.getSubject();
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
         return ResponseEntity.ok(ticketService.getTicketsByRequester(userId, pageable));
@@ -192,6 +231,7 @@ public class TicketController {
 
     @GetMapping("/getticketsbyteam/{teamId}")
     @Operation(summary = "Get tickets by team")
+    @PreAuthorize("hasAnyRole('HELPDESK_ADMIN', 'IT_ADMIN', 'ASSET_MANAGER', 'ADMIN', 'SUPER_ADMIN')")
     public ResponseEntity<Page<TicketResponse>> getTicketsByTeam(
             @PathVariable String teamId,
             @RequestParam(defaultValue = "0") int page,
@@ -230,6 +270,7 @@ public class TicketController {
         Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
         return ResponseEntity.ok(ticketService.getSlaBreachedTickets(pageable));
     }
+
     @GetMapping("/search")
     @Operation(summary = "Search tickets")
     public ResponseEntity<Page<TicketResponse>> searchTickets(
@@ -241,16 +282,84 @@ public class TicketController {
         return ResponseEntity.ok(ticketService.searchTickets(q, pageable));
     }
 
-
     @GetMapping("/getstats")
     @Operation(summary = "Get ticket statistics")
     public ResponseEntity<TicketStatsResponse> getStats() {
         return ResponseEntity.ok(ticketService.getStats());
     }
+
+    @GetMapping("/tickets/stats/count")
+    @Operation(summary = "Get total tickets count")
+    public ResponseEntity<Long> getTotalTicketsCount() {
+        return ResponseEntity.ok(ticketService.getTotalTicketsCount());
+    }
+
+    @GetMapping("/tickets/stats/by-status")
+    @Operation(summary = "Get ticket counts by status")
+    public ResponseEntity<Map<String, Long>> getTicketsByStatus() {
+        return ResponseEntity.ok(ticketService.getTicketsByStatusCount());
+    }
+
+    @GetMapping("/tickets/stats/by-priority")
+    @Operation(summary = "Get ticket counts by priority")
+    public ResponseEntity<Map<String, Long>> getTicketsByPriority() {
+        return ResponseEntity.ok(ticketService.getTicketsByPriorityCount());
+    }
+
+    @GetMapping("/tickets/stats/by-category")
+    @Operation(summary = "Get ticket counts by category")
+    public ResponseEntity<Map<String, Long>> getTicketsByCategory() {
+        return ResponseEntity.ok(ticketService.getTicketsByCategoryCount());
+    }
+
+    @GetMapping("/tickets/stats/created-today")
+    @Operation(summary = "Get count of tickets created today")
+    public ResponseEntity<Long> getTicketsCreatedToday() {
+        return ResponseEntity.ok(ticketService.getTicketsCreatedTodayCount());
+    }
+
+    @GetMapping("/tickets/stats/resolved-this-week")
+    @Operation(summary = "Get count of tickets resolved this week")
+    public ResponseEntity<Long> getTicketsResolvedThisWeek() {
+        return ResponseEntity.ok(ticketService.getTicketsResolvedThisWeek());
+    }
+
+    @PostMapping("/{id}/compliance")
+    @Operation(summary = "File compliance violation for a ticket")
+    public ResponseEntity<TicketResponse> fileComplianceViolation(
+            @PathVariable UUID id,
+            @RequestParam String reason,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        String userId = jwt != null ? jwt.getSubject() : "system";
+        String userName = jwt != null ? jwt.getClaimAsString("name") : "System";
+
+        return ResponseEntity.ok(ticketService.fileComplianceViolation(id, reason, userId, userName));
+    }
+
     @GetMapping("/health")
     @Operation(summary = "Health check")
     public ResponseEntity<String> health() {
         return ResponseEntity.ok("Ticket Service is healthy");
     }
 
+    @PostMapping("/superops/tickets/sync")
+    @Operation(summary = "Sync tickets with SuperOps")
+    public ResponseEntity<Map<String, String>> syncSuperOpsTickets(@AuthenticationPrincipal Jwt jwt) {
+        String userId = jwt != null ? jwt.getSubject() : "system";
+        String userName = jwt != null ? jwt.getClaimAsString("name") : "System";
+
+        ticketService.syncWithSuperOps(userId, userName);
+        return ResponseEntity.ok(Map.of("message", "Sync completed successfully"));
+    }
+
+    @GetMapping("/superops/tickets/status")
+    @Operation(summary = "Get SuperOps integration status")
+    public ResponseEntity<Map<String, Object>> getSuperOpsStatus() {
+        // Mocking status for now as the service method is not exposed
+        return ResponseEntity.ok(Map.of(
+                "enabled", true,
+                "lastSync", java.time.LocalDateTime.now(),
+                "status", "CONNECTED"));
+    }
 }

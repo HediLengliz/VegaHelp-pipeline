@@ -1,0 +1,182 @@
+import api from './api';
+
+const ASSETS_API = '/assets';
+
+export const assetService = {
+    // CREATE
+    createAsset: async (assetData) => {
+        const response = await api.post(`${ASSETS_API}`, assetData);
+        return response.data;
+    },
+
+    // READ
+    getAssetById: async (id) => {
+        const response = await api.get(`${ASSETS_API}/${id}`);
+        return response.data;
+    },
+
+    getAssetByTag: async (assetTag) => {
+        const response = await api.get(`${ASSETS_API}/tag/${assetTag}`);
+        return response.data;
+    },
+
+    getAssetByHostname: async (hostname) => {
+        const response = await api.get(`${ASSETS_API}/hostname/${hostname}`);
+        return response.data;
+    },
+
+    getAllAssets: async (page = 0, size = 20, sort = 'createdAt,desc') => {
+        const response = await api.get(`${ASSETS_API}`, {
+            params: { page, size, sort }
+        });
+        return response.data;
+    },
+
+    searchAssets: async (query, page = 0, size = 20) => {
+        const response = await api.get(`${ASSETS_API}/search`, {
+            params: { query, page, size }
+        });
+        return response.data;
+    },
+
+    getAssetsByType: async (type, page = 0, size = 20) => {
+        const response = await api.get(`${ASSETS_API}/type/${type}`, {
+            params: { page, size }
+        });
+        return response.data;
+    },
+
+    getAssetsByStatus: async (status, page = 0, size = 20) => {
+        const response = await api.get(`${ASSETS_API}/status/${status}`, {
+            params: { page, size }
+        });
+        return response.data;
+    },
+
+    getAssetsByUser: async (userId, page = 0, size = 20) => {
+        const response = await api.get(`${ASSETS_API}/user/${userId}`, {
+            params: { page, size }
+        });
+        return response.data;
+    },
+
+    // UPDATE
+    updateAsset: async (id, assetData) => {
+        const response = await api.put(`${ASSETS_API}/${id}`, assetData);
+        return response.data;
+    },
+
+    // ASSIGNMENT
+    assignAsset: async (id, assignData) => {
+        const response = await api.post(`${ASSETS_API}/${id}/assign`, assignData);
+        return response.data;
+    },
+
+    unassignAsset: async (id) => {
+        const response = await api.post(`${ASSETS_API}/${id}/unassign`);
+        return response.data;
+    },
+
+    // DELETE
+    deleteAsset: async (id) => {
+        const response = await api.delete(`${ASSETS_API}/${id}`);
+        return response.data;
+    },
+
+    // STATS & HISTORY
+    getStats: async () => {
+        const response = await api.get(`${ASSETS_API}/stats`);
+        return response.data;
+    },
+
+    getAssetHistory: async (id) => {
+        const response = await api.get(`${ASSETS_API}/${id}/history`);
+        return response.data;
+    },
+
+    // Dashboard Statistics APIs
+    getAssetStats: async () => {
+        const response = await api.get(`${ASSETS_API}/stats`);
+        return response.data;
+    },
+
+    getAssetsByStatusStats: async () => {
+        const response = await api.get(`${ASSETS_API}/stats/by-status`);
+        return response.data;
+    },
+
+    getAssetsByTypeStats: async () => {
+        const response = await api.get(`${ASSETS_API}/stats/by-type`);
+        return response.data;
+    },
+
+    getRecentAssets: async (limit = 10) => {
+        const response = await api.get(`${ASSETS_API}/recent?limit=${limit}`);
+        return response.data;
+    },
+
+    getAssetTrends: async (days = 30) => {
+        const response = await api.get(`${ASSETS_API}/stats/trends?days=${days}`);
+        return response.data;
+    },
+
+    syncSuperOpsAssets: async () => {
+        const response = await api.post('/superops/sync/assets');
+        return response.data;
+    },
+
+    getSuperOpsStatus: async () => {
+        const response = await api.get('/superops/status');
+        return response.data;
+    },
+
+    // BITLOCKER
+    getBitlockerKeyByAssetId: async (assetId, reason) => {
+        const response = await api.get(`${ASSETS_API}/bitlocker/keys/asset/${assetId}`, {
+            params: { reason }
+        });
+        return response.data;
+    },
+
+    getBitlockerKeyByTag: async (assetTag, reason) => {
+        const response = await api.get(`${ASSETS_API}/bitlocker/keys/tag/${assetTag}`, {
+            params: { reason }
+        });
+        return response.data;
+    },
+
+    getBitlockerKeyByHostname: async (hostname, reason) => {
+        const response = await api.get(`${ASSETS_API}/bitlocker/keys/hostname/${hostname}`, {
+            params: { reason }
+        });
+        return response.data;
+    },
+
+    // SUPEROPS INTEGRATION
+    getSuperOpsAssetDetail: async (assetId) => {
+        const response = await api.get(`/superops/assets/${assetId}/full`);
+        return response.data;
+    },
+
+    getSuperOpsAssetSummary: async (assetId) => {
+        const response = await api.get(`/superops/assets/${assetId}/summary`);
+        return response.data;
+    },
+
+    lookupAssetByUser: async (username) => {
+        const response = await api.get(`/superops/assets/lookup/user/${username}`);
+        return response.data;
+    },
+
+    getSuperOpsAssetById: async (assetId) => {
+        const response = await api.get(`/superops/assets/${assetId}`);
+        return response.data;
+    },
+
+    runSuperOpsScript: async (assetId, scriptId, args = {}) => {
+        const response = await api.post(`/superops/assets/${assetId}/run-script/${scriptId}`, args);
+        return response.data;
+    }
+};
+
+export default assetService;

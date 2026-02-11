@@ -63,4 +63,16 @@ public class TicketComment {
 
     // Optional: edited timestamp
     private LocalDateTime editedAt;
+
+    // For threaded comments
+    @Column(name = "parent_id")
+    private UUID parentId;
+
+    // For emoji reactions (emoji -> count)
+    @ElementCollection
+    @CollectionTable(name = "ticket_comment_reactions", joinColumns = @JoinColumn(name = "comment_id"))
+    @MapKeyColumn(name = "emoji")
+    @Column(name = "count")
+    @Builder.Default
+    private java.util.Map<String, Integer> reactions = new java.util.HashMap<>();
 }

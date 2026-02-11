@@ -1,4 +1,5 @@
 package controller;
+
 import dto.request.AddCommentRequest;
 import dto.response.CommentResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,7 +17,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/ticketservice/comments")
+@RequestMapping("/tickets/comments")
 @RequiredArgsConstructor
 @Tag(name = "Comment Service", description = "Ticket Comments API")
 public class CommentController {
@@ -57,9 +58,20 @@ public class CommentController {
     }
 
     @GetMapping("/getcomments/{ticketId}")
-    @Operation(summary = "Get all comments for a ticket")
-    public ResponseEntity<List<CommentResponse>> getComments(@PathVariable UUID ticketId) {
-        return ResponseEntity.ok(commentService.getComments(ticketId));
+    @Operation(summary = "Get comments for a ticket (filtered by user role)")
+    public ResponseEntity<List<CommentResponse>> getComments(
+            @PathVariable UUID ticketId,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        if (jwt == null) {
+            // Unauthenticated - return public only
+            return ResponseEntity.ok(commentService.getPublicComments(ticketId));
+        }
+
+        String userId = jwt.getSubject();
+        String userRole = extractRole(jwt);
+
+        return ResponseEntity.ok(commentService.getCommentsForUser(ticketId, userId, userRole));
     }
 
     @GetMapping("/getpubliccomments/{ticketId}")
@@ -96,6 +108,14 @@ public class CommentController {
         String userId = jwt.getSubject();
         commentService.deleteComment(commentId, userId);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/addreaction/{commentId}")
+    @Operation(summary = "Add emoji reaction to comment")
+    public ResponseEntity<CommentResponse> addReaction(
+            @PathVariable UUID commentId,
+            @RequestParam String emoji) {
+        return ResponseEntity.ok(commentService.addReaction(commentId, emoji));
     }
 
     private String extractRole(Jwt jwt) {

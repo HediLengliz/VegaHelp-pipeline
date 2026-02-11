@@ -1,4 +1,5 @@
 package com.vegaops.asset.entity;
+
 import com.vegaops.asset.entity.enums.AssetStatus;
 import com.vegaops.asset.entity.enums.AssetType;
 import com.vegaops.asset.entity.enums.BitlockerStatus;
@@ -56,7 +57,6 @@ public class Asset {
 
     // CLASSIFICATION (WMI Data)
 
-
     @Column(length = 100)
     private String manufacturer;
 
@@ -78,11 +78,12 @@ public class Asset {
 
     private Integer cpuThreads;
 
+    @Column(name = "cpu_speed_ghz")
     private Double cpuSpeedGHz;
 
     // HARDWARE - MEMORY
 
-
+    @Column(name = "total_memory_gb")
     private Long totalMemoryGB;
 
     private Integer memorySlots;
@@ -92,6 +93,7 @@ public class Asset {
 
     // HARDWARE - STORAGE (Summary)
 
+    @Column(name = "total_storage_gb")
     private Long totalStorageGB;
 
     @Column(length = 20)
@@ -105,6 +107,7 @@ public class Asset {
     @Column(length = 100)
     private String gpuManufacturer;
 
+    @Column(name = "gpu_memory_gb")
     private Long gpuMemoryGB;
 
     // HARDWARE - BATTERY (for laptops)
@@ -113,17 +116,20 @@ public class Asset {
     @Builder.Default
     private boolean hasBattery = false;
 
+    @Column(name = "battery_design_capacity_mwh")
     private Integer batteryDesignCapacityMWh;
 
+    @Column(name = "battery_full_charge_capacity_mwh")
     private Integer batteryFullChargeCapacityMWh;
 
+    @Column(name = "battery_health_percentage")
     private Integer batteryHealthPercentage;
 
+    @Column(name = "battery_cycle_count")
     private Integer batteryCycleCount;
 
-    @Column(length = 30)
+    @Column(name = "battery_status", length = 30)
     private String batteryStatus; // OK, Degraded, Replace
-
 
     // OPERATING SYSTEM
 
@@ -141,10 +147,10 @@ public class Asset {
 
     private LocalDateTime osInstallDate;
 
+    @Column(name = "os_last_boot_time")
     private LocalDateTime lastBootTime;
 
     // NETWORK
-
 
     @Column(length = 45)
     private String ipAddress;
@@ -160,7 +166,6 @@ public class Asset {
     private boolean isDomainJoined = false;
 
     // BITLOCKER
-
 
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
@@ -260,7 +265,6 @@ public class Asset {
     private List<StorageDevice> storageDevices = new ArrayList<>();
 
     // AUDIT
-
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)

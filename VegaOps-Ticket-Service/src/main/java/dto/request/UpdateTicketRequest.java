@@ -45,4 +45,8 @@ public class UpdateTicketRequest {
 
     // Internal note (optional - add comment with update)
     private String internalNote;
+
+    // Satisfaction feedback
+    private Integer satisfactionRating;
+    private String satisfactionComment;
 }

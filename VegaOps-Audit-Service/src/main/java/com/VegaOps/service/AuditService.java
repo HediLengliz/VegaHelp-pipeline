@@ -1,4 +1,5 @@
 package com.VegaOps.service;
+
 import com.VegaOps.document.AuditLog;
 import com.VegaOps.dto.request.CreateAuditRequest;
 import com.VegaOps.dto.response.AuditResponse;
@@ -33,15 +34,19 @@ public class AuditService {
     private final AuditLogElasticsearchRepository elasticsearchRepository;
     private final ComplianceRuleRepository complianceRuleRepository;
     private final ObjectMapper objectMapper;
+    private final org.springframework.kafka.core.KafkaTemplate<String, String> kafkaTemplate;
 
-    //Create a new audit entry
+    private static final String TOPIC_COMPLIANCE = "vegaops.compliance.events";
+
+    // Create a new audit entry
     @Transactional
     public AuditResponse createAudit(CreateAuditRequest request) {
-        log.info("Creating audit entry: {} - {} - {}", request.getAction(), request.getEntityType(), request.getUserId());
+        log.info("Creating audit entry: {} - {} - {}", request.getAction(), request.getEntityType(),
+                request.getUserId());
 
         // Check compliance rules
         Boolean complianceViolation = checkComplianceRules(request);
-        if (complianceViolation) {
+        if (complianceViolation || Boolean.TRUE.equals(request.getComplianceViolation())) {
             request.setComplianceViolation(true);
             if (request.getSeverity().getLevel() < AuditSeverity.HIGH.getLevel()) {
                 request.setSeverity(AuditSeverity.HIGH);
@@ -55,11 +60,37 @@ public class AuditService {
         // Index to Elasticsearch (async)
         indexToElasticsearch(entry);
 
+        // If it's a compliance violation, publish to Kafka
+        if (Boolean.TRUE.equals(entry.getComplianceViolation())) {
+            publishComplianceEvent(entry);
+        }
+
         log.info("Audit entry created: {}", entry.getId());
         return mapToResponse(entry);
     }
 
-    //Get audit by ID
+    private void publishComplianceEvent(AuditEntry entry) {
+        try {
+            Map<String, Object> event = new HashMap<>();
+            event.put("id", entry.getId().toString());
+            event.put("action", entry.getAction().name());
+            event.put("entityType", entry.getEntityType().name());
+            event.put("entityId", entry.getEntityId());
+            event.put("userId", entry.getUserId());
+            event.put("userName", entry.getUserName());
+            event.put("description", entry.getDescription());
+            event.put("timestamp", entry.getTimestamp().toString());
+
+            String json = objectMapper.writeValueAsString(event);
+            kafkaTemplate.send(TOPIC_COMPLIANCE,
+                    entry.getEntityId() != null ? entry.getEntityId() : entry.getId().toString(), json);
+            log.info("Published compliance event for entity: {}", entry.getEntityId());
+        } catch (Exception e) {
+            log.error("Failed to publish compliance event: {}", e.getMessage());
+        }
+    }
+
+    // Get audit by ID
     @Transactional(readOnly = true)
     public AuditResponse getAudit(UUID id) {
         AuditEntry entry = auditEntryRepository.findById(id)
@@ -73,38 +104,46 @@ public class AuditService {
         return auditEntryRepository.findByUserId(userId, pageable).map(this::mapToResponse);
     }
 
-    //Get audits by entity
+    // Get audits by entity
     @Transactional(readOnly = true)
     public Page<AuditResponse> getAuditsByEntity(String entityType, String entityId, Pageable pageable) {
         return auditEntryRepository.findByEntityTypeAndEntityId(
                 com.VegaOps.entity.enums.EntityType.valueOf(entityType),
                 entityId,
-                pageable
-        ).map(this::mapToResponse);
+                pageable).map(this::mapToResponse);
     }
 
-    //Get audits by correlation ID
+    // Get audits by correlation ID
     @Transactional(readOnly = true)
     public Page<AuditResponse> getAuditsByCorrelation(String correlationId, Pageable pageable) {
         return auditEntryRepository.findByCorrelationId(correlationId, pageable).map(this::mapToResponse);
     }
 
-    //Get audits by service
+    // Get audits by service
     @Transactional(readOnly = true)
     public Page<AuditResponse> getAuditsByService(String serviceName, Pageable pageable) {
         return auditEntryRepository.findByServiceName(serviceName, pageable).map(this::mapToResponse);
     }
 
-    //Get audits by time range
+    // Get audits by time range
     @Transactional(readOnly = true)
     public Page<AuditResponse> getAuditsByTimeRange(LocalDateTime start, LocalDateTime end, Pageable pageable) {
         return auditEntryRepository.findByTimestampBetween(start, end, pageable).map(this::mapToResponse);
     }
-     //Get audit statistics
+
+    // Get all audits
+    @Transactional(readOnly = true)
+    public Page<AuditResponse> getAllAudits(Pageable pageable) {
+        return auditEntryRepository.findAll(pageable).map(this::mapToResponse);
+    }
+
+    // Get audit statistics
     @Transactional(readOnly = true)
     public AuditStatsResponse getStats(LocalDateTime start, LocalDateTime end) {
-        if (start == null) start = LocalDateTime.now().minusDays(7);
-        if (end == null) end = LocalDateTime.now();
+        if (start == null)
+            start = LocalDateTime.now().minusDays(7);
+        if (end == null)
+            end = LocalDateTime.now();
 
         long total = auditEntryRepository.countByTimestampBetween(start, end);
         long successful = auditEntryRepository.countSuccessful(start, end);
@@ -115,29 +154,25 @@ public class AuditService {
         Map<String, Long> byAction = auditEntryRepository.countByAction(start, end).stream()
                 .collect(Collectors.toMap(
                         arr -> arr[0].toString(),
-                        arr -> (Long) arr[1]
-                ));
+                        arr -> (Long) arr[1]));
 
         // Get counts by entity type
         Map<String, Long> byEntityType = auditEntryRepository.countByEntityType(start, end).stream()
                 .collect(Collectors.toMap(
                         arr -> arr[0].toString(),
-                        arr -> (Long) arr[1]
-                ));
+                        arr -> (Long) arr[1]));
 
         // Get counts by severity
         Map<String, Long> bySeverity = auditEntryRepository.countBySeverity(start, end).stream()
                 .collect(Collectors.toMap(
                         arr -> arr[0].toString(),
-                        arr -> (Long) arr[1]
-                ));
+                        arr -> (Long) arr[1]));
 
         // Get counts by service
         Map<String, Long> byService = auditEntryRepository.countByService(start, end).stream()
                 .collect(Collectors.toMap(
                         arr -> arr[0] != null ? arr[0].toString() : "unknown",
-                        arr -> (Long) arr[1]
-                ));
+                        arr -> (Long) arr[1]));
 
         // Get top users
         List<AuditStatsResponse.TopUser> topUsers = auditEntryRepository
@@ -165,18 +200,35 @@ public class AuditService {
                 .build();
     }
 
-    //Get compliance violations
+    // Get compliance violations
     @Transactional(readOnly = true)
     public List<AuditResponse> getComplianceViolations(LocalDateTime start, LocalDateTime end) {
-        if (start == null) start = LocalDateTime.now().minusDays(7);
-        if (end == null) end = LocalDateTime.now();
+        if (start == null)
+            start = LocalDateTime.now().minusDays(7);
+        if (end == null)
+            end = LocalDateTime.now();
 
         return auditEntryRepository.findComplianceViolations(start, end).stream()
                 .map(this::mapToResponse)
                 .toList();
     }
 
-    //Helper Methods
+    // Delete audit entry
+    @Transactional
+    public void deleteAudit(UUID id) {
+        if (!auditEntryRepository.existsById(id)) {
+            throw new AuditNotFoundException("Audit entry not found: " + id);
+        }
+        auditEntryRepository.deleteById(id);
+        // Note: We might also want to delete from Elasticsearch if consistent deletion
+        // is required,
+        // but typically Elasticsearch is for appending/searching.
+        // For now, we'll keep it simple or assume ES will be handled separately or is
+        // immutable.
+        log.info("Audit entry deleted: {}", id);
+    }
+
+    // Helper Methods
     private AuditEntry createAuditEntry(CreateAuditRequest request) {
         String metadataJson = null;
         if (request.getMetadata() != null) {
@@ -209,6 +261,7 @@ public class AuditService {
                 .correlationId(request.getCorrelationId())
                 .requestId(request.getRequestId())
                 .sessionId(request.getSessionId())
+                .timestamp(LocalDateTime.now())
                 .complianceRule(request.getComplianceRule())
                 .complianceViolation(request.getComplianceViolation())
                 .build();

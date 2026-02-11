@@ -1,0 +1,204 @@
+package com.vegaops.userservice.controller;
+
+import com.vegaops.userservice.domain.enums.Role;
+import com.vegaops.userservice.dto.request.LinkAdAccountRequest;
+import com.vegaops.userservice.dto.request.UpdateUserRequest;
+import com.vegaops.userservice.dto.response.ApiResponse;
+import com.vegaops.userservice.dto.response.UserDto;
+import com.vegaops.userservice.service.AdLinkingService;
+import com.vegaops.userservice.service.UserService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PageableDefault;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import com.vegaops.userservice.service.FileStorageService;
+
+import java.util.UUID;
+
+// User Controller - CRUD operations with RBAC Endpoints: - GET /users/me - Any authenticated user - PUT /users/me - Any...
+@RestController
+@RequestMapping("/users")
+@RequiredArgsConstructor
+@Tag(name = "User Management", description = "User CRUD operations")
+@SecurityRequirement(name = "bearerAuth")
+public class UserController {
+
+    private final UserService userService;
+    private final FileStorageService fileStorageService;
+    private final AdLinkingService adLinkingService;
+
+    // ==================== CURRENT USER PROFILE ====================
+
+    // Get current user's profile Any authenticated user can access their own profile
+    @GetMapping("/me")
+    @Operation(summary = "Get current user profile", description = "Get the authenticated user's profile")
+    public ResponseEntity<ApiResponse<UserDto>> getCurrentUser() {
+        UserDto user = userService.getCurrentUser();
+        return ResponseEntity.ok(ApiResponse.success(user));
+    }
+
+    // Update current user's profile Any authenticated user can update their own profile
+    @PutMapping("/me")
+    @Operation(summary = "Update current user profile", description = "Update the authenticated user's profile")
+    public ResponseEntity<ApiResponse<UserDto>> updateCurrentUser(
+            @Valid @RequestBody UpdateUserRequest request) {
+
+        UserDto user = userService.updateCurrentUser(request);
+        return ResponseEntity.ok(ApiResponse.success("Profile updated", user));
+    }
+
+    // Upload profile picture
+    @PostMapping("/me/profile-picture")
+    @Operation(summary = "Upload profile picture", description = "Upload a new profile picture for the current user")
+    public ResponseEntity<ApiResponse<UserDto>> uploadProfilePicture(
+            @RequestParam("file") MultipartFile file) {
+
+        String fileName = fileStorageService.storeFile(file, "profiles");
+        // Create URL path that matches the static resource handler
+        String profilePictureUrl = "/uploads/" + fileName;
+
+        UserDto user = userService.updateProfilePicture(profilePictureUrl);
+        return ResponseEntity.ok(ApiResponse.success("Profile picture updated", user));
+    }
+
+    // Get all users
+    @GetMapping
+    @Operation(summary = "Get all users", description = "Get paginated list of all users")
+    @PreAuthorize("hasAnyRole('superadmin', 'Admin', 'Manager', 'itSupport')")
+    public ResponseEntity<ApiResponse<Page<UserDto>>> getAllUsers(
+            @PageableDefault(size = 20) Pageable pageable) {
+
+        Page<UserDto> users = userService.getAllUsers(pageable);
+        return ResponseEntity.ok(ApiResponse.success(users));
+    }
+
+    // Search users SuperAdmin, Admin, Manager, IT Support can access
+    @GetMapping("/search")
+    @Operation(summary = "Search users", description = "Search users by username, email, or name")
+    @PreAuthorize("hasAnyRole('superadmin', 'Admin', 'Manager', 'itSupport')")
+    public ResponseEntity<ApiResponse<Page<UserDto>>> searchUsers(
+            @RequestParam String q,
+            @PageableDefault(size = 20) Pageable pageable) {
+
+        Page<UserDto> users = userService.searchUsers(q, pageable);
+        return ResponseEntity.ok(ApiResponse.success(users));
+    }
+
+    // Get users by role SuperAdmin, Admin, Manager, IT Support can access
+    @GetMapping("/role/{role}")
+    @Operation(summary = "Get users by role", description = "Get users filtered by role")
+    @PreAuthorize("hasAnyRole('superadmin', 'Admin', 'Manager', 'itSupport')")
+    public ResponseEntity<ApiResponse<Page<UserDto>>> getUsersByRole(
+            @PathVariable Role role,
+            @PageableDefault(size = 20) Pageable pageable) {
+
+        Page<UserDto> users = userService.getUsersByRole(role, pageable);
+        return ResponseEntity.ok(ApiResponse.success(users));
+    }
+
+    // get user by uid
+    @GetMapping("/{id}")
+    @Operation(summary = "Get user by ID", description = "Get a specific user by UUID")
+    @PreAuthorize("hasAnyRole('superadmin', 'Admin', 'Manager', 'itSupport')")
+    public ResponseEntity<ApiResponse<UserDto>> getUserById(@PathVariable UUID id) {
+        UserDto user = userService.getUserById(id);
+        return ResponseEntity.ok(ApiResponse.success(user));
+    }
+
+    // update user
+    @PutMapping("/{id}")
+    @Operation(summary = "Update user", description = "Update a user's information")
+    @PreAuthorize("hasAnyRole('superadmin', 'Admin', 'Manager')")
+    public ResponseEntity<ApiResponse<UserDto>> updateUser(
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateUserRequest request) {
+
+        UserDto user = userService.updateUser(id, request);
+        return ResponseEntity.ok(ApiResponse.success("User updated", user));
+    }
+
+    // enable / disable user
+    @PatchMapping("/{id}/status")
+    @Operation(summary = "Enable/Disable user", description = "Change user enabled status")
+    @PreAuthorize("hasAnyRole('superadmin', 'Admin', 'Manager')")
+    public ResponseEntity<ApiResponse<UserDto>> setUserStatus(
+            @PathVariable UUID id,
+            @RequestParam boolean enabled) {
+
+        UserDto user = userService.setUserEnabled(id, enabled);
+        String action = enabled ? "enabled" : "disabled";
+        return ResponseEntity.ok(ApiResponse.success("User " + action, user));
+    }
+
+    // Delete USer
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Delete user", description = "Delete a user (SuperAdmin/Admin only)")
+    @PreAuthorize("hasAnyRole('superadmin', 'Admin')")
+    public ResponseEntity<ApiResponse<Void>> deleteUser(@PathVariable UUID id) {
+        userService.deleteUser(id);
+        return ResponseEntity.ok(ApiResponse.success("User deleted", null));
+    }
+
+    // ==================== AD LINKING ====================
+
+    @PostMapping("/{id}/link-ad")
+    @Operation(summary = "Link user to AD account",
+               description = "Link a web user to their Active Directory account using AD username. The AD objectGuid becomes the common identifier across all services.")
+    @Tag(name = "AD Linking")
+    @PreAuthorize("hasAnyRole('superadmin', 'Admin', 'Manager', 'itSupport')")
+    public ResponseEntity<ApiResponse<UserDto>> linkAdAccount(
+            @PathVariable UUID id,
+            @Valid @RequestBody LinkAdAccountRequest request) {
+
+        UserDto user = adLinkingService.linkAdAccount(id, request.getAdUsername());
+        return ResponseEntity.ok(ApiResponse.success("AD account linked successfully", user));
+    }
+
+    @DeleteMapping("/{id}/link-ad")
+    @Operation(summary = "Unlink AD account", description = "Remove the AD link from a web user")
+    @Tag(name = "AD Linking")
+    @PreAuthorize("hasAnyRole('superadmin', 'Admin')")
+    public ResponseEntity<ApiResponse<UserDto>> unlinkAdAccount(@PathVariable UUID id) {
+        UserDto user = adLinkingService.unlinkAdAccount(id);
+        return ResponseEntity.ok(ApiResponse.success("AD account unlinked", user));
+    }
+
+    @GetMapping("/{id}/ad-status")
+    @Operation(summary = "Get live AD status for a linked user",
+               description = "Returns live Active Directory status (locked, enabled, password expired) for a user linked to AD")
+    @Tag(name = "AD Linking")
+    @PreAuthorize("hasAnyRole('superadmin', 'Admin', 'Manager', 'itSupport')")
+    public ResponseEntity<ApiResponse<Object>> getAdStatus(@PathVariable UUID id) {
+        Object status = adLinkingService.getAdStatus(id);
+        return ResponseEntity.ok(ApiResponse.success(status));
+    }
+
+    @PostMapping("/{id}/sync-ad")
+    @Operation(summary = "Sync AD info", description = "Refresh AD fields (department, title, display name) from Active Directory")
+    @Tag(name = "AD Linking")
+    @PreAuthorize("hasAnyRole('superadmin', 'Admin', 'Manager', 'itSupport')")
+    public ResponseEntity<ApiResponse<UserDto>> syncAdInfo(@PathVariable UUID id) {
+        UserDto user = adLinkingService.syncAdInfo(id);
+        return ResponseEntity.ok(ApiResponse.success("AD info synced", user));
+    }
+
+    @GetMapping("/me/ad-status")
+    @Operation(summary = "Get own AD status", description = "Get your own live Active Directory status if your account is linked to AD")
+    @Tag(name = "AD Linking")
+    public ResponseEntity<ApiResponse<Object>> getMyAdStatus() {
+        UserDto currentUser = userService.getCurrentUser();
+        if (!Boolean.TRUE.equals(currentUser.getAdLinked())) {
+            return ResponseEntity.ok(ApiResponse.error("Your account is not linked to Active Directory"));
+        }
+        Object status = adLinkingService.getAdStatus(currentUser.getId());
+        return ResponseEntity.ok(ApiResponse.success(status));
+    }
+}

@@ -4,7 +4,7 @@ spring:
   config:
     import: optional:configserver:${CONFIG_URL:http://localhost:8888}
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:vegaops_identity}
+    url: jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:vegaops_identity}
     username: ${DB_USERNAME:vegaops}
     password: ${DB_PASSWORD:vegaOPS@159}
     driver-class-name: org.postgresql.Driver
@@ -20,12 +20,8 @@ spring:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: true
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          issuer-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:vegaops}
-          jwk-set-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:vegaops}/protocol/openid-connect/certs
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
 server:
   port: 8081
 eureka:
@@ -40,22 +36,20 @@ management:
     web:
       exposure:
         include: health,info,metrics
-  endpoint:
-    health:
-      show-details: when_authorized
 integration:
   superops:
-    enabled: ${SUPEROPS_ENABLED:false}
-    api-url: https://api.superops.ai/graphql
-    org-id: ${SUPEROPS_ORG_ID:}
-    base-url: ${SUPEROPS_BASE_URL:https://api.superops.ai}
+    enabled: ${SUPEROPS_ENABLED:true}
+    api-url: ${SUPEROPS_API_URL:https://api.superops.ai/msp}
     api-key: ${SUPEROPS_API_KEY:}
-    dc-asset-id: ${SUPEROPS_DC_ASSET_ID:}
-    timeout: 60
+    subdomain: ${SUPEROPS_SUBDOMAIN:vegaops}
+    dc-asset-id: ${SUPEROPS_DC_ASSET_ID:6046864717111779328}
+    timeout: 120
     scripts:
-      unlock-account: ${SUPEROPS_SCRIPT_UNLOCK:}      # Script ID from SuperOps
-      get-user-status: ${SUPEROPS_SCRIPT_STATUS:}     # Script ID from SuperOps
-      reset-password: ${SUPEROPS_SCRIPT_RESET_PWD:}   # Script ID from SuperOps
+      get-user-status: "8609941342137974784"
+      unlock-account: "8609945810200002560"
+      lock-account: "8610191163310571520"
+      reset-password: "8609945372419522560"
+      create-user-ad: ${SUPEROPS_CREATE_USER_SCRIPT_ID:2151314743307689984}
   msgraph:
     enabled: ${MSGRAPH_ENABLED:false}
     tenant-id: ${AZURE_TENANT_ID:}
@@ -68,6 +62,6 @@ springdoc:
     path: /swagger-ui.html
 logging:
   level:
-    com.vegaops.identity: DEBUG
+    com.vegaops.vegaopsidentityservice: DEBUG
     org.springframework.web: INFO
     org.hibernate.SQL: DEBUG

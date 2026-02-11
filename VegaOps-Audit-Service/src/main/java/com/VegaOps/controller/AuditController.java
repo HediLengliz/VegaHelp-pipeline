@@ -1,4 +1,5 @@
 package com.VegaOps.controller;
+
 import com.VegaOps.dto.request.AuditSearchRequest;
 import com.VegaOps.dto.request.CreateAuditRequest;
 import com.VegaOps.dto.response.AuditResponse;
@@ -16,6 +17,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
@@ -23,7 +26,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/auditservice")
+@RequestMapping("/audit")
 @RequiredArgsConstructor
 @Tag(name = "Audit Service", description = "Audit logging and monitoring API")
 public class AuditController {
@@ -31,30 +34,49 @@ public class AuditController {
     private final AuditService auditService;
     private final AuditSearchService auditSearchService;
 
-    //create audit
+    // create audit
     @PostMapping("/createaudit")
     @Operation(summary = "Create a new audit entry")
     public ResponseEntity<AuditResponse> createAudit(@Valid @RequestBody CreateAuditRequest request) {
         AuditResponse response = auditService.createAudit(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
-    //get audit by id
+
+    // get audit by id
     @GetMapping("/getaudit/{id}")
     @Operation(summary = "Get audit entry by ID")
     public ResponseEntity<AuditResponse> getAudit(@PathVariable UUID id) {
         return ResponseEntity.ok(auditService.getAudit(id));
     }
-    //get audit by user id
+
+    // get audit by user id
     @GetMapping("/getauditsbyuser/{userId}")
     @Operation(summary = "Get audit entries by user ID")
-    public ResponseEntity<Page<AuditResponse>> getAuditsByUser(
+    public ResponseEntity<?> getAuditsByUser(
             @PathVariable String userId,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size) {
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        // Get current user info
+        String currentUserId = jwt != null ? jwt.getSubject() : null;
+        List<String> roles = jwt != null ? jwt.getClaimAsStringList("realm_access.roles") : null;
+
+        // Check if user has permission to view audit logs
+        boolean isUser = roles != null && roles.contains("USER") &&
+                        !roles.contains("ADMIN") && !roles.contains("AGENT");
+
+        if (isUser && !userId.equals(currentUserId)) {
+            // USER role can only view their own audit logs
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body("You do not have permission to view audit logs for other users");
+        }
+
         return ResponseEntity.ok(auditService.getAuditsByUser(userId,
                 PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "timestamp"))));
     }
-    //get audits by entity
+
+    // get audits by entity
     @GetMapping("/getauditsbyentity/{entityType}/{entityId}")
     @Operation(summary = "Get audit entries by entity")
     public ResponseEntity<Page<AuditResponse>> getAuditsByEntity(
@@ -65,7 +87,8 @@ public class AuditController {
         return ResponseEntity.ok(auditService.getAuditsByEntity(entityType, entityId,
                 PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "timestamp"))));
     }
-    //get audits by correlation id
+
+    // get audits by correlation id
     @GetMapping("/getauditsbycorrelation/{correlationId}")
     @Operation(summary = "Get audit entries by correlation ID")
     public ResponseEntity<Page<AuditResponse>> getAuditsByCorrelation(
@@ -75,7 +98,8 @@ public class AuditController {
         return ResponseEntity.ok(auditService.getAuditsByCorrelation(correlationId,
                 PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "timestamp"))));
     }
-    //get audits by service name
+
+    // get audits by service name
     @GetMapping("/getauditsbyservice/{serviceName}")
     @Operation(summary = "Get audit entries by service name")
     public ResponseEntity<Page<AuditResponse>> getAuditsByService(
@@ -85,7 +109,8 @@ public class AuditController {
         return ResponseEntity.ok(auditService.getAuditsByService(serviceName,
                 PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "timestamp"))));
     }
-    //get audits by time range
+
+    // get audits by time range
     @GetMapping("/getauditsbytimerange")
     @Operation(summary = "Get audit entries by time range")
     public ResponseEntity<Page<AuditResponse>> getAuditsByTimeRange(
@@ -97,14 +122,14 @@ public class AuditController {
                 PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "timestamp"))));
     }
 
-    //search audits with Elasticsearch
+    // search audits with Elasticsearch
     @PostMapping("/search")
     @Operation(summary = "Advanced search with Elasticsearch")
     public ResponseEntity<AuditSearchResponse> search(@RequestBody AuditSearchRequest request) {
         return ResponseEntity.ok(auditSearchService.search(request));
     }
 
-    //get audit statistics
+    // get audit statistics
     @GetMapping("/getstats")
     @Operation(summary = "Get audit statistics")
     public ResponseEntity<AuditStatsResponse> getStats(
@@ -112,7 +137,8 @@ public class AuditController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime end) {
         return ResponseEntity.ok(auditService.getStats(start, end));
     }
-    //get compliance violations
+
+    // get compliance violations
     @GetMapping("/getcomplianceviolations")
     @Operation(summary = "Get compliance violations")
     public ResponseEntity<List<AuditResponse>> getComplianceViolations(
@@ -121,7 +147,65 @@ public class AuditController {
         return ResponseEntity.ok(auditService.getComplianceViolations(start, end));
     }
 
-    //health check endpoint
+    // ==================== TICKET-SPECIFIC ENDPOINTS ====================
+
+    // get audits by ticket id
+    @GetMapping("/ticket/{ticketId}")
+    @Operation(summary = "Get audit entries for a specific ticket", description = "Retrieve all audit logs related to a ticket")
+    public ResponseEntity<Page<AuditResponse>> getAuditsByTicket(
+            @PathVariable String ticketId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+        return ResponseEntity.ok(auditService.getAuditsByEntity("TICKET", ticketId,
+                PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "timestamp"))));
+    }
+
+    // delete audit
+    @DeleteMapping("/deleteaudit/{id}")
+    @Operation(summary = "Delete an audit entry", description = "Permamently remove an audit log entry")
+    public ResponseEntity<Void> deleteAudit(@PathVariable UUID id) {
+        auditService.deleteAudit(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    // get all audits
+    @GetMapping("/all")
+    @Operation(summary = "Get all audit entries", description = "Retrieve all audit logs with pagination")
+    public ResponseEntity<?> getAllAudits(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "timestamp") String sortBy,
+            @RequestParam(defaultValue = "DESC") String sortDir) {
+
+        try {
+            Sort.Direction direction = Sort.Direction.fromString(sortDir);
+            return ResponseEntity.ok(auditService.getAllAudits(PageRequest.of(page, size, Sort.by(direction, sortBy))));
+        } catch (Exception e) {
+            e.printStackTrace(); // Log to stdout/stderr
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("Error fetching audits: " + e.getMessage());
+        }
+    }
+
+    // file compliance for unresolved closed tickets
+    @PostMapping("/ticket/{ticketId}/compliance")
+    @Operation(summary = "File compliance report", description = "File a compliance report for a ticket that was closed but issue not resolved")
+    public ResponseEntity<AuditResponse> fileTicketCompliance(
+            @PathVariable String ticketId,
+            @Valid @RequestBody CreateAuditRequest request) {
+        // Override certain fields to ensure this is tagged as a compliance violation
+        request.setAction(com.VegaOps.entity.enums.AuditAction.COMPLIANCE_FILED);
+        request.setEntityType(com.VegaOps.entity.enums.EntityType.TICKET);
+        request.setEntityId(ticketId);
+        request.setComplianceViolation(true);
+        if (request.getServiceName() == null) {
+            request.setServiceName("ticket-service");
+        }
+        AuditResponse response = auditService.createAudit(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    // health check endpoint
     @GetMapping("/health")
     @Operation(summary = "Health check")
     public ResponseEntity<String> health() {

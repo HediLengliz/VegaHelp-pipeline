@@ -108,6 +108,31 @@ public class AssetEventPublisher {
         }
     }
 
+    @Async
+    public void publishBitlockerADKeyAccessed(String computerName, String userId, String userName, String reason) {
+        try {
+            Map<String, Object> event = new HashMap<>();
+            event.put("eventType", "BITLOCKER_AD_KEY_ACCESSED");
+            event.put("hostname", computerName);
+            event.put("accessedById", userId);
+            event.put("accessedByName", userName);
+            event.put("reason", reason);
+            event.put("source", "ACTIVE_DIRECTORY");
+            event.put("timestamp", LocalDateTime.now().toString());
+
+            String json = objectMapper.writeValueAsString(event);
+            kafkaTemplate.send(TOPIC_ASSET_EVENTS, computerName, json);
+
+            publishAuditEvent("BITLOCKER_AD_KEY_RETRIEVED", "BITLOCKER_KEY", computerName,
+                    computerName, userId,
+                    String.format("BitLocker key retrieved from AD for %s - Reason: %s", computerName, reason),
+                    "HIGH");
+
+        } catch (Exception e) {
+            log.error("Failed to publish BitLocker AD key accessed event: {}", e.getMessage());
+        }
+    }
+
     // ═══════════════════════════════════════════════════════════════════
     // HELPER METHODS
     // ═══════════════════════════════════════════════════════════════════

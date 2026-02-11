@@ -65,10 +65,7 @@ public class Ticket {
     @Column(nullable = false, length = 30)
     private TicketSource source;
 
-    // ═══════════════════════════════════════════════════════════════════
     // REQUESTER INFORMATION
-    // ═══════════════════════════════════════════════════════════════════
-
     @Column(nullable = false, length = 100)
     private String requesterId;
 
@@ -87,9 +84,7 @@ public class Ticket {
     @Column(length = 255)
     private String requesterLocation;
 
-    // ═══════════════════════════════════════════════════════════════════
     // ASSIGNMENT
-    // ═══════════════════════════════════════════════════════════════════
 
     @Column(length = 100)
     private String assigneeId;
@@ -106,10 +101,7 @@ public class Ticket {
     @Column(length = 255)
     private String teamName;
 
-    // ═══════════════════════════════════════════════════════════════════
     // SLA TRACKING
-    // ═══════════════════════════════════════════════════════════════════
-
     private LocalDateTime slaResponseDeadline;
     private LocalDateTime slaResolutionDeadline;
 
@@ -125,10 +117,7 @@ public class Ticket {
     private LocalDateTime resolvedAt;
     private LocalDateTime closedAt;
 
-    // ═══════════════════════════════════════════════════════════════════
     // RESOLUTION
-    // ═══════════════════════════════════════════════════════════════════
-
     @Column(columnDefinition = "TEXT")
     private String resolution;
 
@@ -138,10 +127,7 @@ public class Ticket {
     @Column(length = 255)
     private String rootCause;
 
-    // ═══════════════════════════════════════════════════════════════════
     // RELATED ITEMS
-    // ═══════════════════════════════════════════════════════════════════
-
     @Column(length = 100)
     private String assetId;
 
@@ -154,10 +140,10 @@ public class Ticket {
     @Column(length = 100)
     private String parentTicketId;
 
-    // ═══════════════════════════════════════════════════════════════════
-    // ESCALATION
-    // ═══════════════════════════════════════════════════════════════════
+    @Column(length = 100)
+    private String superOpsTicketId;
 
+    // ESCALATION
     @Column(nullable = false)
     @Builder.Default
     private int escalationLevel = 0;
@@ -167,9 +153,7 @@ public class Ticket {
     @Column(length = 255)
     private String escalatedTo;
 
-    // ═══════════════════════════════════════════════════════════════════
     // TAGS & CUSTOM FIELDS
-    // ═══════════════════════════════════════════════════════════════════
 
     @ElementCollection
     @CollectionTable(name = "ticket_tags", joinColumns = @JoinColumn(name = "ticket_id"))
@@ -180,10 +164,7 @@ public class Ticket {
     @Column(columnDefinition = "TEXT")
     private String customFields; // JSON
 
-    // ═══════════════════════════════════════════════════════════════════
     // RELATIONSHIPS
-    // ═══════════════════════════════════════════════════════════════════
-
     @OneToMany(mappedBy = "ticket", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("createdAt ASC")
     @Builder.Default
@@ -193,10 +174,7 @@ public class Ticket {
     @Builder.Default
     private List<TicketAttachment> attachments = new ArrayList<>();
 
-    // ═══════════════════════════════════════════════════════════════════
     // AUDIT FIELDS
-    // ═══════════════════════════════════════════════════════════════════
-
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
@@ -210,10 +188,7 @@ public class Ticket {
     @Column(length = 100)
     private String updatedBy;
 
-    // ═══════════════════════════════════════════════════════════════════
     // HELPER METHODS
-    // ═══════════════════════════════════════════════════════════════════
-
     public void addComment(TicketComment comment) {
         comments.add(comment);
         comment.setTicket(this);
@@ -241,4 +216,32 @@ public class Ticket {
     public boolean isClosed() {
         return status.isTerminal();
     }
+
+    // COMPLIANCE
+    @Column(name = "compliance_violation")
+    @Builder.Default
+    private boolean complianceViolation = false;
+
+    @Column(name = "compliance_violation_reason", columnDefinition = "TEXT")
+    private String complianceViolationReason;
+
+    @Column(name = "compliance_filed_at")
+    private LocalDateTime complianceFiledAt;
+
+    @Column(name = "compliance_filed_by", length = 100)
+    private String complianceFiledBy;
+
+    @Column(name = "compliance_filed_by_name", length = 255)
+    private String complianceFiledByName;
+
+    // SATISFACTION SURVEY
+    @Column(name = "satisfaction_rating")
+    private Integer satisfactionRating; // 1-5 stars
+
+    @Column(name = "satisfaction_comment", columnDefinition = "TEXT")
+    private String satisfactionComment;
+
+    @Column(name = "satisfaction_survey_sent")
+    @Builder.Default
+    private boolean satisfactionSurveySent = false;
 }

@@ -20,6 +20,7 @@ public enum AuditAction {
     TICKET_CLOSED,
     TICKET_ESCALATED,
     TICKET_COMMENT_ADDED,
+    COMPLIANCE_FILED,
 
     // Asset Operations
     ASSET_CREATED,

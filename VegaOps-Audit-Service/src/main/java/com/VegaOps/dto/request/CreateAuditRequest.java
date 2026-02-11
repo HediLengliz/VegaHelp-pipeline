@@ -1,4 +1,5 @@
 package com.VegaOps.dto.request;
+
 import com.VegaOps.entity.enums.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -9,10 +10,7 @@ import java.util.Map;
 @Data
 public class CreateAuditRequest {
 
-    @NotNull(message = "Action is required")
     private AuditAction action;
-
-    @NotNull(message = "Entity type is required")
     private EntityType entityType;
 
     private String entityId;

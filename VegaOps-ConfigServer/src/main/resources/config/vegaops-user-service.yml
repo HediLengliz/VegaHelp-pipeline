@@ -1,0 +1,165 @@
+server:
+  port: 8085
+
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:vegaops_users}
+    username: ${DB_USERNAME:vegaops}
+    password: ${DB_PASSWORD:vegaOPS@159}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 5
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      pool-name: UserServicePool
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        jdbc:
+          batch_size: 20
+        order_inserts: true
+        order_updates: true
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://discovery:8761/eureka/}
+    fetch-registry: true
+    register-with-eureka: true
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
+    
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    validate-on-migrate: true
+
+  # Redis Configuration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 60000
+      lettuce:
+        pool:
+          max-active: 10
+          max-idle: 5
+          min-idle: 2
+
+  session:
+    store-type: none
+    timeout: 30m
+    redis:
+      namespace: vegaops:user:sessions
+
+  # Keycloak OAuth2 Resource Server
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: http://keycloak:8080/realms/${KEYCLOAK_REALM:vegaops}/protocol/openid-connect/certs
+
+  # Email Configuration
+  mail:
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:lengliz01hedi@gmail.com}
+    password: ${MAIL_PASSWORD:oizxrkqfrblkdswv}
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:true}
+          starttls:
+            enable: ${MAIL_STARTTLS:true}
+            required: ${MAIL_STARTTLS:true}
+
+# Keycloak Admin Configuration (for user management)
+keycloak:
+  server-url: http://keycloak:8080
+  realm: ${KEYCLOAK_REALM:vegaops}
+  client-id: ${KEYCLOAK_CLIENT_ID:vegaops}
+  client-secret: ${KEYCLOAK_CLIENT_SECRET:}
+  admin:
+    realm: master
+    username: ${KEYCLOAK_ADMIN_USER:vegaadmin}
+    password: ${KEYCLOAK_ADMIN_PASSWORD:vegaOPS@159}
+
+# Twilio Configuration
+twilio:
+  account-sid: ${TWILIO_ACCOUNT_SID:AC80678c90fa9ab99e993ca9f3e6f093a4}
+  auth-token: ${TWILIO_AUTH_TOKEN:3c2fc98c72cb81f64d41ba83e2268bcc}
+  phone-number: ${TWILIO_PHONE_NUMBER:+21629472997}
+
+# Inter-service Communication
+services:
+  identity:
+    url: ${IDENTITY_SERVICE_URL:http://identity-service:8081}
+
+# Application Settings
+app:
+  jwt:
+    token-validity-seconds: 3600
+    refresh-token-validity-seconds: 86400
+  cors:
+    allowed-origins:
+      - http://localhost:3000
+      - http://localhost:4200
+      - http://localhost:8080
+  registration:
+    default-role: USER
+    email-verification-required: true
+    phone-verification-required: true
+  mail:
+    from: "${MAIL_FROM:lengliz01hedi@gmail.com}"
+    from-name: "${MAIL_FROM_NAME:VegaHelp Team}"
+
+# OpenAPI/Swagger
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+    enabled: true
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: true
+    operations-sorter: method
+    tags-sorter: alpha
+  show-actuator: false
+
+# Logging
+logging:
+  level:
+    com.vegaops.userservice: DEBUG
+    com.vegaops.userservice.security: DEBUG
+    com.vegaops.userservice.service: DEBUG
+    org.springframework.security: INFO
+    org.springframework.web: INFO
+    org.hibernate.SQL: DEBUG
+    org.hibernate.type.descriptor.sql.BasicBinder: TRACE
+
+# Actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: when_authorized
+  health:
+    redis:
+      enabled: true

@@ -1,8 +1,10 @@
 package service;
+
 import dto.request.AddCommentRequest;
 import dto.response.CommentResponse;
 import entity.*;
 import event.TicketEventPublisher;
+import event.NotificationEventPublisher;
 import exception.TicketNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,13 +24,11 @@ public class CommentService {
     private final TicketCommentRepository commentRepository;
     private final TicketHistoryRepository historyRepository;
     private final TicketEventPublisher eventPublisher;
-    private final NotificationService notificationService;
+    private final NotificationEventPublisher notificationEventPublisher;
 
-    /**
-     * Add comment to ticket
-     */
+    // Add comment to ticket
     public CommentResponse addComment(UUID ticketId, AddCommentRequest request,
-                                      String userId, String userName, String userEmail, String userRole) {
+            String userId, String userName, String userEmail, String userRole) {
         Ticket ticket = ticketRepository.findById(ticketId)
                 .orElseThrow(() -> new TicketNotFoundException("Ticket not found: " + ticketId));
 
@@ -44,6 +44,7 @@ public class CommentService {
                 .isPublic(request.isPublic())
                 .emailMessageId(request.getEmailMessageId())
                 .inReplyTo(request.getInReplyTo())
+                .parentId(request.getParentId())
                 .build();
 
         comment = commentRepository.save(comment);
@@ -62,23 +63,23 @@ public class CommentService {
         // Publish event
         eventPublisher.publishCommentAdded(ticket, comment);
 
-        // Send notification if public comment
-        if (request.isPublic() && request.isNotifyRequester() && !userId.equals(ticket.getRequesterId())) {
-            notificationService.notifyRequesterOfComment(ticket, comment);
+        // Send notifications via Kafka (bidirectional)
+        if (request.isPublic()) {
+            notificationEventPublisher.notifyCommentAdded(ticket, comment);
         }
 
         return mapToResponse(comment);
     }
 
-    //Add comment by ticket number
+    // Add comment by ticket number
     public CommentResponse addCommentByTicketNumber(String ticketNumber, AddCommentRequest request,
-                                                    String userId, String userName, String userEmail, String userRole) {
+            String userId, String userName, String userEmail, String userRole) {
         Ticket ticket = ticketRepository.findByTicketNumber(ticketNumber)
                 .orElseThrow(() -> new TicketNotFoundException("Ticket not found: " + ticketNumber));
         return addComment(ticket.getId(), request, userId, userName, userEmail, userRole);
     }
 
-    //Get all comments for a ticket
+    // Get all comments for a ticket
     @Transactional(readOnly = true)
     public List<CommentResponse> getComments(UUID ticketId) {
         return commentRepository.findByTicketIdOrderByCreatedAtAsc(ticketId).stream()
@@ -86,7 +87,33 @@ public class CommentService {
                 .toList();
     }
 
-    //Get public comments only (for requester view)
+    // Get comments filtered by user role and ticket participation
+    @Transactional(readOnly = true)
+    public List<CommentResponse> getCommentsForUser(UUID ticketId, String userId, String userRole) {
+        // Admins, IT support, helpdesk agents see all comments (public + internal)
+        if (isPrivilegedRole(userRole)) {
+            return getComments(ticketId);
+        }
+
+        // Check if user is the ticket assignee - they also see all comments
+        Ticket ticket = ticketRepository.findById(ticketId)
+                .orElseThrow(() -> new TicketNotFoundException("Ticket not found: " + ticketId));
+
+        if (userId.equals(ticket.getAssigneeId())) {
+            return getComments(ticketId);
+        }
+
+        // Regular users (requesters, etc.) only see public comments
+        return getPublicComments(ticketId);
+    }
+
+    private boolean isPrivilegedRole(String role) {
+        if (role == null) return false;
+        return role.startsWith("HELPDESK") || role.startsWith("IT_") ||
+               role.startsWith("SUPER_") || role.equals("ADMIN") || role.equals("AGENT");
+    }
+
+    // Get public comments only (for requester view)
     @Transactional(readOnly = true)
     public List<CommentResponse> getPublicComments(UUID ticketId) {
         return commentRepository.findByTicketIdAndIsPublicTrueOrderByCreatedAtAsc(ticketId).stream()
@@ -94,7 +121,7 @@ public class CommentService {
                 .toList();
     }
 
-    //Get comment by ID
+    // Get comment by ID
     @Transactional(readOnly = true)
     public CommentResponse getComment(UUID commentId) {
         TicketComment comment = commentRepository.findById(commentId)
@@ -102,7 +129,7 @@ public class CommentService {
         return mapToResponse(comment);
     }
 
-    //Update comment
+    // Update comment
     public CommentResponse updateComment(UUID commentId, String newContent, String userId, String userName) {
         TicketComment comment = commentRepository.findById(commentId)
                 .orElseThrow(() -> new RuntimeException("Comment not found: " + commentId));
@@ -119,7 +146,7 @@ public class CommentService {
         return mapToResponse(comment);
     }
 
-    //Delete comment
+    // Delete comment
     public void deleteComment(UUID commentId, String userId) {
         TicketComment comment = commentRepository.findById(commentId)
                 .orElseThrow(() -> new RuntimeException("Comment not found: " + commentId));
@@ -132,10 +159,22 @@ public class CommentService {
         commentRepository.delete(comment);
     }
 
+    // Add emoji reaction to comment
+    public CommentResponse addReaction(UUID commentId, String emoji) {
+        TicketComment comment = commentRepository.findById(commentId)
+                .orElseThrow(() -> new RuntimeException("Comment not found: " + commentId));
+
+        java.util.Map<String, Integer> reactions = comment.getReactions();
+        reactions.put(emoji, reactions.getOrDefault(emoji, 0) + 1);
+
+        comment = commentRepository.save(comment);
+        return mapToResponse(comment);
+    }
+
     // HELPER METHODS
     // Record ticket history
     private void recordHistory(Ticket ticket, String action, String field, String oldValue, String newValue,
-                               String userId, String userName) {
+            String userId, String userName) {
         TicketHistory history = TicketHistory.builder()
                 .ticketId(ticket.getId())
                 .ticketNumber(ticket.getTicketNumber())
@@ -149,6 +188,7 @@ public class CommentService {
 
         historyRepository.save(history);
     }
+
     // Map TicketComment entity to CommentResponse DTO
     private CommentResponse mapToResponse(TicketComment comment) {
         return CommentResponse.builder()
@@ -161,6 +201,8 @@ public class CommentService {
                 .isPublic(comment.isPublic())
                 .createdAt(comment.getCreatedAt())
                 .editedAt(comment.getEditedAt())
+                .parentId(comment.getParentId())
+                .reactions(comment.getReactions())
                 .build();
     }
 }

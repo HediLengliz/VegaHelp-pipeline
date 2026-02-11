@@ -1,0 +1,109 @@
+spring:
+  application:
+    name: vegaops-notification-service
+
+  config:
+    import: optional:configserver:http://config:8888
+
+  datasource:
+    url: jdbc:postgresql://postgres:5432/vegaops_notification
+    username: vegaops
+    password: vegaOPS@159
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 5
+      connection-timeout: 20000
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+
+  mail:
+    host: maildev
+    port: 1025
+    username:
+    password:
+    properties:
+      mail:
+        smtp:
+          auth: false
+          starttls:
+            enable: false
+
+  kafka:
+    bootstrap-servers: kafka:9092
+    consumer:
+      group-id: notification-service-group
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+    producer:
+      acks: all
+      retries: 3
+
+  data:
+    redis:
+      host: redis
+      port: 6379
+      password:
+      timeout: 60000
+      jedis:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+
+server:
+  port: 8089
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://discovery:8761/eureka/
+    register-with-eureka: true
+    fetch-registry: true
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${server.port}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+
+# Application Settings
+app:
+  name: VegaOps
+
+# Twilio Configuration (Optional)
+twilio:
+  enabled: false
+  account-sid: ${TWILIO_ACCOUNT_SID:}
+  auth-token: ${TWILIO_AUTH_TOKEN:}
+  phone-number: ${TWILIO_PHONE_NUMBER:}
+
+# Firebase Configuration (Optional)
+firebase:
+  enabled: false
+  credentials-path: ${FIREBASE_CREDENTIALS_PATH:}
+
+logging:
+  level:
+    root: INFO
+    com.vegaops.notification: DEBUG
+    org.springframework.kafka: INFO
+    org.springframework.mail: DEBUG

@@ -16,6 +16,8 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, UUID> {
 
     List<AuditLog> findByTargetUserId(String targetUserId);
 
+    List<AuditLog> findByTargetUsername(String targetUsername);
+
     List<AuditLog> findByPerformedBy(String performedBy);
 
     List<AuditLog> findByAuditAction(AuditAction auditAction);

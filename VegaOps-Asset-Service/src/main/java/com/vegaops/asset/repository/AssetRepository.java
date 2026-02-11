@@ -20,77 +20,81 @@ import java.util.UUID;
 @Repository
 public interface AssetRepository extends JpaRepository<Asset, UUID>, JpaSpecificationExecutor<Asset> {
 
-    Optional<Asset> findByAssetTag(String assetTag);
+        Optional<Asset> findByAssetTag(String assetTag);
 
-    Optional<Asset> findByHostname(String hostname);
+        List<Asset> findByHostname(String hostname);
 
-    Optional<Asset> findBySerialNumber(String serialNumber);
+        Optional<Asset> findBySerialNumber(String serialNumber);
 
-    Page<Asset> findByAssetType(AssetType assetType, Pageable pageable);
+        Optional<Asset> findBySuperOpsAssetId(String superOpsAssetId);
 
-    Page<Asset> findByStatus(AssetStatus status, Pageable pageable);
+        Page<Asset> findByAssetType(AssetType assetType, Pageable pageable);
 
-    Page<Asset> findByAssignedUserId(String userId, Pageable pageable);
+        Page<Asset> findByStatus(AssetStatus status, Pageable pageable);
 
-    Page<Asset> findByDepartment(String department, Pageable pageable);
+        Page<Asset> findByAssignedUserId(String userId, Pageable pageable);
 
-    Page<Asset> findByLocation(String location, Pageable pageable);
+        Page<Asset> findByDepartment(String department, Pageable pageable);
 
-    Page<Asset> findByManufacturer(String manufacturer, Pageable pageable);
+        Page<Asset> findByLocation(String location, Pageable pageable);
 
-    // Assigned assets
-    @Query("SELECT a FROM Asset a WHERE a.assignedUserId IS NOT NULL")
-    Page<Asset> findAssignedAssets(Pageable pageable);
+        Page<Asset> findByManufacturer(String manufacturer, Pageable pageable);
 
-    // Unassigned assets
-    @Query("SELECT a FROM Asset a WHERE a.assignedUserId IS NULL")
-    Page<Asset> findUnassignedAssets(Pageable pageable);
+        // Assigned assets
+        @Query("SELECT a FROM Asset a WHERE a.assignedUserId IS NOT NULL")
+        Page<Asset> findAssignedAssets(Pageable pageable);
 
-    // BitLocker enabled assets
-    Page<Asset> findByBitlockerStatus(BitlockerStatus status, Pageable pageable);
+        // Unassigned assets
+        @Query("SELECT a FROM Asset a WHERE a.assignedUserId IS NULL")
+        Page<Asset> findUnassignedAssets(Pageable pageable);
 
-    // Warranty queries
-    @Query("SELECT a FROM Asset a WHERE a.warrantyEndDate BETWEEN :start AND :end")
-    List<Asset> findAssetsWithWarrantyExpiringSoon(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
+        // BitLocker enabled assets
+        Page<Asset> findByBitlockerStatus(BitlockerStatus status, Pageable pageable);
 
-    // Low battery health
-    @Query("SELECT a FROM Asset a WHERE a.hasBattery = true AND a.batteryHealthPercentage < :threshold")
-    List<Asset> findAssetsWithLowBatteryHealth(@Param("threshold") int threshold);
+        // Warranty queries
+        @Query("SELECT a FROM Asset a WHERE a.warrantyEndDate BETWEEN :start AND :end")
+        List<Asset> findAssetsWithWarrantyExpiringSoon(@Param("start") LocalDateTime start,
+                        @Param("end") LocalDateTime end);
 
-    // Full text search
-    @Query(value = "SELECT * FROM assets WHERE to_tsvector('english', hostname || ' ' || COALESCE(asset_tag, '') || ' ' || COALESCE(serial_number, '') || ' ' || COALESCE(manufacturer, '') || ' ' || COALESCE(model, '')) @@ plainto_tsquery('english', :query)", nativeQuery = true)
-    Page<Asset> searchAssets(@Param("query") String query, Pageable pageable);
+        // Low battery health
+        @Query("SELECT a FROM Asset a WHERE a.hasBattery = true AND a.batteryHealthPercentage < :threshold")
+        List<Asset> findAssetsWithLowBatteryHealth(@Param("threshold") int threshold);
 
-    // Count queries
-    long countByStatus(AssetStatus status);
+        // Full text search
+        @Query(value = "SELECT * FROM assets WHERE to_tsvector('english', hostname || ' ' || COALESCE(asset_tag, '') || ' ' || COALESCE(serial_number, '') || ' ' || COALESCE(manufacturer, '') || ' ' || COALESCE(model, '')) @@ plainto_tsquery('english', :query)", nativeQuery = true)
+        Page<Asset> searchAssets(@Param("query") String query, Pageable pageable);
 
-    long countByAssetType(AssetType assetType);
+        // Count queries
+        long countByStatus(AssetStatus status);
 
-    @Query("SELECT COUNT(a) FROM Asset a WHERE a.bitlockerStatus = 'ENABLED'")
-    long countWithBitlocker();
+        long countByAssetType(AssetType assetType);
 
-    @Query("SELECT COUNT(a) FROM Asset a WHERE a.warrantyEndDate > :now")
-    long countUnderWarranty(@Param("now") LocalDateTime now);
+        @Query("SELECT COUNT(a) FROM Asset a WHERE a.bitlockerStatus = 'ENABLED'")
+        long countWithBitlocker();
 
-    @Query("SELECT COUNT(a) FROM Asset a WHERE a.warrantyEndDate BETWEEN :now AND :thirtyDaysLater")
-    long countWarrantyExpiringSoon(@Param("now") LocalDateTime now, @Param("thirtyDaysLater") LocalDateTime thirtyDaysLater);
+        @Query("SELECT COUNT(a) FROM Asset a WHERE a.warrantyEndDate > :now")
+        long countUnderWarranty(@Param("now") LocalDateTime now);
 
-    // Statistics aggregations
-    @Query("SELECT a.assetType, COUNT(a) FROM Asset a GROUP BY a.assetType")
-    List<Object[]> countByAssetTypeGrouped();
+        @Query("SELECT COUNT(a) FROM Asset a WHERE a.warrantyEndDate BETWEEN :now AND :thirtyDaysLater")
+        long countWarrantyExpiringSoon(@Param("now") LocalDateTime now,
+                        @Param("thirtyDaysLater") LocalDateTime thirtyDaysLater);
 
-    @Query("SELECT a.status, COUNT(a) FROM Asset a GROUP BY a.status")
-    List<Object[]> countByStatusGrouped();
+        // Statistics aggregations
+        @Query("SELECT a.assetType, COUNT(a) FROM Asset a GROUP BY a.assetType")
+        List<Object[]> countByAssetTypeGrouped();
 
-    @Query("SELECT a.department, COUNT(a) FROM Asset a WHERE a.department IS NOT NULL GROUP BY a.department")
-    List<Object[]> countByDepartmentGrouped();
+        @Query("SELECT a.status, COUNT(a) FROM Asset a GROUP BY a.status")
+        List<Object[]> countByStatusGrouped();
 
-    @Query("SELECT a.location, COUNT(a) FROM Asset a WHERE a.location IS NOT NULL GROUP BY a.location")
-    List<Object[]> countByLocationGrouped();
+        @Query("SELECT a.department, COUNT(a) FROM Asset a WHERE a.department IS NOT NULL GROUP BY a.department")
+        List<Object[]> countByDepartmentGrouped();
 
-    @Query("SELECT a.manufacturer, COUNT(a) FROM Asset a WHERE a.manufacturer IS NOT NULL GROUP BY a.manufacturer ORDER BY COUNT(a) DESC")
-    List<Object[]> countByManufacturerGrouped();
+        @Query("SELECT a.location, COUNT(a) FROM Asset a WHERE a.location IS NOT NULL GROUP BY a.location")
+        List<Object[]> countByLocationGrouped();
 
-    @Query("SELECT AVG(a.batteryHealthPercentage) FROM Asset a WHERE a.hasBattery = true AND a.batteryHealthPercentage IS NOT NULL")
-    Double averageBatteryHealth();
+        @Query("SELECT a.manufacturer, COUNT(a) FROM Asset a WHERE a.manufacturer IS NOT NULL GROUP BY a.manufacturer ORDER BY COUNT(a) DESC")
+        List<Object[]> countByManufacturerGrouped();
+
+        @Query("SELECT AVG(a.batteryHealthPercentage) FROM Asset a WHERE a.hasBattery = true AND a.batteryHealthPercentage IS NOT NULL")
+        Double averageBatteryHealth();
 }

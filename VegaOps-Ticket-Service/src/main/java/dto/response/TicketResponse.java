@@ -86,6 +86,17 @@ public class TicketResponse {
     private int publicCommentCount;
     private int attachmentCount;
 
+    // Compliance
+    private boolean complianceViolation;
+    private String complianceViolationReason;
+    private LocalDateTime complianceFiledAt;
+    private String complianceFiledBy;
+    private String complianceFiledByName;
+
+    // Satisfaction
+    private Integer satisfactionRating;
+    private String satisfactionComment;
+
     // Computed
     private long ageInHours;
     private boolean isOverdue;

@@ -3,7 +3,7 @@ server:
 
 spring:
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:vegaops_asset}
+    url: jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:vegaops_asset}
     username: ${DB_USERNAME:vegaops}
     password: ${DB_PASSWORD:vegaOPS@159}
     driver-class-name: org.postgresql.Driver
@@ -91,7 +91,16 @@ bitlocker:
   retention:
     days: 730
     archive-enabled: true
-
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://discovery:8761/eureka/}
+    fetch-registry: true
+    register-with-eureka: true
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 10
+    lease-expiration-duration-in-seconds: 30
 # Integration Configuration
 #integration:
 #  # Microsoft Intune for device management
@@ -113,7 +122,13 @@ bitlocker:
 #    sync:
 #      enabled: false
 #      cron: "0 0 */4 * * *"
-
+integration:
+  superops:
+    enabled: ${SUPEROPS_ENABLED:false}
+    api-url: ${SUPEROPS_API_URL:https://api.superops.ai/msp}
+    api-key: ${SUPEROPS_API_KEY:}
+    subdomain: ${SUPEROPS_SUBDOMAIN:vegaops}
+    timeout: ${SUPEROPS_TIMEOUT:60}
 # Swagger/OpenAPI
 springdoc:
   api-docs:
@@ -143,4 +158,3 @@ logging:
     org.springframework.kafka: INFO
     org.springframework.security: INFO
     org.hibernate.SQL: WARN
-

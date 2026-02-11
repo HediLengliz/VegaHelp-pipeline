@@ -20,4 +20,5 @@ public class UserStatusResult {
     private String lastLogon;
     private String passwordLastSet;
     private String error;
+    private String activityId;
 }

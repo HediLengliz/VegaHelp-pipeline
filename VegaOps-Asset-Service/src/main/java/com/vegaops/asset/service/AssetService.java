@@ -9,6 +9,8 @@ import com.vegaops.asset.entity.enums.*;
 import com.vegaops.asset.event.AssetEventPublisher;
 import com.vegaops.asset.exception.AssetNotFoundException;
 import com.vegaops.asset.repository.*;
+import com.vegaops.asset.integration.superops.dto.SuperOpsAsset;
+import com.vegaops.asset.integration.superops.dto.SuperOpsAssetListResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -33,6 +35,7 @@ public class AssetService {
     private final BitlockerKeyRepository bitlockerKeyRepository;
     private final StorageDeviceRepository storageDeviceRepository;
     private final AssetEventPublisher eventPublisher;
+    private final com.vegaops.asset.integration.superops.SuperOpsAssetClient superOpsClient;
     private final ObjectMapper objectMapper;
 
     private static final AtomicLong assetTagCounter = new AtomicLong(System.currentTimeMillis() % 100000);
@@ -160,10 +163,9 @@ public class AssetService {
     }
 
     @Transactional(readOnly = true)
-    public AssetResponse getAssetByHostname(String hostname) {
-        Asset asset = assetRepository.findByHostname(hostname)
-                .orElseThrow(() -> new AssetNotFoundException("Asset not found: " + hostname));
-        return mapToResponse(asset);
+    public List<AssetResponse> getAssetByHostname(String hostname) {
+        List<Asset> assets = assetRepository.findByHostname(hostname);
+        return assets.stream().map(this::mapToResponse).toList();
     }
 
     @Transactional(readOnly = true)
@@ -190,49 +192,74 @@ public class AssetService {
             asset.setStatus(request.getStatus());
         }
 
-        if (request.getAssetType() != null) asset.setAssetType(request.getAssetType());
-        if (request.getFormFactor() != null) asset.setFormFactor(request.getFormFactor());
-        if (request.getManufacturer() != null) asset.setManufacturer(request.getManufacturer());
-        if (request.getModel() != null) asset.setModel(request.getModel());
+        if (request.getAssetType() != null)
+            asset.setAssetType(request.getAssetType());
+        if (request.getFormFactor() != null)
+            asset.setFormFactor(request.getFormFactor());
+        if (request.getManufacturer() != null)
+            asset.setManufacturer(request.getManufacturer());
+        if (request.getModel() != null)
+            asset.setModel(request.getModel());
 
         // Hardware updates
-        if (request.getCpuName() != null) asset.setCpuName(request.getCpuName());
-        if (request.getCpuCores() != null) asset.setCpuCores(request.getCpuCores());
-        if (request.getTotalMemoryGB() != null) asset.setTotalMemoryGB(request.getTotalMemoryGB());
-        if (request.getMemoryType() != null) asset.setMemoryType(request.getMemoryType());
-        if (request.getTotalStorageGB() != null) asset.setTotalStorageGB(request.getTotalStorageGB());
-        if (request.getGpuName() != null) asset.setGpuName(request.getGpuName());
+        if (request.getCpuName() != null)
+            asset.setCpuName(request.getCpuName());
+        if (request.getCpuCores() != null)
+            asset.setCpuCores(request.getCpuCores());
+        if (request.getTotalMemoryGB() != null)
+            asset.setTotalMemoryGB(request.getTotalMemoryGB());
+        if (request.getMemoryType() != null)
+            asset.setMemoryType(request.getMemoryType());
+        if (request.getTotalStorageGB() != null)
+            asset.setTotalStorageGB(request.getTotalStorageGB());
+        if (request.getGpuName() != null)
+            asset.setGpuName(request.getGpuName());
 
         // Battery updates
         if (request.getBatteryHealthPercentage() != null) {
             asset.setBatteryHealthPercentage(request.getBatteryHealthPercentage());
             asset.setBatteryStatus(calculateBatteryStatus(request.getBatteryHealthPercentage()));
         }
-        if (request.getBatteryCycleCount() != null) asset.setBatteryCycleCount(request.getBatteryCycleCount());
+        if (request.getBatteryCycleCount() != null)
+            asset.setBatteryCycleCount(request.getBatteryCycleCount());
 
         // OS updates
-        if (request.getOsName() != null) asset.setOsName(request.getOsName());
-        if (request.getOsVersion() != null) asset.setOsVersion(request.getOsVersion());
-        if (request.getOsBuildNumber() != null) asset.setOsBuildNumber(request.getOsBuildNumber());
+        if (request.getOsName() != null)
+            asset.setOsName(request.getOsName());
+        if (request.getOsVersion() != null)
+            asset.setOsVersion(request.getOsVersion());
+        if (request.getOsBuildNumber() != null)
+            asset.setOsBuildNumber(request.getOsBuildNumber());
 
         // Network updates
-        if (request.getIpAddress() != null) asset.setIpAddress(request.getIpAddress());
-        if (request.getMacAddress() != null) asset.setMacAddress(request.getMacAddress());
+        if (request.getIpAddress() != null)
+            asset.setIpAddress(request.getIpAddress());
+        if (request.getMacAddress() != null)
+            asset.setMacAddress(request.getMacAddress());
 
         // BitLocker updates
-        if (request.getBitlockerStatus() != null) asset.setBitlockerStatus(request.getBitlockerStatus());
+        if (request.getBitlockerStatus() != null)
+            asset.setBitlockerStatus(request.getBitlockerStatus());
 
         // Location updates
-        if (request.getDepartment() != null) asset.setDepartment(request.getDepartment());
-        if (request.getLocation() != null) asset.setLocation(request.getLocation());
-        if (request.getBuilding() != null) asset.setBuilding(request.getBuilding());
-        if (request.getFloor() != null) asset.setFloor(request.getFloor());
-        if (request.getRoom() != null) asset.setRoom(request.getRoom());
+        if (request.getDepartment() != null)
+            asset.setDepartment(request.getDepartment());
+        if (request.getLocation() != null)
+            asset.setLocation(request.getLocation());
+        if (request.getBuilding() != null)
+            asset.setBuilding(request.getBuilding());
+        if (request.getFloor() != null)
+            asset.setFloor(request.getFloor());
+        if (request.getRoom() != null)
+            asset.setRoom(request.getRoom());
 
         // Tags & Custom
-        if (request.getTags() != null) asset.setTags(request.getTags());
-        if (request.getCustomFields() != null) asset.setCustomFields(serializeCustomFields(request.getCustomFields()));
-        if (request.getNotes() != null) asset.setNotes(request.getNotes());
+        if (request.getTags() != null)
+            asset.setTags(request.getTags());
+        if (request.getCustomFields() != null)
+            asset.setCustomFields(serializeCustomFields(request.getCustomFields()));
+        if (request.getNotes() != null)
+            asset.setNotes(request.getNotes());
 
         asset.setUpdatedBy(userId);
         asset = assetRepository.save(asset);
@@ -402,6 +429,124 @@ public class AssetService {
                 .build();
     }
 
+    // SYNC WITH SUPEROPS
+    public void syncWithSuperOps(String userId, String userName) {
+        if (!superOpsClient.isEnabled()) {
+            log.warn("SuperOps sync requested but integration is disabled");
+            return;
+        }
+
+        log.info("Starting asset sync with SuperOps for user: {}", userName);
+        int page = 1;
+        int pageSize = 50;
+        int totalSynced = 0;
+
+        boolean hasMore = true;
+        while (hasMore) {
+            SuperOpsAssetListResponse response = superOpsClient.getAssetList(page, pageSize);
+            if (response.getError() != null) {
+                log.error("Error during SuperOps sync at page {}: {}", page, response.getError());
+                break;
+            }
+
+            if (response.getAssets() == null || response.getAssets().isEmpty()) {
+                break;
+            }
+
+            for (SuperOpsAsset soAsset : response.getAssets()) {
+                syncSingleAsset(soAsset, userId, userName);
+                totalSynced++;
+            }
+
+            hasMore = response.isHasMorePages();
+            page++;
+
+            // Safety break
+            if (page > 100)
+                break;
+        }
+
+        log.info("SuperOps sync completed. Total synced: {}", totalSynced);
+    }
+
+    private void syncSingleAsset(SuperOpsAsset soAsset, String userId, String userName) {
+        // Find existing asset by SuperOps ID or Serial Number
+        Optional<Asset> existing = assetRepository.findBySuperOpsAssetId(soAsset.getAssetId());
+        if (existing.isEmpty() && soAsset.getSerialNumber() != null && !soAsset.getSerialNumber().isEmpty()) {
+            existing = assetRepository.findBySerialNumber(soAsset.getSerialNumber());
+        }
+
+        Asset asset;
+        boolean isNew = existing.isEmpty();
+
+        if (isNew) {
+            asset = Asset.builder()
+                    .assetTag(generateAssetTag(mapSuperOpsType(soAsset.getAssetClassName())))
+                    .superOpsAssetId(soAsset.getAssetId())
+                    .createdAt(LocalDateTime.now())
+                    .createdBy(userId)
+                    .build();
+        } else {
+            asset = existing.get();
+            if (asset.getSuperOpsAssetId() == null) {
+                asset.setSuperOpsAssetId(soAsset.getAssetId());
+            }
+        }
+
+        // Update fields from SuperOps
+        asset.setHostname(soAsset.getHostName() != null && !soAsset.getHostName().isEmpty() ? soAsset.getHostName()
+                : soAsset.getName());
+        asset.setSerialNumber(soAsset.getSerialNumber());
+        asset.setManufacturer(soAsset.getManufacturer());
+        asset.setModel(soAsset.getModel());
+        asset.setAssetType(mapSuperOpsType(soAsset.getAssetClassName()));
+        asset.setStatus(mapSuperOpsStatus(soAsset.getStatus()));
+        asset.setIpAddress(soAsset.getPublicIp());
+        asset.setMacAddress(soAsset.getPrimaryMac());
+        asset.setOsName(soAsset.getPlatform());
+        asset.setOsVersion(soAsset.getPlatformVersion());
+        asset.setLastSyncDate(LocalDateTime.now());
+        asset.setUpdatedBy(userId);
+
+        assetRepository.save(asset);
+
+        if (isNew) {
+            recordHistory(asset, "SYNC_CREATED", "asset", null, asset.getAssetTag(), userId, userName,
+                    "Asset imported from SuperOps");
+        }
+    }
+
+    private AssetType mapSuperOpsType(String soType) {
+        if (soType == null)
+            return AssetType.OTHER;
+        String type = soType.toLowerCase();
+        if (type.contains("laptop"))
+            return AssetType.LAPTOP;
+        if (type.contains("desktop") || type.contains("workstation"))
+            return AssetType.WORKSTATION;
+        if (type.contains("server"))
+            return AssetType.SERVER;
+        if (type.contains("vm") || type.contains("virtual"))
+            return AssetType.VIRTUAL_MACHINE;
+        if (type.contains("printer"))
+            return AssetType.PRINTER;
+        if (type.contains("network") || type.contains("switch") || type.contains("router"))
+            return AssetType.NETWORK_DEVICE;
+        return AssetType.OTHER;
+    }
+
+    private AssetStatus mapSuperOpsStatus(String soStatus) {
+        if (soStatus == null)
+            return AssetStatus.IN_STOCK;
+        String status = soStatus.toLowerCase();
+        if (status.contains("active") || status.contains("online"))
+            return AssetStatus.ACTIVE;
+        if (status.contains("retired"))
+            return AssetStatus.RETIRED;
+        if (status.contains("maintenance"))
+            return AssetStatus.MAINTENANCE;
+        return AssetStatus.ACTIVE;
+    }
 
     // HISTORY
     @Transactional(readOnly = true)
@@ -450,13 +595,15 @@ public class AssetService {
     }
 
     private String calculateBatteryStatus(int healthPercentage) {
-        if (healthPercentage >= 80) return "OK";
-        if (healthPercentage >= 50) return "Degraded";
+        if (healthPercentage >= 80)
+            return "OK";
+        if (healthPercentage >= 50)
+            return "Degraded";
         return "Replace";
     }
 
     private void recordHistory(Asset asset, String action, String field, String oldValue, String newValue,
-                               String userId, String userName, String description) {
+            String userId, String userName, String description) {
         AssetHistory history = AssetHistory.builder()
                 .assetId(asset.getId())
                 .assetTag(asset.getAssetTag())
@@ -474,7 +621,8 @@ public class AssetService {
     }
 
     private String serializeCustomFields(Map<String, Object> customFields) {
-        if (customFields == null) return null;
+        if (customFields == null)
+            return null;
         try {
             return objectMapper.writeValueAsString(customFields);
         } catch (JsonProcessingException e) {
@@ -485,7 +633,8 @@ public class AssetService {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> deserializeCustomFields(String json) {
-        if (json == null || json.isEmpty()) return new HashMap<>();
+        if (json == null || json.isEmpty())
+            return new HashMap<>();
         try {
             return objectMapper.readValue(json, Map.class);
         } catch (JsonProcessingException e) {
@@ -508,14 +657,14 @@ public class AssetService {
         List<StorageDevice> storageDevices = storageDeviceRepository.findByAssetId(asset.getId());
 
         // Build summaries
-        String cpuSummary = asset.getCpuName() != null ?
-                String.format("%s (%d cores)", asset.getCpuName(), asset.getCpuCores() != null ? asset.getCpuCores() : 0) : null;
+        String cpuSummary = asset.getCpuName() != null ? String.format("%s (%d cores)", asset.getCpuName(),
+                asset.getCpuCores() != null ? asset.getCpuCores() : 0) : null;
 
-        String memorySummary = asset.getTotalMemoryGB() != null ?
-                String.format("%d GB %s", asset.getTotalMemoryGB(), asset.getMemoryType() != null ? asset.getMemoryType() : "") : null;
+        String memorySummary = asset.getTotalMemoryGB() != null ? String.format("%d GB %s", asset.getTotalMemoryGB(),
+                asset.getMemoryType() != null ? asset.getMemoryType() : "") : null;
 
-        String storageSummary = asset.getTotalStorageGB() != null ?
-                String.format("%d GB %s", asset.getTotalStorageGB(), asset.getPrimaryStorageType() != null ? asset.getPrimaryStorageType() : "") : null;
+        String storageSummary = asset.getTotalStorageGB() != null ? String.format("%d GB %s", asset.getTotalStorageGB(),
+                asset.getPrimaryStorageType() != null ? asset.getPrimaryStorageType() : "") : null;
 
         return AssetResponse.builder()
                 .id(asset.getId())
@@ -600,7 +749,8 @@ public class AssetService {
     }
 
     private AssetResponse.BatteryResponse mapBatteryResponse(Asset asset) {
-        if (!asset.isHasBattery()) return null;
+        if (!asset.isHasBattery())
+            return null;
 
         return AssetResponse.BatteryResponse.builder()
                 .hasBattery(true)

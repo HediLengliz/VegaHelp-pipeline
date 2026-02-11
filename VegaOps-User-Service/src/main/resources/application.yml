@@ -1,0 +1,181 @@
+spring:
+  application:
+    name: VegaOps-User-Service
+
+  config:
+    import: optional:configserver:${CONFIG_URL:http://localhost:8888}
+
+  # Database Configuration
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:vegaops_users}
+    username: ${DB_USERNAME:vegaops}
+    password: "${DB_PASSWORD:vegaOPS@159}"
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 5
+      connection-timeout: 60000
+
+  # JPA Configuration
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  # Flyway Migration
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    validate-on-migrate: false
+
+  # Redis Configuration
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 60000
+      lettuce:
+        pool:
+          max-active: 10
+          max-idle: 5
+          min-idle: 2
+
+  # Session stored in Redis
+  session:
+    store-type: redis
+    timeout: 30m
+    redis:
+      namespace: vegaops:sessions
+
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+  # Security - Keycloak OAuth2 Resource Server
+  security:
+    oauth2:
+      # Resourceserver Configuration
+      resourceserver:
+        jwt:
+          # issuer-uri is intentionally commented out to avoid validation failure when browser uses localhost:8180 
+          # but microservice uses keycloak:8080. jwk-set-uri is sufficient for token validation.
+          # issuer-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:vegaops}
+          jwk-set-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:vegaops}/protocol/openid-connect/certs
+
+
+  # Mail Configuration (MailDev for development, Gmail for production)
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: "${MAIL_PASSWORD:}"
+    properties:
+      mail:
+        smtp:
+          auth: ${MAIL_SMTP_AUTH:false}
+          starttls:
+            enable: ${MAIL_STARTTLS:false}
+            required: ${MAIL_STARTTLS:false}
+          connectiontimeout: 5000
+          timeout: 5000
+          writetimeout: 5000
+
+# Twilio SMS Configuration
+twilio:
+  account-sid: ${TWILIO_ACCOUNT_SID:}
+  auth-token: ${TWILIO_AUTH_TOKEN:}
+  phone-number: ${TWILIO_PHONE_NUMBER:}
+  messaging-service-sid: ${TWILIO_MESSAGING_SERVICE_SID:}
+
+
+server:
+  port: 8085
+  error:
+    include-message: always
+    include-stacktrace: always
+
+# Eureka Configuration
+eureka:
+  client:
+    enabled: ${EUREKA_ENABLED:false}
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true
+
+# Keycloak Admin Configuration
+keycloak:
+  server-url: ${KEYCLOAK_URL:http://localhost:8180}
+  realm: ${KEYCLOAK_REALM:vegaops}
+  client-id: ${KEYCLOAK_CLIENT_ID:vegaops}
+  client-secret: ${KEYCLOAK_CLIENT_SECRET:}
+  admin:
+    realm: master
+    username: ${KEYCLOAK_ADMIN_USER:vegaadmin}
+    password: "${KEYCLOAK_ADMIN_PASSWORD:vegaOPS@159}"
+
+# Application Settings
+app:
+  base-url: ${APP_BASE_URL:http://localhost:8085}
+  mail:
+    from: "${MAIL_FROM:Hlengliz@veganext.com}"
+    from-name: ${MAIL_FROM_NAME:VegaOps}
+  verification:
+    email-expiry-hours: 24
+    password-reset-expiry-hours: 1
+  otp:
+    expiry-minutes: 5
+    max-attempts: 3
+    length: 6
+  
+  # MFA Configuration
+  mfa:
+    issuer: ${MFA_ISSUER:VegaOps}
+    code-digits: 6
+    time-step: 30
+  
+  # Encryption Configuration - IMPORTANT: Change in production!
+  encryption:
+    key: ${ENCRYPTION_KEY:}
+    salt: ${ENCRYPTION_SALT:vegaops-default-salt-change-in-production}
+
+# Actuator
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  endpoint:
+    health:
+      show-details: always
+
+# OpenAPI/Swagger
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+    enabled: true
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: true
+    operations-sorter: method
+    disable-swagger-default-url: true
+
+# Service URLs
+services:
+  identity:
+    # Use docker-compose service DNS name (identity-service). Override via IDENTITY_SERVICE_URL if needed.
+    url: ${IDENTITY_SERVICE_URL:http://identity-service:8081}
+
+# Logging
+logging:
+  level:
+    com.vegaops.userservice: DEBUG
+    org.springframework.security: DEBUG
+    org.springframework.web: DEBUG

@@ -1,9 +1,13 @@
 package com.vegaops.vegaopsgateway.config;
 
-import org.springframework.core.convert.converter.Converter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.convert.converter.Converter;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.AbstractAuthenticationToken;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity;
 import org.springframework.security.config.web.server.ServerHttpSecurity;
 import org.springframework.security.core.GrantedAuthority;
@@ -12,17 +16,30 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.ReactiveJwtAuthenticationConverterAdapter;
 import org.springframework.security.web.server.SecurityWebFilterChain;
+import org.springframework.security.web.server.ServerAuthenticationEntryPoint;
+import org.springframework.security.web.server.authorization.ServerAccessDeniedHandler;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.reactive.CorsConfigurationSource;
+import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
 import reactor.core.publisher.Mono;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Configuration
 @EnableWebFluxSecurity
 public class SecurityConfig {
+<<<<<<< Updated upstream
     @Bean
     public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
         http
@@ -49,56 +66,105 @@ public class SecurityConfig {
                         .pathMatchers("/*/v3/api-docs/**", "/*/v3/api-docs").permitAll()
                         .pathMatchers("/**/swagger-ui/**").permitAll()
                         .pathMatchers("/**/v3/api-docs/**").permitAll()
+=======
 
-                        // Identity Service - Role based
-                        .pathMatchers("/api/v1/identity/**").hasAnyRole("HELPDESK_AGENT", "IT_ADMIN", "SUPER_ADMIN")
+        private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
 
-                        // Asset Service - Role based
-                        .pathMatchers("/api/v1/assets/**").hasAnyRole("HELPDESK_AGENT", "IT_ADMIN", "SUPER_ADMIN")
+        @Bean
+        public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
+                http
+                                .cors(Customizer.withDefaults())
+                                .csrf(csrf -> csrf.disable())
+                                .authorizeExchange(exchanges -> exchanges
+                                                // OPTIONS requests for CORS preflight
+                                                .pathMatchers(HttpMethod.OPTIONS, "// ").permitAll() // Public auth endpoints .pathMatchers("/auth/**", "/users/register", "/users/login").permitAll() // H...health", "/*/info").permitAll()
+>>>>>>> Stashed changes
 
-                        // Bitlocker Service - IT Admin and above
-                        .pathMatchers("/api/v1/bitlocker/**").hasAnyRole("IT_ADMIN", "SUPER_ADMIN")
-
-                        // Audit Service - IT Admin and above
-                        .pathMatchers("/api/v1/audit/**").hasAnyRole("IT_ADMIN", "SUPER_ADMIN")
-
-                        // Ticket Service - All authenticated
-                        .pathMatchers("/api/v1/tickets/**").hasAnyRole("HELPDESK_AGENT", "IT_ADMIN", "SUPER_ADMIN")
-
-                        // Everything else requires authentication
-                        .anyExchange().authenticated()
-                )
-                .oauth2ResourceServer(oauth2 -> oauth2
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter()))
-                );
-
-        return http.build();
-    }
-
-    private Converter<Jwt, Mono<AbstractAuthenticationToken>> jwtAuthenticationConverter() {
-        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(this::extractAuthorities);
-        return new ReactiveJwtAuthenticationConverterAdapter(converter);
-    }
-
-    private Collection<GrantedAuthority> extractAuthorities(Jwt jwt) {
-        // Extract roles from realm_access.roles (Keycloak format)
-        Map<String, Object> realmAccess = jwt.getClaimAsMap("realm_access");
-
-        if (realmAccess == null || !realmAccess.containsKey("roles")) {
-            return Collections.emptyList();
+                                                // Swagger UI & OpenAPI
+                                                .pathMatchers("/swagger-ui// ", "/swagger-ui.html", "/v3/api-docs/**", "/swagger-resources/**", "/webjars/**") .permitAll() .pathMatchers("/swagger-ui// ", "/swagger-ui.html",
+                                                                "/*/v3/api-docs// ") .permitAll() // BitLocker key access - restricted to IT staff .pathMatchers("/assets/bitlocker/**", "/bitlocker/**...
+        private ServerAuthenticationEntryPoint jwtAuthenticationEntryPoint() {
+                return (exchange, ex) -> {
+                        var response = exchange.getResponse();
+                        response.setStatusCode(HttpStatus.UNAUTHORIZED);
+                        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+                        String body = "{\"error\":\"Unauthorized\",\"message\":\"" +
+                                        ex.getMessage().replace("\"", "'") +
+                                        "\",\"status\":401}";
+                        var buffer = response.bufferFactory()
+                                        .wrap(body.getBytes(StandardCharsets.UTF_8));
+                        return response.writeWith(Mono.just(buffer));
+                };
         }
 
-        @SuppressWarnings("unchecked")
-        List<String> roles = (List<String>) realmAccess.get("roles");
-
-        if (roles == null) {
-            return Collections.emptyList();
+        private ServerAccessDeniedHandler accessDeniedHandler() {
+                return (exchange, denied) -> {
+                        var response = exchange.getResponse();
+                        response.setStatusCode(HttpStatus.FORBIDDEN);
+                        response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+                        String body = "{\"error\":\"Forbidden\",\"message\":\"" +
+                                        denied.getMessage().replace("\"", "'") +
+                                        "\",\"status\":403}";
+                        var buffer = response.bufferFactory().wrap(body.getBytes(StandardCharsets.UTF_8));
+                        return response.writeWith(Mono.just(buffer));
+                };
         }
 
-        return roles.stream()
-                .filter(role -> role.startsWith("HELPDESK") || role.startsWith("IT_") || role.startsWith("SUPER_"))
-                .map(role -> new SimpleGrantedAuthority("ROLE_" + role))
-                .collect(Collectors.toList());
-    }
+        private Converter<Jwt, Mono<AbstractAuthenticationToken>> jwtAuthenticationConverter() {
+                JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+                converter.setJwtGrantedAuthoritiesConverter(this::extractAuthorities);
+                return new ReactiveJwtAuthenticationConverterAdapter(converter);
+        }
+
+        @Bean
+        public CorsConfigurationSource corsConfigurationSource() {
+                CorsConfiguration config = new CorsConfiguration();
+                // Use allowedOriginPatterns to support dynamic localhost ports and IPs
+                config.setAllowedOriginPatterns(List.of(
+                                "http://localhost:*",
+                                "http://127.0.0.1:*",
+                                "https://localhost:*",
+                                "https://vegaops.company.local"));
+                config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+                config.setAllowedHeaders(List.of("*"));
+                config.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
+                config.setAllowCredentials(true);
+                config.setMaxAge(3600L);
+
+                UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+                source.registerCorsConfiguration("/**", config);
+                return source;
+        }
+
+        private Collection<GrantedAuthority> extractAuthorities(Jwt jwt) {
+                Map<String, Object> realmAccess = jwt.getClaimAsMap("realm_access");
+
+                if (realmAccess == null || !realmAccess.containsKey("roles")) {
+                        return Collections.emptyList();
+                }
+
+                @SuppressWarnings("unchecked")
+                List<String> roles = (List<String>) realmAccess.get("roles");
+
+                if (roles == null) {
+                        return Collections.emptyList();
+                }
+
+                Set<GrantedAuthority> authorities = new HashSet<>();
+                for (String role : roles) {
+                        // Add the plain uppercase form: "superadmin" -> ROLE_SUPERADMIN
+                        String upper = role.toUpperCase();
+                        authorities.add(new SimpleGrantedAuthority("ROLE_" + upper));
+
+                        // Also add camelCase -> UPPER_SNAKE_CASE: "itSupport" -> ROLE_IT_SUPPORT
+                        String snakeCase = role.replaceAll("([a-z])([A-Z])", "$1_$2").toUpperCase();
+                        if (!snakeCase.equals(upper)) {
+                                authorities.add(new SimpleGrantedAuthority("ROLE_" + snakeCase));
+                        }
+                }
+
+                log.debug("JWT roles extracted: {} -> authorities: {}", roles, authorities);
+
+                return new ArrayList<>(authorities);
+        }
 }

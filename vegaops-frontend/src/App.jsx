@@ -1,19 +1,27 @@
-import { RouterProvider } from 'react-router-dom';
+import { Routes, Route, Navigate } from "react-router-dom";
+import { Dashboard, Auth } from "@/layouts";
+import { ProtectedRoute } from "@/components/ProtectedRoute";
 
-// project imports
-import router from 'routes';
-import ThemeCustomization from 'themes';
-
-import ScrollTop from 'components/ScrollTop';
-
-// ==============================|| APP - THEME, ROUTER, LOCAL ||============================== //
-
-export default function App() {
+function App() {
   return (
-    <ThemeCustomization>
-      <ScrollTop>
-        <RouterProvider router={router} />
-      </ScrollTop>
-    </ThemeCustomization>
+    <Routes>
+      <Route
+        path="/dashboard/*"
+        element={
+          <ProtectedRoute>
+            <Dashboard />
+          </ProtectedRoute>
+        }
+      />
+      <Route path="/auth/*" element={<Auth />} />
+      <Route path="/" element={<Navigate to="/dashboard/home" replace />} />
+      <Route path="*" element={<Navigate to="/dashboard/home" replace />} />
+    </Routes>
+
+
+
   );
 }
+
+export default App;
+

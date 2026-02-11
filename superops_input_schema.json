@@ -1,0 +1,1 @@
+{"data":{"__type":{"inputFields":[{"name":"assetId","type":{"name":null,"kind":"NON_NULL","ofType":{"name":"ID","kind":"SCALAR"}}},{"name":"scriptId","type":{"name":null,"kind":"NON_NULL","ofType":{"name":"ID","kind":"SCALAR"}}},{"name":"scriptArguments","type":{"name":"JSON","kind":"SCALAR","ofType":null}}]}}}

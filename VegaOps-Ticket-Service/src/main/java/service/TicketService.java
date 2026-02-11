@@ -17,6 +17,9 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import repository.*;
+import integration.superops.SuperOpsTicketClient;
+import dto.SuperOpsTicket;
+import dto.SuperOpsTicketListResponse;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -31,11 +34,12 @@ public class TicketService {
 
     private final TicketRepository ticketRepository;
     private final TicketCommentRepository commentRepository;
-    private final TicketHistoryRepository historyRepository;
     private final TicketAttachmentRepository attachmentRepository;
     private final SlaPolicyRepository slaPolicyRepository;
     private final TicketNumberGenerator ticketNumberGenerator;
     private final TicketEventPublisher eventPublisher;
+    private final SuperOpsTicketClient superOpsClient;
+    private final AuditService auditService;
     private final ObjectMapper objectMapper;
 
     // CREATE TICKET
@@ -100,7 +104,8 @@ public class TicketService {
         ticket = ticketRepository.save(ticket);
 
         // Record history
-        recordHistory(ticket, "CREATED", "ticket", null, ticketNumber, userId, userName, "Ticket created");
+        auditService.log(ticket.getId(), ticket.getTicketNumber(), "CREATED", "ticket", null, ticketNumber, userId,
+                userName, "Ticket created");
 
         // Publish event
         eventPublisher.publishTicketCreated(ticket);
@@ -143,7 +148,9 @@ public class TicketService {
 
         // Track changes
         if (request.getSubject() != null && !request.getSubject().equals(ticket.getSubject())) {
-            recordHistory(ticket, "UPDATED", "subject", ticket.getSubject(), request.getSubject(), userId, userName, null);
+            auditService.log(ticket.getId(), ticket.getTicketNumber(), "UPDATED", "subject", ticket.getSubject(),
+                    request.getSubject(), userId, userName,
+                    null);
             ticket.setSubject(request.getSubject());
         }
 
@@ -156,16 +163,18 @@ public class TicketService {
         }
 
         if (request.getPriority() != null && request.getPriority() != ticket.getPriority()) {
-            recordHistory(ticket, "PRIORITY_CHANGED", "priority",
+            auditService.log(ticket.getId(), ticket.getTicketNumber(), "PRIORITY_CHANGED", "priority",
                     ticket.getPriority().name(), request.getPriority().name(), userId, userName, null);
             ticket.setPriority(request.getPriority());
             // Recalculate SLA
-            ticket.setSlaResponseDeadline(calculateSlaDeadline(ticket.getCreatedAt(), request.getPriority().getResponseTimeHours()));
-            ticket.setSlaResolutionDeadline(calculateSlaDeadline(ticket.getCreatedAt(), request.getPriority().getResolutionTimeHours()));
+            ticket.setSlaResponseDeadline(
+                    calculateSlaDeadline(ticket.getCreatedAt(), request.getPriority().getResponseTimeHours()));
+            ticket.setSlaResolutionDeadline(
+                    calculateSlaDeadline(ticket.getCreatedAt(), request.getPriority().getResolutionTimeHours()));
         }
 
         if (request.getCategory() != null && request.getCategory() != ticket.getCategory()) {
-            recordHistory(ticket, "UPDATED", "category",
+            auditService.log(ticket.getId(), ticket.getTicketNumber(), "UPDATED", "category",
                     ticket.getCategory().name(), request.getCategory().name(), userId, userName, null);
             ticket.setCategory(request.getCategory());
         }
@@ -192,6 +201,14 @@ public class TicketService {
         // Add internal note if provided
         if (request.getInternalNote() != null && !request.getInternalNote().isEmpty()) {
             addCommentInternal(ticket, request.getInternalNote(), false, userId, userName, null);
+        }
+
+        if (request.getSatisfactionRating() != null) {
+            ticket.setSatisfactionRating(request.getSatisfactionRating());
+        }
+
+        if (request.getSatisfactionComment() != null) {
+            ticket.setSatisfactionComment(request.getSatisfactionComment());
         }
 
         ticket.setUpdatedBy(userId);
@@ -223,8 +240,8 @@ public class TicketService {
         ticket.setUpdatedBy(userId);
         ticket = ticketRepository.save(ticket);
 
-        recordHistory(ticket, "ASSIGNED", "assignee", oldAssignee, request.getAssigneeName(), userId, userName,
-                "Ticket assigned to " + request.getAssigneeName());
+        auditService.logAssignment(ticket.getId(), ticket.getTicketNumber(), oldAssignee, request.getAssigneeName(),
+                userId, userName);
 
         // Add note if provided
         if (request.getNote() != null && !request.getNote().isEmpty()) {
@@ -236,15 +253,14 @@ public class TicketService {
         return mapToResponse(ticket);
     }
 
-
     // ESCALATE TICKET
     public TicketResponse escalateTicket(UUID id, EscalateTicketRequest request, String userId, String userName) {
         Ticket ticket = findTicketById(id);
         log.info("Escalating ticket: {}", ticket.getTicketNumber());
 
         int newLevel = ticket.getEscalationLevel() + 1;
-        String escalatedTo = request.getEscalateToUserName() != null ?
-                request.getEscalateToUserName() : request.getEscalateToTeamName();
+        String escalatedTo = request.getEscalateToUserName() != null ? request.getEscalateToUserName()
+                : request.getEscalateToTeamName();
 
         ticket.setEscalationLevel(newLevel);
         ticket.setLastEscalatedAt(LocalDateTime.now());
@@ -269,12 +285,13 @@ public class TicketService {
         ticket.setUpdatedBy(userId);
         ticket = ticketRepository.save(ticket);
 
-        recordHistory(ticket, "ESCALATED", "escalationLevel",
+        auditService.log(ticket.getId(), ticket.getTicketNumber(), "ESCALATED", "escalationLevel",
                 String.valueOf(newLevel - 1), String.valueOf(newLevel), userId, userName,
                 "Reason: " + request.getReason());
 
         // Add escalation comment
-        String commentContent = String.format("Ticket escalated to Level %d. Reason: %s", newLevel, request.getReason());
+        String commentContent = String.format("Ticket escalated to Level %d. Reason: %s", newLevel,
+                request.getReason());
         addCommentInternal(ticket, commentContent, false, userId, userName, null);
 
         eventPublisher.publishTicketEscalated(ticket);
@@ -283,7 +300,8 @@ public class TicketService {
     }
 
     // RESOLVE TICKET
-    public TicketResponse resolveTicket(UUID id, String resolution, String resolutionCode, String userId, String userName) {
+    public TicketResponse resolveTicket(UUID id, String resolution, String resolutionCode, String userId,
+            String userName) {
         Ticket ticket = findTicketById(id);
         log.info("Resolving ticket: {}", ticket.getTicketNumber());
 
@@ -296,6 +314,11 @@ public class TicketService {
         ticket.setUpdatedBy(userId);
         ticket = ticketRepository.save(ticket);
 
+        // Sync with SuperOps if integration is enabled and ticket is linked
+        if (ticket.getSuperOpsTicketId() != null) {
+            superOpsClient.updateTicketStatus(ticket.getSuperOpsTicketId(), "Resolved");
+        }
+
         eventPublisher.publishTicketResolved(ticket);
 
         return mapToResponse(ticket);
@@ -306,15 +329,82 @@ public class TicketService {
         Ticket ticket = findTicketById(id);
         log.info("Closing ticket: {}", ticket.getTicketNumber());
 
+        // Check if ticket was resolved before closing - flag as compliance violation if not
+        if (ticket.getResolvedAt() == null && ticket.getResolution() == null) {
+            ticket.setComplianceViolation(true);
+            ticket.setComplianceViolationReason("Ticket closed without resolution");
+            ticket.setComplianceFiledAt(LocalDateTime.now());
+            ticket.setComplianceFiledBy(userId);
+            ticket.setComplianceFiledByName(userName);
+            log.warn("Compliance violation: Ticket {} closed without resolution by {}", ticket.getTicketNumber(), userName);
+
+            auditService.log(ticket.getId(), ticket.getTicketNumber(), "COMPLIANCE_VIOLATION", "status",
+                    ticket.getStatus().name(), "CLOSED", userId, userName,
+                    "Ticket closed without resolution - compliance violation flagged");
+        }
+
+        // Check SLA breaches
+        if (ticket.isSlaResponseBreached() || ticket.isSlaResolutionBreached()) {
+            if (!ticket.isComplianceViolation()) {
+                ticket.setComplianceViolation(true);
+                ticket.setComplianceViolationReason("SLA breached - " +
+                        (ticket.isSlaResponseBreached() ? "Response SLA breached. " : "") +
+                        (ticket.isSlaResolutionBreached() ? "Resolution SLA breached." : ""));
+                ticket.setComplianceFiledAt(LocalDateTime.now());
+                ticket.setComplianceFiledBy("system");
+                ticket.setComplianceFiledByName("System (Auto)");
+            }
+        }
+
         ticket.setClosedAt(LocalDateTime.now());
         updateTicketStatus(ticket, TicketStatus.CLOSED, userId, userName);
 
         ticket.setUpdatedBy(userId);
         ticket = ticketRepository.save(ticket);
 
+        // Sync with SuperOps if integration is enabled and ticket is linked
+        if (ticket.getSuperOpsTicketId() != null) {
+            superOpsClient.updateTicketStatus(ticket.getSuperOpsTicketId(), "Closed");
+        }
+
         eventPublisher.publishTicketClosed(ticket);
 
         return mapToResponse(ticket);
+    }
+
+    // REOPEN TICKET
+    public TicketResponse reopenTicket(UUID id, String userId, String userName) {
+        Ticket ticket = findTicketById(id);
+        log.info("Reopening ticket: {}", ticket.getTicketNumber());
+
+        ticket.setClosedAt(null);
+        ticket.setResolvedAt(null);
+        updateTicketStatus(ticket, TicketStatus.OPEN, userId, userName);
+
+        ticket.setUpdatedBy(userId);
+        ticket = ticketRepository.save(ticket);
+
+        // Sync with SuperOps if integration is enabled and ticket is linked
+        if (ticket.getSuperOpsTicketId() != null) {
+            superOpsClient.updateTicketStatus(ticket.getSuperOpsTicketId(), "Open");
+        }
+
+        // Notify via event
+        eventPublisher.publishTicketUpdated(ticket);
+
+        return mapToResponse(ticket);
+    }
+
+    // DELETE TICKET
+    public void deleteTicket(UUID id, String userId, String userName) {
+        Ticket ticket = findTicketById(id);
+        log.info("Deleting ticket: {} by user: {}", ticket.getTicketNumber(), userId);
+
+        // You might want to record deletion somewhere else or just log it
+        // since the ticket itself is going to be removed from the DB.
+
+        ticketRepository.delete(ticket);
+        log.info("Ticket {} deleted successfully", ticket.getTicketNumber());
     }
 
     // LIST TICKETS
@@ -385,7 +475,8 @@ public class TicketService {
         long closedTickets = ticketRepository.countClosedTickets();
         long newToday = ticketRepository.countCreatedSince(today);
         long resolvedToday = ticketRepository.countResolvedSince(today);
-        long overdueTickets = ticketRepository.findOverdueTickets(LocalDateTime.now(), PageRequest.of(0, 1)).getTotalElements();
+        long overdueTickets = ticketRepository.findOverdueTickets(LocalDateTime.now(), PageRequest.of(0, 1))
+                .getTotalElements();
         long slaBreached = ticketRepository.countSlaBreachedSince(thirtyDaysAgo);
 
         // Averages
@@ -396,30 +487,26 @@ public class TicketService {
         Map<String, Long> byStatus = ticketRepository.countByStatus().stream()
                 .collect(Collectors.toMap(
                         arr -> ((TicketStatus) arr[0]).name(),
-                        arr -> (Long) arr[1]
-                ));
+                        arr -> (Long) arr[1]));
 
         // By priority
         Map<String, Long> byPriority = ticketRepository.countOpenByPriority().stream()
                 .collect(Collectors.toMap(
                         arr -> ((TicketPriority) arr[0]).name(),
-                        arr -> (Long) arr[1]
-                ));
+                        arr -> (Long) arr[1]));
 
         // By category
         Map<String, Long> byCategory = ticketRepository.countByCategory(thirtyDaysAgo).stream()
                 .collect(Collectors.toMap(
                         arr -> ((TicketCategory) arr[0]).name(),
-                        arr -> (Long) arr[1]
-                ));
+                        arr -> (Long) arr[1]));
 
         // By team
         Map<String, Long> byTeam = ticketRepository.countByTeam().stream()
                 .filter(arr -> arr[0] != null)
                 .collect(Collectors.toMap(
                         arr -> (String) arr[1],
-                        arr -> (Long) arr[2]
-                ));
+                        arr -> (Long) arr[2]));
 
         // Top assignees
         List<TicketStatsResponse.AssigneeStats> topAssignees = ticketRepository
@@ -433,7 +520,8 @@ public class TicketService {
 
         // SLA compliance rate
         long totalWithSla = openTickets + closedTickets;
-        double slaComplianceRate = totalWithSla > 0 ? ((double) (totalWithSla - slaBreached) / totalWithSla) * 100 : 100;
+        double slaComplianceRate = totalWithSla > 0 ? ((double) (totalWithSla - slaBreached) / totalWithSla) * 100
+                : 100;
 
         return TicketStatsResponse.builder()
                 .totalTickets(totalTickets)
@@ -454,6 +542,70 @@ public class TicketService {
                 .build();
     }
 
+    // GRANULAR STATISTICS FOR INTERNAL CLIENTS
+    @Transactional(readOnly = true)
+    public Long getTotalTicketsCount() {
+        return ticketRepository.count();
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Long> getTicketsByStatusCount() {
+        return ticketRepository.countByStatus().stream()
+                .collect(Collectors.toMap(
+                        arr -> ((TicketStatus) arr[0]).name(),
+                        arr -> (Long) arr[1]));
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Long> getTicketsByPriorityCount() {
+        return ticketRepository.countOpenByPriority().stream()
+                .collect(Collectors.toMap(
+                        arr -> ((TicketPriority) arr[0]).name(),
+                        arr -> (Long) arr[1]));
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Long> getTicketsByCategoryCount() {
+        LocalDateTime thirtyDaysAgo = LocalDateTime.now().minusDays(30);
+        return ticketRepository.countByCategory(thirtyDaysAgo).stream()
+                .collect(Collectors.toMap(
+                        arr -> ((TicketCategory) arr[0]).name(),
+                        arr -> (Long) arr[1]));
+    }
+
+    @Transactional(readOnly = true)
+    public Long getTicketsCreatedTodayCount() {
+        LocalDateTime today = LocalDateTime.now().toLocalDate().atStartOfDay();
+        return ticketRepository.countCreatedSince(today);
+    }
+
+    @Transactional(readOnly = true)
+    public Long getTicketsResolvedThisWeek() {
+        LocalDateTime weekStart = LocalDateTime.now().minusDays(7);
+        return ticketRepository.countResolvedSince(weekStart);
+    }
+
+    // FILE COMPLIANCE VIOLATION
+    public TicketResponse fileComplianceViolation(UUID ticketId, String reason, String userId, String userName) {
+        Ticket ticket = findTicketById(ticketId);
+        log.info("Filing compliance violation for ticket: {} by user: {}", ticket.getTicketNumber(), userName);
+
+        ticket.setComplianceViolation(true);
+        ticket.setComplianceViolationReason(reason);
+        ticket.setComplianceFiledAt(LocalDateTime.now());
+        ticket.setComplianceFiledBy(userId);
+        ticket.setComplianceFiledByName(userName);
+        ticket.setUpdatedBy(userId);
+        ticket = ticketRepository.save(ticket);
+
+        auditService.log(ticket.getId(), ticket.getTicketNumber(), "COMPLIANCE_VIOLATION_FILED", "compliance",
+                null, reason, userId, userName, "Compliance violation filed: " + reason);
+
+        eventPublisher.publishTicketUpdated(ticket);
+
+        return mapToResponse(ticket);
+    }
+
     // HELPER METHODS
     private Ticket findTicketById(UUID id) {
         return ticketRepository.findById(id)
@@ -464,8 +616,8 @@ public class TicketService {
         TicketStatus oldStatus = ticket.getStatus();
         ticket.setStatus(newStatus);
 
-        recordHistory(ticket, "STATUS_CHANGED", "status", oldStatus.name(), newStatus.name(), userId, userName,
-                "Status changed from " + oldStatus.getDisplayName() + " to " + newStatus.getDisplayName());
+        auditService.logStatusChange(ticket.getId(), ticket.getTicketNumber(), oldStatus.name(), newStatus.name(),
+                userId, userName);
 
         // Update timestamps based on status
         if (newStatus == TicketStatus.RESOLVED && ticket.getResolvedAt() == null) {
@@ -479,24 +631,8 @@ public class TicketService {
         return from.plusHours(hours);
     }
 
-    private void recordHistory(Ticket ticket, String action, String field, String oldValue, String newValue,
-                               String userId, String userName, String description) {
-        TicketHistory history = TicketHistory.builder()
-                .ticketId(ticket.getId())
-                .ticketNumber(ticket.getTicketNumber())
-                .action(action)
-                .field(field)
-                .oldValue(oldValue)
-                .newValue(newValue)
-                .performedById(userId)
-                .performedByName(userName)
-                .description(description)
-                .build();
-
-        historyRepository.save(history);
-    }
-
-    private void addCommentInternal(Ticket ticket, String content, boolean isPublic, String userId, String userName, String role) {
+    private void addCommentInternal(Ticket ticket, String content, boolean isPublic, String userId, String userName,
+            String role) {
         TicketComment comment = TicketComment.builder()
                 .content(content)
                 .authorId(userId)
@@ -514,7 +650,8 @@ public class TicketService {
     }
 
     private String serializeCustomFields(Map<String, Object> customFields) {
-        if (customFields == null) return null;
+        if (customFields == null)
+            return null;
         try {
             return objectMapper.writeValueAsString(customFields);
         } catch (JsonProcessingException e) {
@@ -525,7 +662,8 @@ public class TicketService {
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> deserializeCustomFields(String json) {
-        if (json == null || json.isEmpty()) return new HashMap<>();
+        if (json == null || json.isEmpty())
+            return new HashMap<>();
         try {
             return objectMapper.readValue(json, Map.class);
         } catch (JsonProcessingException e) {
@@ -544,22 +682,27 @@ public class TicketService {
         // Check resolution deadline
         if (ticket.getSlaResolutionDeadline() != null && ticket.getResolvedAt() == null) {
             long hoursRemaining = Duration.between(now, ticket.getSlaResolutionDeadline()).toHours();
-            if (hoursRemaining <= 0) return "BREACHED";
-            if (hoursRemaining <= 2) return "AT_RISK";
+            if (hoursRemaining <= 0)
+                return "BREACHED";
+            if (hoursRemaining <= 2)
+                return "AT_RISK";
         }
 
         // Check response deadline
         if (ticket.getSlaResponseDeadline() != null && ticket.getFirstResponseAt() == null) {
             long hoursRemaining = Duration.between(now, ticket.getSlaResponseDeadline()).toHours();
-            if (hoursRemaining <= 0) return "BREACHED";
-            if (hoursRemaining <= 1) return "AT_RISK";
+            if (hoursRemaining <= 0)
+                return "BREACHED";
+            if (hoursRemaining <= 1)
+                return "AT_RISK";
         }
 
         return "ON_TRACK";
     }
 
     private long calculateRemainingMinutes(LocalDateTime deadline) {
-        if (deadline == null) return -1;
+        if (deadline == null)
+            return -1;
         long minutes = Duration.between(LocalDateTime.now(), deadline).toMinutes();
         return Math.max(0, minutes);
     }
@@ -570,7 +713,9 @@ public class TicketService {
         long publicCommentCount = commentRepository.countPublicByTicketId(ticket.getId());
         long attachmentCount = attachmentRepository.countByTicketId(ticket.getId());
 
-        long ageInHours = Duration.between(ticket.getCreatedAt(), LocalDateTime.now()).toHours();
+        long ageInHours = ticket.getCreatedAt() != null
+                ? Duration.between(ticket.getCreatedAt(), LocalDateTime.now()).toHours()
+                : 0;
         boolean isOverdue = ticket.getSlaResolutionDeadline() != null &&
                 LocalDateTime.now().isAfter(ticket.getSlaResolutionDeadline()) &&
                 ticket.getResolvedAt() == null;
@@ -581,13 +726,13 @@ public class TicketService {
                 .subject(ticket.getSubject())
                 .description(ticket.getDescription())
                 .status(ticket.getStatus())
-                .statusDisplayName(ticket.getStatus().getDisplayName())
+                .statusDisplayName(ticket.getStatus() != null ? ticket.getStatus().getDisplayName() : "Unknown")
                 .priority(ticket.getPriority())
-                .priorityDisplayName(ticket.getPriority().getDisplayName())
+                .priorityDisplayName(ticket.getPriority() != null ? ticket.getPriority().getDisplayName() : "Unknown")
                 .category(ticket.getCategory())
-                .categoryDisplayName(ticket.getCategory().getDisplayName())
+                .categoryDisplayName(ticket.getCategory() != null ? ticket.getCategory().getDisplayName() : "Unknown")
                 .source(ticket.getSource())
-                .sourceDisplayName(ticket.getSource().getDisplayName())
+                .sourceDisplayName(ticket.getSource() != null ? ticket.getSource().getDisplayName() : "Unknown")
                 // Requester
                 .requesterId(ticket.getRequesterId())
                 .requesterName(ticket.getRequesterName())
@@ -635,6 +780,15 @@ public class TicketService {
                 .commentCount((int) commentCount)
                 .publicCommentCount((int) publicCommentCount)
                 .attachmentCount((int) attachmentCount)
+                // Compliance
+                .complianceViolation(ticket.isComplianceViolation())
+                .complianceViolationReason(ticket.getComplianceViolationReason())
+                .complianceFiledAt(ticket.getComplianceFiledAt())
+                .complianceFiledBy(ticket.getComplianceFiledBy())
+                .complianceFiledByName(ticket.getComplianceFiledByName())
+                // Satisfaction
+                .satisfactionRating(ticket.getSatisfactionRating())
+                .satisfactionComment(ticket.getSatisfactionComment())
                 // Computed
                 .ageInHours(ageInHours)
                 .isOverdue(isOverdue)
@@ -656,10 +810,7 @@ public class TicketService {
                 .toList();
 
         // Get history
-        List<HistoryResponse> history = historyRepository.findByTicketIdOrderByCreatedAtDesc(ticket.getId())
-                .stream()
-                .map(this::mapHistoryToResponse)
-                .toList();
+        List<HistoryResponse> history = auditService.getTicketHistory(ticket.getId());
 
         return TicketDetailResponse.builder()
                 .id(base.getId())
@@ -733,6 +884,8 @@ public class TicketService {
                 .isPublic(comment.isPublic())
                 .createdAt(comment.getCreatedAt())
                 .editedAt(comment.getEditedAt())
+                .parentId(comment.getParentId())
+                .reactions(comment.getReactions())
                 .build();
     }
 
@@ -751,27 +904,151 @@ public class TicketService {
                 .build();
     }
 
-    private HistoryResponse mapHistoryToResponse(TicketHistory history) {
-        return HistoryResponse.builder()
-                .id(history.getId())
-                .action(history.getAction())
-                .field(history.getField())
-                .oldValue(history.getOldValue())
-                .newValue(history.getNewValue())
-                .description(history.getDescription())
-                .performedById(history.getPerformedById())
-                .performedByName(history.getPerformedByName())
-                .performedByRole(history.getPerformedByRole())
-                .createdAt(history.getCreatedAt())
-                .build();
-    }
-
     private String formatFileSize(long bytes) {
-        if (bytes < 1024) return bytes + " B";
-        if (bytes < 1024 * 1024) return String.format("%.1f KB", bytes / 1024.0);
-        if (bytes < 1024 * 1024 * 1024) return String.format("%.1f MB", bytes / (1024.0 * 1024));
+        if (bytes < 1024)
+            return bytes + " B";
+        if (bytes < 1024 * 1024)
+            return String.format("%.1f KB", bytes / 1024.0);
+        if (bytes < 1024 * 1024 * 1024)
+            return String.format("%.1f MB", bytes / (1024.0 * 1024));
         return String.format("%.1f GB", bytes / (1024.0 * 1024 * 1024));
     }
+
+    // SYNC WITH SUPEROPS
+    public void syncWithSuperOps(String userId, String userName) {
+        if (!superOpsClient.isEnabled()) {
+            log.warn("SuperOps sync requested but integration is disabled");
+            return;
+        }
+
+        log.info("Starting ticket sync with SuperOps for user: {}", userName);
+        int page = 1;
+        int pageSize = 50;
+        int totalSynced = 0;
+
+        boolean hasMore = true;
+        while (hasMore) {
+            SuperOpsTicketListResponse response = superOpsClient.getTicketList(page, pageSize);
+            if (response.getError() != null) {
+                log.error("Error during SuperOps sync at page {}: {}", page, response.getError());
+                break;
+            }
+
+            if (response.getTickets() == null || response.getTickets().isEmpty()) {
+                break;
+            }
+
+            for (SuperOpsTicket soTicket : response.getTickets()) {
+                syncSingleTicket(soTicket, userId, userName);
+                totalSynced++;
+            }
+
+            hasMore = response.isHasMorePages();
+            page++;
+
+            if (page > 100)
+                break;
+        }
+
+        log.info("SuperOps ticket sync completed. Total synced: {}", totalSynced);
+    }
+
+    private void syncSingleTicket(SuperOpsTicket soTicket, String userId, String userName) {
+        Optional<Ticket> existing = ticketRepository.findBySuperOpsTicketId(soTicket.getTicketId());
+        if (existing.isEmpty() && soTicket.getTicketNumber() != null) {
+            existing = ticketRepository.findByTicketNumber(soTicket.getTicketNumber());
+        }
+
+        Ticket ticket;
+        boolean isNew = existing.isEmpty();
+
+        if (isNew) {
+            ticket = Ticket.builder()
+                    .ticketNumber(soTicket.getTicketNumber() != null ? soTicket.getTicketNumber()
+                            : "SO-" + soTicket.getTicketId())
+                    .superOpsTicketId(soTicket.getTicketId())
+                    .createdAt(LocalDateTime.now())
+                    .createdBy(userId)
+                    .source(TicketSource.API)
+                    .build();
+        } else {
+            ticket = existing.get();
+            if (ticket.getSuperOpsTicketId() == null) {
+                ticket.setSuperOpsTicketId(soTicket.getTicketId());
+            }
+        }
+
+        ticket.setSubject(soTicket.getSubject());
+        ticket.setDescription(soTicket.getDescription());
+        ticket.setStatus(mapSuperOpsStatus(soTicket.getStatus()));
+        ticket.setPriority(mapSuperOpsPriority(soTicket.getPriority()));
+        ticket.setCategory(mapSuperOpsCategory(soTicket.getCategory()));
+
+        ticket.setRequesterId(soTicket.getRequesterId() != null ? soTicket.getRequesterId() : "SO-USER");
+        ticket.setRequesterName(
+                soTicket.getRequesterName() != null ? soTicket.getRequesterName() : "SuperOps Requester");
+        ticket.setRequesterEmail(soTicket.getRequesterEmail());
+
+        ticket.setAssigneeId(soTicket.getAssigneeId());
+        ticket.setAssigneeName(soTicket.getAssigneeName());
+
+        ticket.setUpdatedBy(userId);
+        ticketRepository.save(ticket);
+
+        if (isNew) {
+            auditService.log(ticket.getId(), ticket.getTicketNumber(), "SYNC_CREATED", "ticket", null,
+                    ticket.getTicketNumber(), userId, userName, "Ticket imported from SuperOps");
+        }
+    }
+
+    private TicketStatus mapSuperOpsStatus(String soStatus) {
+        if (soStatus == null)
+            return TicketStatus.NEW;
+        String status = soStatus.toLowerCase();
+        if (status.contains("new") || status.contains("open"))
+            return TicketStatus.NEW;
+        if (status.contains("in progress"))
+            return TicketStatus.IN_PROGRESS;
+        if (status.contains("resolved"))
+            return TicketStatus.RESOLVED;
+        if (status.contains("closed"))
+            return TicketStatus.CLOSED;
+        if (status.contains("on hold") || status.contains("waiting"))
+            return TicketStatus.ON_HOLD;
+        return TicketStatus.NEW;
+    }
+
+    private TicketPriority mapSuperOpsPriority(String soPriority) {
+        if (soPriority == null)
+            return TicketPriority.MEDIUM;
+        String priority = soPriority.toLowerCase();
+        if (priority.contains("low"))
+            return TicketPriority.LOW;
+        if (priority.contains("medium"))
+            return TicketPriority.MEDIUM;
+        if (priority.contains("high"))
+            return TicketPriority.HIGH;
+        if (priority.contains("critical") || priority.contains("urgent"))
+            return TicketPriority.CRITICAL;
+        return TicketPriority.MEDIUM;
+    }
+
+    private TicketCategory mapSuperOpsCategory(String soCategory) {
+        if (soCategory == null)
+            return TicketCategory.OTHER;
+        String category = soCategory.toLowerCase();
+        if (category.contains("incident"))
+            return TicketCategory.SOFTWARE;
+        if (category.contains("request") || category.contains("service"))
+            return TicketCategory.NEW_REQUEST;
+        if (category.contains("change"))
+            return TicketCategory.CHANGE_REQUEST;
+        if (category.contains("security"))
+            return TicketCategory.SECURITY;
+        if (category.contains("hardware"))
+            return TicketCategory.HARDWARE;
+        if (category.contains("network"))
+            return TicketCategory.NETWORK;
+        return TicketCategory.OTHER;
+    }
 }
-
-

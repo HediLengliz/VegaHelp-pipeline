@@ -2,7 +2,7 @@
 eureka:
   client:
     service-url:
-      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+      defaultZone: ${EUREKA_URL:http://discovery:8761/eureka/}
     fetch-registry: true
     register-with-eureka: true
   instance:
@@ -21,19 +21,32 @@ management:
       show-details: when_authorized
 
 # Keycloak OAuth2 (shared by all services)
+# NOTE: issuer-uri is intentionally omitted. When Keycloak runs behind Docker
+# networking, the internal URL (keycloak:8080) differs from the external URL
+# (localhost:8180) used by browsers to obtain tokens. The iss claim in those
+# tokens is localhost:8180, which would fail validation against keycloak:8080.
+# Signature validation via jwk-set-uri is sufficient for security.
 spring:
   security:
     oauth2:
       resourceserver:
         jwt:
-          issuer-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:vegaops}
           jwk-set-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:vegaops}/protocol/openid-connect/certs
 
 # Logging defaults
 logging:
   level:
     root: INFO
-    org.springframework.web: INFO
-    org.springframework.security: INFO
+    'org.springframework.web': INFO
+    'org.springframework.security': INFO
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+
+# SuperOps.ai Integration
+integration:
+  superops:
+    enabled: ${SUPEROPS_ENABLED:false}
+    api-url: ${SUPEROPS_API_URL:https://api.superops.ai/msp}
+    api-key: ${SUPEROPS_API_KEY:}
+    subdomain: ${SUPEROPS_SUBDOMAIN:vegaops}
+    timeout: ${SUPEROPS_TIMEOUT:60}

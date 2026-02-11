@@ -1,8 +1,8 @@
 package dto.request;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
-
 
 @Data
 public class AddCommentRequest {
@@ -20,4 +20,7 @@ public class AddCommentRequest {
 
     // If true, notify the requester (for public comments)
     private boolean notifyRequester = true;
+
+    // For threaded comments
+    private java.util.UUID parentId;
 }

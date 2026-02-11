@@ -19,10 +19,11 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/bitlocker")
+@RequestMapping("/assets/bitlocker")
 @RequiredArgsConstructor
 @Slf4j
 @Tag(name = "BitLocker Key Management", description = "Secure storage and retrieval of BitLocker recovery keys")
@@ -32,8 +33,7 @@ public class BitlockerController {
 
     // STORE KEY
     @PostMapping("/keys")
-    @Operation(summary = "Store BitLocker recovery key",
-               description = "Store a new BitLocker recovery key for an asset")
+    @Operation(summary = "Store BitLocker recovery key", description = "Store a new BitLocker recovery key for an asset")
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Key stored successfully"),
             @ApiResponse(responseCode = "400", description = "Invalid request data"),
@@ -53,16 +53,14 @@ public class BitlockerController {
 
     // RETRIEVE KEY - High security endpoints
     @GetMapping("/keys/asset/{assetId}")
-    @Operation(summary = "Get BitLocker key by asset ID",
-               description = "Retrieve BitLocker recovery key for an asset. Access is logged.")
+    @Operation(summary = "Get BitLocker key by asset ID", description = "Retrieve BitLocker recovery key for an asset. Access is logged.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Key retrieved successfully"),
             @ApiResponse(responseCode = "404", description = "Key not found")
     })
     public ResponseEntity<BitlockerKeyResponse> getKeyByAssetId(
             @Parameter(description = "Asset UUID") @PathVariable UUID assetId,
-            @Parameter(description = "Reason for accessing the key")
-            @RequestParam @NotBlank String reason,
+            @Parameter(description = "Reason for accessing the key") @RequestParam @NotBlank String reason,
             @AuthenticationPrincipal Jwt jwt) {
 
         String userId = extractUserId(jwt);
@@ -75,8 +73,7 @@ public class BitlockerController {
     @Operation(summary = "Get BitLocker key by asset tag")
     public ResponseEntity<BitlockerKeyResponse> getKeyByAssetTag(
             @Parameter(description = "Asset tag (e.g., LT000001)") @PathVariable String assetTag,
-            @Parameter(description = "Reason for accessing the key")
-            @RequestParam @NotBlank String reason,
+            @Parameter(description = "Reason for accessing the key") @RequestParam @NotBlank String reason,
             @AuthenticationPrincipal Jwt jwt) {
 
         String userId = extractUserId(jwt);
@@ -89,8 +86,7 @@ public class BitlockerController {
     @Operation(summary = "Get BitLocker key by hostname")
     public ResponseEntity<BitlockerKeyResponse> getKeyByHostname(
             @Parameter(description = "Device hostname") @PathVariable String hostname,
-            @Parameter(description = "Reason for accessing the key")
-            @RequestParam @NotBlank String reason,
+            @Parameter(description = "Reason for accessing the key") @RequestParam @NotBlank String reason,
             @AuthenticationPrincipal Jwt jwt) {
 
         String userId = extractUserId(jwt);
@@ -100,12 +96,10 @@ public class BitlockerController {
     }
 
     @GetMapping("/keys/recovery-key-id/{recoveryKeyId}")
-    @Operation(summary = "Get BitLocker key by recovery key ID",
-               description = "Retrieve key using the first 8 characters shown on BitLocker recovery screen")
+    @Operation(summary = "Get BitLocker key by recovery key ID", description = "Retrieve key using the first 8 characters shown on BitLocker recovery screen")
     public ResponseEntity<BitlockerKeyResponse> getKeyByRecoveryKeyId(
             @Parameter(description = "Recovery Key ID (first 8 chars)") @PathVariable String recoveryKeyId,
-            @Parameter(description = "Reason for accessing the key")
-            @RequestParam @NotBlank String reason,
+            @Parameter(description = "Reason for accessing the key") @RequestParam @NotBlank String reason,
             @AuthenticationPrincipal Jwt jwt) {
 
         String userId = extractUserId(jwt);
@@ -116,8 +110,7 @@ public class BitlockerController {
 
     // LIST KEYS - Without revealing actual recovery key
     @GetMapping("/keys/asset/{assetId}/list")
-    @Operation(summary = "List BitLocker keys for asset",
-               description = "List all stored keys for an asset without revealing the actual recovery key")
+    @Operation(summary = "List BitLocker keys for asset", description = "List all stored keys for an asset without revealing the actual recovery key")
     public ResponseEntity<List<BitlockerKeyResponse>> listKeysByAssetId(
             @PathVariable UUID assetId) {
         return ResponseEntity.ok(bitlockerService.listKeysByAssetId(assetId));
@@ -157,14 +150,77 @@ public class BitlockerController {
         return ResponseEntity.noContent().build();
     }
 
+    // AD RETRIEVAL - Dual source: local DB first, then Active Directory via SuperOps
+    @GetMapping("/computers/{computerName}/keys")
+    @Operation(summary = "Get BitLocker key from DB or Active Directory",
+            description = "Retrieves BitLocker recovery key. Checks local database first, then falls back to Active Directory via SuperOps PowerShell script on the Win Server 2022 VM.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Key retrieved successfully"),
+            @ApiResponse(responseCode = "404", description = "Key not found in DB or AD")
+    })
+    public ResponseEntity<Map<String, Object>> getKeyFromDBOrAD(
+            @Parameter(description = "Computer/hostname name") @PathVariable String computerName,
+            @Parameter(description = "Reason for accessing the key") @RequestParam(defaultValue = "Key recovery request") String reason,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        String userId = extractUserId(jwt);
+        String userName = extractUserName(jwt);
+
+        Map<String, Object> result = bitlockerService.getKeyFromDBOrAD(computerName, userId, userName, reason);
+        return ResponseEntity.ok(result);
+    }
+
+    // STATS ENDPOINT
+    @GetMapping("/stats")
+    @Operation(summary = "Get BitLocker statistics", description = "Returns total keys, keys by encryption method, access counts, and asset encryption coverage")
+    public ResponseEntity<Map<String, Object>> getStats() {
+        return ResponseEntity.ok(bitlockerService.getStats());
+    }
+
+    // ENABLE BITLOCKER
+    @PostMapping("/computers/{computerName}/enable")
+    @Operation(summary = "Enable BitLocker on remote computer",
+            description = "Executes enable-BitLocker PowerShell script on the target machine via SuperOps")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Command sent successfully"),
+            @ApiResponse(responseCode = "404", description = "Asset not found")
+    })
+    public ResponseEntity<Map<String, Object>> enableBitLocker(
+            @Parameter(description = "Computer hostname") @PathVariable String computerName,
+            @Parameter(description = "Drive letter to encrypt") @RequestParam(defaultValue = "C:") String driveLetter,
+            @AuthenticationPrincipal Jwt jwt) {
+
+        String userId = extractUserId(jwt);
+        String userName = extractUserName(jwt);
+
+        Map<String, Object> result = bitlockerService.enableBitLocker(computerName, driveLetter, userId, userName);
+        return ResponseEntity.ok(result);
+    }
+
+    // AUDIT ENDPOINTS
+    @GetMapping("/audit/computer/{computerName}")
+    @Operation(summary = "Get BitLocker audit logs for a computer")
+    public ResponseEntity<List<Map<String, Object>>> getAuditLogsByComputer(
+            @PathVariable String computerName) {
+        return ResponseEntity.ok(bitlockerService.getAuditLogsByComputer(computerName));
+    }
+
+    @GetMapping("/audit/recent")
+    @Operation(summary = "Get recent BitLocker audit logs")
+    public ResponseEntity<List<Map<String, Object>>> getRecentAuditLogs() {
+        return ResponseEntity.ok(bitlockerService.getRecentAuditLogs());
+    }
+
     // HELPER METHODS
     private String extractUserId(Jwt jwt) {
-        if (jwt == null) return "system";
+        if (jwt == null)
+            return "system";
         return jwt.getClaimAsString("sub");
     }
 
     private String extractUserName(Jwt jwt) {
-        if (jwt == null) return "System";
+        if (jwt == null)
+            return "System";
         String name = jwt.getClaimAsString("preferred_username");
         if (name == null) {
             name = jwt.getClaimAsString("name");
@@ -172,4 +228,3 @@ public class BitlockerController {
         return name != null ? name : "Unknown User";
     }
 }
-

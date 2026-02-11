@@ -1,8 +1,10 @@
 spring:
-   application:
-     name: VegaOps-Discovery
+  application:
+    name: VegaOps-Discovery
+
 server:
   port: 8761
+
 eureka:
   instance:
     hostname: ${EUREKA_HOSTNAME:localhost}
@@ -33,5 +35,5 @@ management:
 # Logging
 logging:
   level:
-    com.netflix.eureka: WARN
-    com.netflix.discovery: WARN
+    'com.netflix.eureka': WARN
+    'com.netflix.discovery': WARN

@@ -7,6 +7,8 @@ import com.vegaops.vegaopsidentityservice.dto.response.OperationResponse;
 import com.vegaops.vegaopsidentityservice.exception.OperationFailedException;
 import com.vegaops.vegaopsidentityservice.exception.UserNotFoundException;
 import com.vegaops.vegaopsidentityservice.integration.msgraph.MicrosoftGraphClient;
+import com.vegaops.vegaopsidentityservice.integration.superops.SuperOpsClient;
+import com.vegaops.vegaopsidentityservice.integration.superops.dto.ScriptExecutionResponse;
 import com.vegaops.vegaopsidentityservice.repository.UserRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -22,6 +24,7 @@ import java.time.LocalDateTime;
 public class PasswordResetService {
     private final UserRepository userRepository;
     private final MicrosoftGraphClient graphClient;
+    private final SuperOpsClient superOpsClient;
     private final AuditService auditService;
 
     private static final String CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$%";
@@ -29,9 +32,9 @@ public class PasswordResetService {
 
     @Transactional
     public OperationResponse resetPassword(ResetPasswordRequest request,
-                                           String performedBy,
-                                           String performedByName,
-                                           String ipAddress) {
+            String performedBy,
+            String performedByName,
+            String ipAddress) {
         User user = findUser(request.getUserIdentifier());
         String temporaryPassword = null;
         String errorMessage = null;
@@ -42,35 +45,64 @@ public class PasswordResetService {
                 temporaryPassword = generateTemporaryPassword();
             }
 
-            success = graphClient.resetPassword(
-                    user.getAdObjectId(),
-                    temporaryPassword,
-                    request.isForceChangeOnNextLogin()
-            );
+            String activityId = null;
+            if (superOpsClient.isEnabled()) {
+                log.info("Resetting password via SuperOps for user: {}", user.getUsername());
+                ScriptExecutionResponse response = superOpsClient.resetPassword(
+                        user.getUsername(),
+                        temporaryPassword,
+                        request.isForceChangeOnNextLogin());
+
+                success = superOpsClient.isSuccessResponse(response);
+                activityId = response.getActivityId();
+                if (!success) {
+                    errorMessage = response.getError() != null ? response.getError()
+                            : "SuperOps API failed to reset password";
+                }
+            } else {
+                log.info("Resetting password via MS Graph for user: {}", user.getAdObjectId());
+                success = graphClient.resetPassword(
+                        user.getAdObjectId(),
+                        temporaryPassword,
+                        request.isForceChangeOnNextLogin());
+
+                if (!success) {
+                    errorMessage = "Microsoft Graph API failed to reset password";
+                }
+            }
 
             if (success) {
                 user.setLastPasswordReset(LocalDateTime.now());
                 userRepository.save(user);
-            } else {
-                errorMessage = "Microsoft Graph API failed to reset password";
             }
+
+            // Audit log inside try to have access to activityId
+            auditService.logAction(
+                    AuditAction.PASSWORD_RESET,
+                    user.getAdObjectId(),
+                    user.getUsername(),
+                    performedBy,
+                    performedByName,
+                    ipAddress,
+                    success,
+                    errorMessage,
+                    "Reason: " + request.getReason() + ", Ticket: " + request.getTicketNumber(),
+                    activityId);
         } catch (Exception e) {
             errorMessage = e.getMessage();
             log.error("Failed to reset password: {}", user.getUsername(), e);
-        }
 
-        // Audit log
-        auditService.logAction(
-                AuditAction.PASSWORD_RESET,
-                user.getAdObjectId(),
-                user.getUsername(),
-                performedBy,
-                performedByName,
-                ipAddress,
-                success,
-                errorMessage,
-                "Reason: " + request.getReason() + ", Ticket: " + request.getTicketNumber()
-        );
+            auditService.logAction(
+                    AuditAction.PASSWORD_RESET,
+                    user.getAdObjectId(),
+                    user.getUsername(),
+                    performedBy,
+                    performedByName,
+                    ipAddress,
+                    false,
+                    errorMessage,
+                    "Reason: " + request.getReason() + ", Ticket: " + request.getTicketNumber());
+        }
 
         if (!success) {
             throw new OperationFailedException("PASSWORD_RESET", errorMessage);

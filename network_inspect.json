@@ -1,0 +1,181 @@
+[
+    {
+        "Name": "vegaops_vegaops-network",
+        "Id": "c862a82de0806404568f7c5678a08a0802f795598a0bef663534268c98973033",
+        "Created": "2026-01-26T03:12:41.573638844+01:00",
+        "Scope": "local",
+        "Driver": "bridge",
+        "EnableIPv4": true,
+        "EnableIPv6": false,
+        "IPAM": {
+            "Driver": "default",
+            "Options": null,
+            "Config": [
+                {
+                    "Subnet": "172.18.0.0/16",
+                    "IPRange": "",
+                    "Gateway": "172.18.0.1"
+                }
+            ]
+        },
+        "Internal": false,
+        "Attachable": false,
+        "Ingress": false,
+        "ConfigFrom": {
+            "Network": ""
+        },
+        "ConfigOnly": false,
+        "Options": {},
+        "Labels": {
+            "com.docker.compose.config-hash": "efc9e5d5cbc0d6e3f02152d6cf8afd6c7a06b7929e65ed0db9b34e456c3c7598",
+            "com.docker.compose.network": "vegaops-network",
+            "com.docker.compose.project": "vegaops",
+            "com.docker.compose.version": "5.0.1"
+        },
+        "Containers": {
+            "0118a769b9bac1461ceedd8327bf4010108fac319d229d270bd0f8a12cd71211": {
+                "Name": "vegaops-elasticsearch",
+                "EndpointID": "5e9fab1fa19017d015d6f8e30b6fdae6b861043b33f71b7a1cb28829dc7074c1",
+                "MacAddress": "2a:91:04:52:05:eb",
+                "IPv4Address": "172.18.0.4/16",
+                "IPv6Address": ""
+            },
+            "1c807db40247db72835c1ca4b94c240e80cfc72b22dcd4123b8e362107b43cce": {
+                "Name": "vegaops-audit",
+                "EndpointID": "77f330605397c5d1d11368ca0cc0b5c33351a0d828bea6866326ae353044bfc8",
+                "MacAddress": "22:40:11:58:7e:f3",
+                "IPv4Address": "172.18.0.19/16",
+                "IPv6Address": ""
+            },
+            "3476732b21c9c19616d09aefb46f06aab0fca9b0119c154efc5447455412dc9c": {
+                "Name": "vegaops-elasticsearch-head",
+                "EndpointID": "71386f15daebadbdd12546893e2567956a5adb92ccc9f302df4e18ab94aae0f2",
+                "MacAddress": "1a:fc:6d:f0:fc:a7",
+                "IPv4Address": "172.18.0.5/16",
+                "IPv6Address": ""
+            },
+            "3f06201d7414dd42c7f44c5687d15ad75a2c1ebf1bdde524647dfff84695563e": {
+                "Name": "vegaops-bitlocker",
+                "EndpointID": "d6618fda05a76a36fc120ff1fd7de5acbbcbb0ed7c854b6185a7fda3d585137d",
+                "MacAddress": "7e:52:d3:5a:f5:72",
+                "IPv4Address": "172.18.0.16/16",
+                "IPv6Address": ""
+            },
+            "43e66079e42eb66ee4789e4628c120b10d40a5d77341f1be0ce00beeb14852b3": {
+                "Name": "vegaops-kibana",
+                "EndpointID": "f184bbc4b38f27ed4d3974eb92f0bd4ec3f56d1bb36bbce8f322a3b10609663f",
+                "MacAddress": "6e:72:69:ff:d9:41",
+                "IPv4Address": "172.18.0.8/16",
+                "IPv6Address": ""
+            },
+            "53f4ff4a250cf7a8d7219f9b633eccd266b4871a5ec97a50e4da160c0ffe63b9": {
+                "Name": "vegaops-zookeeper",
+                "EndpointID": "cb00d33af75e088186697574df0f81d30731853a1ea6e4fa16b64fa3f0414fa6",
+                "MacAddress": "1e:8f:a5:3a:d9:11",
+                "IPv4Address": "172.18.0.3/16",
+                "IPv6Address": ""
+            },
+            "69f3913ea7a5786afe825e28cad5d6e2af7921e2e3c0e6fb955d837d62873980": {
+                "Name": "vegaops-postgres",
+                "EndpointID": "065447ab138ce001e0c0f63c1e59dbffc03a236ef3e78f660570d13a43fd0bde",
+                "MacAddress": "fa:2d:c5:ea:83:7e",
+                "IPv4Address": "172.18.0.2/16",
+                "IPv6Address": ""
+            },
+            "93fcd72f92d6aa87bd8c4c785d03c4ee3227867e5dd8c0bbc96c07c6752012a8": {
+                "Name": "vegaops-config",
+                "EndpointID": "9cc8a6b605a38de37c70c6d308dd5c266d9e827bd395bf9e17dff977ce4d5cad",
+                "MacAddress": "fe:5a:7d:e5:3f:45",
+                "IPv4Address": "172.18.0.12/16",
+                "IPv6Address": ""
+            },
+            "9debc6d7793e0239aa407e3d0bf22c9573d6dd7fcab73f8698da066827a41c6d": {
+                "Name": "vegaops-user",
+                "EndpointID": "ae4305935b4acb7fe718f076ab6147bfebd455f76d1ef343a74f169a3b400d9f",
+                "MacAddress": "b2:a7:51:de:be:5b",
+                "IPv4Address": "172.18.0.18/16",
+                "IPv6Address": ""
+            },
+            "9dec821c17d06c9eeb287984cbd53023ca4fa7e92cb80b8636cfaaa57144acf9": {
+                "Name": "vegaops-asset",
+                "EndpointID": "7c7eccfd8f349ad33f028a2bdde6dc79e15d19f689b2d41beac852afc3f30664",
+                "MacAddress": "4a:5d:6f:0b:6a:9e",
+                "IPv4Address": "172.18.0.14/16",
+                "IPv6Address": ""
+            },
+            "9e499c101588aea7c21511cf7f0bdacd08103ec2d61cdb6b3ce418eeb345eeb9": {
+                "Name": "vegaops-pgadmin",
+                "EndpointID": "75bee1ebf3cbd4d691b89afcd76eeb58fa9b3c8edf9bb489153b45a1bda4817e",
+                "MacAddress": "e2:db:a3:80:d4:1c",
+                "IPv4Address": "172.18.0.6/16",
+                "IPv6Address": ""
+            },
+            "a38584470d4ea2e96f41fa689422551ff3f473f3b2162870c4934ae3cfbed67e": {
+                "Name": "vegaops-maildev",
+                "EndpointID": "54a51c0e39ee205ab228d0d97d8a6d76044637a363d208a73a1e7f38ba4e5a33",
+                "MacAddress": "8a:4a:13:11:64:74",
+                "IPv4Address": "172.18.0.20/16",
+                "IPv6Address": ""
+            },
+            "a77ed88180349d62b2ea21757682e06f60cc3d4c7d14c826e76525bc5810fb21": {
+                "Name": "vegaops-identity",
+                "EndpointID": "3182270f995973beb062222fa8da63d72eb53629b29a4bcdd4906028c7eceaa7",
+                "MacAddress": "b2:97:7e:5e:84:5d",
+                "IPv4Address": "172.18.0.13/16",
+                "IPv6Address": ""
+            },
+            "aa476ac84effb4a5a710b16051dd692ad49d134d09709bd4bade9b0242ed9487": {
+                "Name": "vegaops-discovery",
+                "EndpointID": "3e4921c7b478dadb079a20490d027c231e8f935d27030510fdee1944c68f2ff2",
+                "MacAddress": "66:fe:df:e1:52:ee",
+                "IPv4Address": "172.18.0.9/16",
+                "IPv6Address": ""
+            },
+            "aa631c0cf0e5ac9d42066ee5c9e2faf770101ff1a2b1489024f0b5a3f4491fbb": {
+                "Name": "vegaops-keycloak",
+                "EndpointID": "cda610f1fc267000de0d0e842ae73ddb099158de6f42be657f3095e06e82cf5a",
+                "MacAddress": "ea:6b:74:da:14:8a",
+                "IPv4Address": "172.18.0.7/16",
+                "IPv6Address": ""
+            },
+            "b3fd312c732da3363f0ada58d9f59b73ca1bf52b0d779bd947535de2dbb19da0": {
+                "Name": "vegaops-gateway",
+                "EndpointID": "9c1b73630c9e6a8a1cc6fe89012ee4e5d8d52063db9489d087db298c51be506a",
+                "MacAddress": "c2:0a:f3:33:0e:15",
+                "IPv4Address": "172.18.0.17/16",
+                "IPv6Address": ""
+            },
+            "ced244d3fb8855803f94875c8d81a416459e607cafc3d5b795beff1d81769731": {
+                "Name": "vegaops-kafka",
+                "EndpointID": "c9e49270f74ec47c7ce37d06ae88d9b50264976f27d7f09297f6935a14882f17",
+                "MacAddress": "0a:67:cc:d4:dc:8d",
+                "IPv4Address": "172.18.0.11/16",
+                "IPv6Address": ""
+            },
+            "d8930e631d4963eb66909927d9aa8af1a3d9b257e1637f5f231735dced1984ab": {
+                "Name": "vegaops-ticket",
+                "EndpointID": "061b7c5d84b51e09aeff6aae20506e6419a44216bbf5191712b55ad389d81c50",
+                "MacAddress": "5e:b4:ca:c7:a8:e5",
+                "IPv4Address": "172.18.0.15/16",
+                "IPv6Address": ""
+            },
+            "ff9d49aa09e39056044d9c08e526a130ce62eaa679be3df42d56acd631ff6c44": {
+                "Name": "vegaops-redis",
+                "EndpointID": "8654bf5363bafb64193a2cfd1fa34292bdca790bbe3cc0986948b4ace6de6952",
+                "MacAddress": "7a:53:65:af:3a:5f",
+                "IPv4Address": "172.18.0.10/16",
+                "IPv6Address": ""
+            }
+        },
+        "Status": {
+            "IPAM": {
+                "Subnets": {
+                    "172.18.0.0/16": {
+                        "IPsInUse": 22,
+                        "DynamicIPsAvailable": 65514
+                    }
+                }
+            }
+        }
+    }
+]
