@@ -1,9 +1,16 @@
-FROM maven:3.9-eclipse-temurin-17-alpine AS build
+# Stage 1: Cache dependencies
+FROM maven:3.9-eclipse-temurin-17-alpine AS deps
 WORKDIR /workspace
 COPY pom.xml ./pom.xml
-COPY VegaOps-Ticket-Service ./VegaOps-Ticket-Service
-RUN cd VegaOps-Ticket-Service && mvn clean package -DskipTests -B
+COPY VegaOps-Ticket-Service/pom.xml ./VegaOps-Ticket-Service/pom.xml
+RUN cd VegaOps-Ticket-Service && mvn dependency:go-offline -B -q 2>/dev/null || true
 
+# Stage 2: Build
+FROM deps AS build
+COPY VegaOps-Ticket-Service/src ./VegaOps-Ticket-Service/src
+RUN cd VegaOps-Ticket-Service && mvn package -DskipTests -B -q
+
+# Stage 3: Runtime
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
 COPY --from=build /workspace/VegaOps-Ticket-Service/target/*.jar app.jar

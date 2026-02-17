@@ -42,6 +42,15 @@ public class SuperOpsClient {
     @Value("${integration.superops.scripts.get-bitlocker-key:}")
     private String getBitLockerKeyScriptId;
 
+    @Value("${integration.superops.scripts.get-bitlocker-status:}")
+    private String getBitLockerStatusScriptId;
+
+    @Value("${integration.superops.scripts.enable-bitlocker:}")
+    private String enableBitLockerScriptId;
+
+    @Value("${integration.superops.scripts.disable-bitlocker:}")
+    private String disableBitLockerScriptId;
+
     private WebClient webClient;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
@@ -106,6 +115,85 @@ public class SuperOpsClient {
 
         } catch (Exception e) {
             log.error("Error retrieving BitLocker keys for {}: {}", computerName, e.getMessage(), e);
+            return ScriptExecutionResponse.builder().status("FAILED").error(e.getMessage()).build();
+        }
+    }
+
+    public ScriptExecutionResponse getBitLockerStatus(String computerName) {
+        if (!isEnabled()) {
+            log.warn("SuperOps not enabled, returning mock status for: {}", computerName);
+            return ScriptExecutionResponse.builder()
+                    .status("SUCCESS").exitCode(0)
+                    .output("{\"success\":true,\"computerName\":\"" + computerName
+                            + "\",\"volumes\":[],\"message\":\"SuperOps disabled - mock response\"}")
+                    .build();
+        }
+
+        if (getBitLockerStatusScriptId == null || getBitLockerStatusScriptId.isEmpty()) {
+            log.error("BitLocker status script ID not configured");
+            return ScriptExecutionResponse.builder()
+                    .status("FAILED").exitCode(-1)
+                    .error("BitLocker status script ID not configured").build();
+        }
+
+        try {
+            log.info("Getting BitLocker status via SuperOps for: {}", computerName);
+            List<Map<String, String>> parameters = new ArrayList<>();
+            parameters.add(Map.of("name", "ComputerName", "value", computerName));
+
+            return executeScript(getBitLockerStatusScriptId, domainControllerAssetId, parameters, computerName);
+        } catch (Exception e) {
+            log.error("Error getting BitLocker status for {}: {}", computerName, e.getMessage(), e);
+            return ScriptExecutionResponse.builder().status("FAILED").error(e.getMessage()).build();
+        }
+    }
+
+    public ScriptExecutionResponse enableBitLocker(String computerName, String driveLetter) {
+        if (!isEnabled()) {
+            return ScriptExecutionResponse.builder()
+                    .status("FAILED").exitCode(-1).error("SuperOps not enabled").build();
+        }
+
+        if (enableBitLockerScriptId == null || enableBitLockerScriptId.isEmpty()) {
+            return ScriptExecutionResponse.builder()
+                    .status("FAILED").exitCode(-1)
+                    .error("Enable BitLocker script ID not configured").build();
+        }
+
+        try {
+            log.info("Enabling BitLocker via SuperOps on {} drive {}", computerName, driveLetter);
+            List<Map<String, String>> parameters = new ArrayList<>();
+            parameters.add(Map.of("name", "ComputerName", "value", computerName));
+            parameters.add(Map.of("name", "DriveLetter", "value", driveLetter));
+
+            return executeScript(enableBitLockerScriptId, domainControllerAssetId, parameters, computerName);
+        } catch (Exception e) {
+            log.error("Error enabling BitLocker on {}: {}", computerName, e.getMessage(), e);
+            return ScriptExecutionResponse.builder().status("FAILED").error(e.getMessage()).build();
+        }
+    }
+
+    public ScriptExecutionResponse disableBitLocker(String computerName, String driveLetter) {
+        if (!isEnabled()) {
+            return ScriptExecutionResponse.builder()
+                    .status("FAILED").exitCode(-1).error("SuperOps not enabled").build();
+        }
+
+        if (disableBitLockerScriptId == null || disableBitLockerScriptId.isEmpty()) {
+            return ScriptExecutionResponse.builder()
+                    .status("FAILED").exitCode(-1)
+                    .error("Disable BitLocker script ID not configured").build();
+        }
+
+        try {
+            log.info("Disabling BitLocker via SuperOps on {} drive {}", computerName, driveLetter);
+            List<Map<String, String>> parameters = new ArrayList<>();
+            parameters.add(Map.of("name", "ComputerName", "value", computerName));
+            parameters.add(Map.of("name", "DriveLetter", "value", driveLetter));
+
+            return executeScript(disableBitLockerScriptId, domainControllerAssetId, parameters, computerName);
+        } catch (Exception e) {
+            log.error("Error disabling BitLocker on {}: {}", computerName, e.getMessage(), e);
             return ScriptExecutionResponse.builder().status("FAILED").error(e.getMessage()).build();
         }
     }

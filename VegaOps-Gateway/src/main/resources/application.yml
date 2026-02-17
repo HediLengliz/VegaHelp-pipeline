@@ -13,20 +13,7 @@ spring:
         - id: identity-service
           uri: lb://VEGAOPS-IDENTITY-SERVICE
           predicates:
-<<<<<<< Updated upstream
-            - Path=/api/v1/identity/**
-          filters:
-            - name: CircuitBreaker
-              args:
-                name: identityServiceCB
-                fallbackUri: forward:/fallback/identity
-        - id: identity-service-swagger
-          uri: lb://VEGAOPS-IDENTITY-SERVICE
-          predicates:
-            - Path=/identity/swagger-ui/**, /identity/v3/api-docs/**
-=======
             - Path=/identity/**, /identity-service/**, /identityservice/**
->>>>>>> Stashed changes
           filters:
             - name: CircuitBreaker
               args:
@@ -40,20 +27,7 @@ spring:
         - id: ticket-service
           uri: lb://VEGAOPS-TICKET-SERVICE
           predicates:
-<<<<<<< Updated upstream
-            - Path=/ticketservice/**, /api/v1/tickets/**
-          filters:
-            - name: CircuitBreaker
-              args:
-                name: ticketServiceCB
-                fallbackUri: forward:/fallback/ticket
-        - id: ticket-service-swagger
-          uri: lb://VEGAOPS-TICKET-SERVICE
-          predicates:
-            - Path=/ticket/swagger-ui/**, /ticket/v3/api-docs/**
-=======
             - Path=/tickets/**, /ticketservice/**, /superops/tickets/**, /ticket-service/**
->>>>>>> Stashed changes
           filters:
             - name: CircuitBreaker
               args:
@@ -63,20 +37,7 @@ spring:
         - id: audit-service
           uri: lb://VEGAOPS-AUDIT-SERVICE
           predicates:
-<<<<<<< Updated upstream
-            - Path=/auditservice/**, /api/v1/audit/**, /complianceservice/**
-          filters:
-            - name: CircuitBreaker
-              args:
-                name: auditServiceCB
-                fallbackUri: forward:/fallback/audit
-        - id: audit-service-swagger
-          uri: lb://VEGAOPS-AUDIT-SERVICE
-          predicates:
-            - Path=/audit/swagger-ui/**, /audit/v3/api-docs/**
-=======
             - Path=/audit/**, /auditservice/**, /complianceservice/**, /audit-service/**
->>>>>>> Stashed changes
           filters:
             - name: CircuitBreaker
               args:
@@ -90,27 +51,12 @@ spring:
         - id: asset-service
           uri: lb://VEGAOPS-ASSET-SERVICE
           predicates:
-<<<<<<< Updated upstream
-            - Path=/assets/**, /bitlocker/**, /api/v1/assets/**
-=======
             - Path=/assets/**, /superops/**, /asset-service/**
->>>>>>> Stashed changes
           filters:
             - name: CircuitBreaker
               args:
                 name: assetServiceCB
                 fallbackUri: forward:/fallback/asset
-<<<<<<< Updated upstream
-        - id: asset-service-swagger
-          uri: lb://VEGAOPS-ASSET-SERVICE
-          predicates:
-            - Path=/asset/swagger-ui/**, /asset/v3/api-docs/**
-          filters:
-            - name: CircuitBreaker
-              args:
-                name: assetServiceCB
-                fallbackUri: forward:/fallback/asset
-=======
             - name: RewritePath
               args:
                 regexp: /(asset-service|assetservice)/(?<remaining>.*)
@@ -133,7 +79,7 @@ spring:
         - id: user-service
           uri: lb://VEGAOPS-USER-SERVICE
           predicates:
-            - Path=/auth/**, /users/**, /uploads/**, /user-service/swagger-ui/**, /user-service/v3/api-docs/**, /user-service/**
+            - Path=/auth/**, /users/**, /uploads/**, /mfa/**, /user-service/swagger-ui/**, /user-service/v3/api-docs/**, /user-service/**
           filters:
             - name: CircuitBreaker
               args:
@@ -181,8 +127,6 @@ spring:
                 regexp: /(notification-service|notificationservice)/(?<remaining>.*)
                 replacement: /notifications/${remaining}
 
-
->>>>>>> Stashed changes
       globalcors:
         cors-configurations:
           '[/**]':
@@ -205,7 +149,7 @@ spring:
       resourceserver:
         jwt:
           jwk-set-uri: ${KEYCLOAK_URL:http://localhost:8180}/realms/${KEYCLOAK_REALM:vegaops}/protocol/openid-connect/certs
-  
+
   # Kafka Configuration for WebSocket Notifications
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
@@ -252,15 +196,14 @@ resilience4j:
         baseConfig: default
       assetServiceCB:
         baseConfig: default
-<<<<<<< Updated upstream
-=======
+      bitlockerServiceCB:
+        baseConfig: default
       userServiceCB:
         baseConfig: default
       aiServiceCB:
         baseConfig: default
       notificationServiceCB:
         baseConfig: default
->>>>>>> Stashed changes
   timelimiter:
     configs:
       default:

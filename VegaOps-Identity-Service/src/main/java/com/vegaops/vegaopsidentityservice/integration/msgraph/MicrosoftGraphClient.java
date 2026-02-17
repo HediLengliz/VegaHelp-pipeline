@@ -7,7 +7,7 @@ import com.microsoft.graph.models.PasswordProfile;
 import com.microsoft.graph.models.User;
 import com.microsoft.graph.requests.GraphServiceClient;
 import com.vegaops.vegaopsidentityservice.dto.response.SessionResponse;
-import com.vegaops.vegaopsidentityservice.integration.superops.dto.UserStatusResult;
+import com.vegaops.vegaopsidentityservice.integration.ldap.UserStatusResult;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

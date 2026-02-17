@@ -155,6 +155,30 @@ public class SuperOpsController {
         }
     }
 
+    // Get asset dashboard data (composite: basic + summary + disks + live metrics)
+    @GetMapping("/assets/{assetId}/dashboard")
+    @Operation(summary = "Get asset dashboard data", description = "Fetch composite dashboard data: basic info, hardware summary, disk performance, and live metrics. Cached for fast polling.")
+    public ResponseEntity<AssetDashboardResponse> getAssetDashboard(@PathVariable String assetId) {
+        log.debug("Fetching dashboard data for asset {}", assetId);
+        AssetDashboardResponse response = superOpsAssetClient.getAssetDashboard(assetId);
+        if (response == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(response);
+    }
+
+    // Get live performance metrics for an asset
+    @GetMapping("/assets/{assetId}/live-metrics")
+    @Operation(summary = "Get live metrics from asset", description = "Execute live metrics script on asset and return CPU, RAM, disk I/O, network, and process data")
+    public ResponseEntity<AssetLiveMetrics> getAssetLiveMetrics(@PathVariable String assetId) {
+        log.info("Fetching live metrics for asset {}", assetId);
+        AssetLiveMetrics metrics = superOpsAssetClient.getAssetLiveMetrics(assetId);
+        if (metrics == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(metrics);
+    }
+
     // Run a script on a SuperOps asset
     @PostMapping("/assets/{assetId}/run-script/{scriptId}")
     @Operation(summary = "Run script on asset", description = "Execute a specific SuperOps script on an asset with optional arguments")

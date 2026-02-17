@@ -34,39 +34,10 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 @Configuration
 @EnableWebFluxSecurity
 public class SecurityConfig {
-<<<<<<< Updated upstream
-    @Bean
-    public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
-        http
-                .csrf(csrf -> csrf.disable())
-                .authorizeExchange(exchanges -> exchanges
-                        // Root and public endpoints
-                        .pathMatchers("/").permitAll()
-                        .pathMatchers("/error").permitAll()
-                        .pathMatchers("/favicon.ico").permitAll()
-
-                        // Health & Actuator
-                        .pathMatchers("/actuator/**").permitAll()
-                        .pathMatchers("/health/**").permitAll()
-                        .pathMatchers("/fallback/**").permitAll()
-
-                        // Swagger UI & OpenAPI - Allow all services
-                        .pathMatchers("/swagger-ui/**", "/swagger-ui.html", "/swagger-ui/index.html").permitAll()
-                        .pathMatchers("/swagger-resources/**").permitAll()
-                        .pathMatchers("/v3/api-docs/**", "/v3/api-docs", "/v3/api-docs.yaml").permitAll()
-                        .pathMatchers("/webjars/**").permitAll()
-
-                        // Gateway Swagger aggregation - route to services
-                        .pathMatchers("/*/swagger-ui/**", "/*/swagger-ui.html").permitAll()
-                        .pathMatchers("/*/v3/api-docs/**", "/*/v3/api-docs").permitAll()
-                        .pathMatchers("/**/swagger-ui/**").permitAll()
-                        .pathMatchers("/**/v3/api-docs/**").permitAll()
-=======
 
         private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
 
@@ -77,12 +48,39 @@ public class SecurityConfig {
                                 .csrf(csrf -> csrf.disable())
                                 .authorizeExchange(exchanges -> exchanges
                                                 // OPTIONS requests for CORS preflight
-                                                .pathMatchers(HttpMethod.OPTIONS, "// ").permitAll() // Public auth endpoints .pathMatchers("/auth/**", "/users/register", "/users/login").permitAll() // H...health", "/*/info").permitAll()
->>>>>>> Stashed changes
+                                                .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+
+                                                // WebSocket endpoints
+                                                .pathMatchers("/ws/**").permitAll()
+
+                                                // Public auth endpoints
+                                                .pathMatchers("/auth/**", "/users/register", "/users/login").permitAll()
+
+                                                // Health & Actuator
+                                                .pathMatchers("/actuator/**", "/health/**", "/fallback/**").permitAll()
+                                                .pathMatchers("/*/health", "/*/info").permitAll()
 
                                                 // Swagger UI & OpenAPI
-                                                .pathMatchers("/swagger-ui// ", "/swagger-ui.html", "/v3/api-docs/**", "/swagger-resources/**", "/webjars/**") .permitAll() .pathMatchers("/swagger-ui// ", "/swagger-ui.html",
-                                                                "/*/v3/api-docs// ") .permitAll() // BitLocker key access - restricted to IT staff .pathMatchers("/assets/bitlocker/**", "/bitlocker/**...
+                                                .pathMatchers("/swagger-ui/**", "/swagger-ui.html",
+                                                                "/v3/api-docs/**", "/swagger-resources/**",
+                                                                "/webjars/**").permitAll()
+                                                .pathMatchers("/*/swagger-ui/**", "/*/swagger-ui.html",
+                                                                "/*/v3/api-docs/**").permitAll()
+
+                                                // Root and misc
+                                                .pathMatchers("/", "/error", "/favicon.ico").permitAll()
+
+                                                // Everything else requires authentication
+                                                .anyExchange().authenticated())
+                                .oauth2ResourceServer(oauth2 -> oauth2
+                                                .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
+                                .exceptionHandling(exceptions -> exceptions
+                                                .authenticationEntryPoint(jwtAuthenticationEntryPoint())
+                                                .accessDeniedHandler(accessDeniedHandler()));
+
+                return http.build();
+        }
+
         private ServerAuthenticationEntryPoint jwtAuthenticationEntryPoint() {
                 return (exchange, ex) -> {
                         var response = exchange.getResponse();
@@ -119,7 +117,6 @@ public class SecurityConfig {
         @Bean
         public CorsConfigurationSource corsConfigurationSource() {
                 CorsConfiguration config = new CorsConfiguration();
-                // Use allowedOriginPatterns to support dynamic localhost ports and IPs
                 config.setAllowedOriginPatterns(List.of(
                                 "http://localhost:*",
                                 "http://127.0.0.1:*",
@@ -152,11 +149,9 @@ public class SecurityConfig {
 
                 Set<GrantedAuthority> authorities = new HashSet<>();
                 for (String role : roles) {
-                        // Add the plain uppercase form: "superadmin" -> ROLE_SUPERADMIN
                         String upper = role.toUpperCase();
                         authorities.add(new SimpleGrantedAuthority("ROLE_" + upper));
 
-                        // Also add camelCase -> UPPER_SNAKE_CASE: "itSupport" -> ROLE_IT_SUPPORT
                         String snakeCase = role.replaceAll("([a-z])([A-Z])", "$1_$2").toUpperCase();
                         if (!snakeCase.equals(upper)) {
                                 authorities.add(new SimpleGrantedAuthority("ROLE_" + snakeCase));

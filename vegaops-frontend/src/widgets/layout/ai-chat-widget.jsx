@@ -29,6 +29,7 @@ import {
     DocumentIcon as DocumentIconOutline
 } from "@heroicons/react/24/outline";
 import aiChatService from "@/services/aiChatService";
+import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "react-hot-toast";
 
 // VegaNext Logo Component with adaptive background - ENHANCED for clarity
@@ -295,6 +296,8 @@ function ChatHistorySidebar({
 }
 
 export function AiChatWidget() {
+    const { user } = useAuth();
+    const userId = user?.id || user?.sub || 'anonymous';
     const [isOpen, setIsOpen] = useState(false);
     const [isMaximized, setIsMaximized] = useState(false);
     const [showHistory, setShowHistory] = useState(false);
@@ -304,7 +307,7 @@ export function AiChatWidget() {
     const [isHistoryLoading, setIsHistoryLoading] = useState(true);
     const fileInputRef = useRef(null);
     const chatContainerRef = useRef(null);
-    
+
     // Chat history management
     const [chats, setChats] = useState([]);
     const [currentChatId, setCurrentChatId] = useState(null);
@@ -354,7 +357,7 @@ export function AiChatWidget() {
                     setChatHistory(mostRecent.messages || [DEFAULT_GREETING]);
                 } else {
                     // API returned empty - check localStorage for existing chats
-                    const saved = localStorage.getItem('vegaops_chat_sessions');
+                    const saved = localStorage.getItem(`vegaops_chat_sessions_${userId}`);
                     const localChats = saved ? JSON.parse(saved) : [];
                     
                     if (localChats.length > 0) {
@@ -377,7 +380,7 @@ export function AiChatWidget() {
                             } else {
                                 // Sync didn't work, use local chats
                                 setChats(localChats);
-                                const savedChatId = localStorage.getItem('vegaops_current_chat_id');
+                                const savedChatId = localStorage.getItem(`vegaops_current_chat_id_${userId}`);
                                 if (savedChatId) {
                                     const chat = localChats.find(c => c.id === savedChatId);
                                     if (chat) {
@@ -396,7 +399,7 @@ export function AiChatWidget() {
                             console.warn('Failed to sync local chats:', syncError);
                             // Fall back to localStorage
                             setChats(localChats);
-                            const savedChatId = localStorage.getItem('vegaops_current_chat_id');
+                            const savedChatId = localStorage.getItem(`vegaops_current_chat_id_${userId}`);
                             if (savedChatId) {
                                 const chat = localChats.find(c => c.id === savedChatId);
                                 if (chat) {
@@ -426,11 +429,11 @@ export function AiChatWidget() {
                     sessionStorage.setItem('ai_chat_auth_error', '401');
                 }
                 // Fall back to localStorage on API error
-                const saved = localStorage.getItem('vegaops_chat_sessions');
+                const saved = localStorage.getItem(`vegaops_chat_sessions_${userId}`);
                 const localChats = saved ? JSON.parse(saved) : [];
                 if (localChats.length > 0) {
                     setChats(localChats);
-                    const savedChatId = localStorage.getItem('vegaops_current_chat_id');
+                    const savedChatId = localStorage.getItem(`vegaops_current_chat_id_${userId}`);
                     if (savedChatId) {
                         const chat = localChats.find(c => c.id === savedChatId);
                         if (chat) {
@@ -460,13 +463,13 @@ export function AiChatWidget() {
     // Save chats to localStorage (as backup/fallback)
     useEffect(() => {
         if (!isHistoryLoading) {
-            localStorage.setItem('vegaops_chat_sessions', JSON.stringify(chats));
+            localStorage.setItem(`vegaops_chat_sessions_${userId}`, JSON.stringify(chats));
         }
     }, [chats, isHistoryLoading]);
 
     useEffect(() => {
         if (currentChatId) {
-            localStorage.setItem('vegaops_current_chat_id', currentChatId);
+            localStorage.setItem(`vegaops_current_chat_id_${userId}`, currentChatId);
         }
     }, [currentChatId]);
 

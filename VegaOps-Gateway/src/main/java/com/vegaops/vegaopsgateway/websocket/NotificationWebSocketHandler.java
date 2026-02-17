@@ -34,41 +34,13 @@ public class NotificationWebSocketHandler implements WebSocketHandler {
     @Override
     public Mono<Void> handle(WebSocketSession session) {
         String userId = extractUserId(session);
-        
+
         if (userId != null) {
             userSessions.put(userId, session);
             log.info("WebSocket connected for user: {}. Total sessions: {}", userId, userSessions.size());
         } else {
             log.warn("WebSocket connection without user ID");
         }
-
-        // Send welcome message
-        Mono<Void> sendWelcome = session.send(Mono.just(session.textMessage(
-            "{\"type\":\"connection\",\"status\":\"connected\",\"userId\":\"" + userId + "\"}"
-        )));
-
-        // Handle incoming messages (heartbeat/acknowledgment) - use Flux to keep connection open
-        Flux<Void> handleIncoming = session.receive()
-            .flatMap(message -> {
-                String payload = message.getPayloadAsText();
-                log.debug("Received WebSocket message from {}: {}", userId, payload);
-                
-                // Handle heartbeat
-                if (payload.contains("heartbeat") || payload.contains("ping")) {
-                    return session.send(Mono.just(session.textMessage("{\"type\":\"pong\"}")))
-                        .thenMany(Flux.empty());
-                }
-                
-                return Flux.empty();
-            });
-
-        // Broadcast messages from Kafka to this session
-        Flux<String> broadcastMessages = broadcastSink.asFlux()
-            .filter(msg -> shouldReceiveMessage(msg, userId));
-
-        Mono<Void> sendBroadcasts = session.send(
-            broadcastMessages.map(session::textMessage)
-        );
 
         // Clean up on disconnect
         Runnable cleanup = () -> {
@@ -78,9 +50,31 @@ public class NotificationWebSocketHandler implements WebSocketHandler {
             }
         };
 
-        // Combine all flows: welcome first, then handle incoming and broadcasts in parallel
-        return sendWelcome
-            .thenMany(Flux.merge(handleIncoming, sendBroadcasts))
+        // Build a single outbound stream: welcome message first, then broadcast messages
+        Flux<String> broadcastMessages = broadcastSink.asFlux()
+            .filter(msg -> shouldReceiveMessage(msg, userId));
+
+        Flux<org.springframework.web.reactive.socket.WebSocketMessage> outgoing = Flux.concat(
+            Flux.just("{\"type\":\"connection\",\"status\":\"connected\",\"userId\":\"" + userId + "\"}"),
+            broadcastMessages
+        ).map(session::textMessage);
+
+        // Handle incoming messages (heartbeat/ping)
+        Mono<Void> incoming = session.receive()
+            .doOnNext(message -> {
+                String payload = message.getPayloadAsText();
+                log.debug("Received WebSocket message from {}: {}", userId, payload);
+                if (payload.contains("heartbeat") || payload.contains("ping")) {
+                    // Send pong directly via the user session
+                    if (session.isOpen()) {
+                        session.send(Mono.just(session.textMessage("{\"type\":\"pong\"}"))).subscribe();
+                    }
+                }
+            })
+            .then();
+
+        // Run both incoming and outgoing in parallel; connection stays open until either side closes
+        return Mono.zip(session.send(outgoing), incoming)
             .then()
             .doFinally(signal -> cleanup.run());
     }

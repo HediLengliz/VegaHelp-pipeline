@@ -2,10 +2,7 @@ package com.vegaops.vegaopsidentityservice.integration.superops.dto;
 
 import lombok.Builder;
 import lombok.Data;
-<<<<<<< Updated upstream
-=======
 import lombok.NoArgsConstructor;
->>>>>>> Stashed changes
 
 @Data
 @Builder

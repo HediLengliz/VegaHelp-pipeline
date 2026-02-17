@@ -1,7 +1,18 @@
+# Stage 1: Cache dependencies
+FROM maven:3.9-eclipse-temurin-17-alpine AS deps
+WORKDIR /workspace
+COPY pom.xml ./pom.xml
+COPY VegaOps-Notification-Service/pom.xml ./VegaOps-Notification-Service/pom.xml
+RUN cd VegaOps-Notification-Service && mvn dependency:go-offline -B -q 2>/dev/null || true
+
+# Stage 2: Build
+FROM deps AS build
+COPY VegaOps-Notification-Service/src ./VegaOps-Notification-Service/src
+RUN cd VegaOps-Notification-Service && mvn package -DskipTests -B -q
+
+# Stage 3: Runtime
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
-COPY target/*.jar app.jar
-# Expose the application port
+COPY --from=build /workspace/VegaOps-Notification-Service/target/*.jar app.jar
 EXPOSE 8089
-# Run the application
 CMD ["java", "-jar", "app.jar"]

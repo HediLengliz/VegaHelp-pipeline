@@ -254,6 +254,42 @@ public class MfaService {
                 .orElse(false);
     }
 
+    // ============== Keycloak ID based methods ==============
+
+    private User findByKeycloakId(String keycloakId) {
+        return userRepository.findByKeycloakId(keycloakId)
+                .orElseThrow(() -> new RuntimeException("User not found for keycloak ID: " + keycloakId));
+    }
+
+    public MfaStatusResponse getMfaStatusByKeycloakId(String keycloakId) {
+        User user = findByKeycloakId(keycloakId);
+        return getMfaStatus(user.getId());
+    }
+
+    @Transactional
+    public MfaSetupResponse generateSetupByKeycloakId(String keycloakId) {
+        User user = findByKeycloakId(keycloakId);
+        return generateSetup(user.getId());
+    }
+
+    @Transactional
+    public MfaVerificationResult verifyAndEnableByKeycloakId(String keycloakId, String code) {
+        User user = findByKeycloakId(keycloakId);
+        return verifyAndEnable(user.getId(), code);
+    }
+
+    @Transactional
+    public boolean disableMfaByKeycloakId(String keycloakId, String password) {
+        User user = findByKeycloakId(keycloakId);
+        return disableMfa(user.getId(), password);
+    }
+
+    @Transactional
+    public List<String> regenerateBackupCodesByKeycloakId(String keycloakId) {
+        User user = findByKeycloakId(keycloakId);
+        return regenerateBackupCodes(user.getId());
+    }
+
     // ============== Private Helper Methods ==============
 
     private String generateQrCodeUri(String email, String secret) {

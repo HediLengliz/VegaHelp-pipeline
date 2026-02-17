@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
-// Controller for Multi-Factor Authentication (MFA) operations. Provides endpoints for MFA setup, verification, and mana...
+// Controller for Multi-Factor Authentication (MFA) operations. Provides endpoints for MFA setup, verification, and management.
 @RestController
 @RequestMapping("/mfa")
 @RequiredArgsConstructor
@@ -34,11 +34,10 @@ public class MfaController {
     @Operation(summary = "Get MFA status", description = "Check if MFA is enabled and get backup codes count")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<MfaStatusResponse>> getMfaStatus() {
-        UUID userId = CurrentUser.getUserId()
-                .map(UUID::fromString)
+        String keycloakId = CurrentUser.getUserId()
                 .orElseThrow(() -> new RuntimeException("User not authenticated"));
 
-        MfaService.MfaStatusResponse status = mfaService.getMfaStatus(userId);
+        MfaService.MfaStatusResponse status = mfaService.getMfaStatusByKeycloakId(keycloakId);
 
         return ResponseEntity.ok(ApiResponse.success("MFA status retrieved", MfaStatusResponse.builder()
                 .enabled(status.isEnabled())
@@ -52,13 +51,12 @@ public class MfaController {
     @Operation(summary = "Setup MFA", description = "Generate MFA secret and QR code for authenticator app setup")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<MfaSetupResponse>> setupMfa() {
-        UUID userId = CurrentUser.getUserId()
-                .map(UUID::fromString)
+        String keycloakId = CurrentUser.getUserId()
                 .orElseThrow(() -> new RuntimeException("User not authenticated"));
 
-        MfaService.MfaSetupResponse setup = mfaService.generateSetup(userId);
+        MfaService.MfaSetupResponse setup = mfaService.generateSetupByKeycloakId(keycloakId);
 
-        log.info("MFA setup initiated for user: {}", userId);
+        log.info("MFA setup initiated for keycloak user: {}", keycloakId);
 
         return ResponseEntity.ok(ApiResponse.success("MFA setup initiated", MfaSetupResponse.builder()
                 .secret(setup.getSecret())
@@ -75,14 +73,13 @@ public class MfaController {
     public ResponseEntity<ApiResponse<MfaVerificationResponse>> verifySetup(
             @Valid @RequestBody @Parameter(description = "Verification code", required = true)
             MfaVerifyRequest request) {
-        UUID userId = CurrentUser.getUserId()
-                .map(UUID::fromString)
+        String keycloakId = CurrentUser.getUserId()
                 .orElseThrow(() -> new RuntimeException("User not authenticated"));
 
-        MfaService.MfaVerificationResult result = mfaService.verifyAndEnable(userId, request.getCode());
+        MfaService.MfaVerificationResult result = mfaService.verifyAndEnableByKeycloakId(keycloakId, request.getCode());
 
         if (result.isSuccess()) {
-            log.info("MFA enabled for user: {}", userId);
+            log.info("MFA enabled for keycloak user: {}", keycloakId);
             return ResponseEntity.ok(ApiResponse.success(result.getMessage(), MfaVerificationResponse.builder()
                     .success(true)
                     .backupCodes(result.getBackupCodes())
@@ -102,14 +99,13 @@ public class MfaController {
     public ResponseEntity<ApiResponse<Void>> disableMfa(
             @Valid @RequestBody @Parameter(description = "Password confirmation", required = true)
             MfaDisableRequest request) {
-        UUID userId = CurrentUser.getUserId()
-                .map(UUID::fromString)
+        String keycloakId = CurrentUser.getUserId()
                 .orElseThrow(() -> new RuntimeException("User not authenticated"));
 
-        boolean disabled = mfaService.disableMfa(userId, request.getPassword());
+        boolean disabled = mfaService.disableMfaByKeycloakId(keycloakId, request.getPassword());
 
         if (disabled) {
-            log.info("MFA disabled for user: {}", userId);
+            log.info("MFA disabled for keycloak user: {}", keycloakId);
             return ResponseEntity.ok(ApiResponse.success("MFA has been disabled"));
         } else {
             return ResponseEntity.badRequest()
@@ -122,13 +118,12 @@ public class MfaController {
     @Operation(summary = "Regenerate backup codes", description = "Generate new backup codes for MFA recovery")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<ApiResponse<MfaBackupCodesResponse>> regenerateBackupCodes() {
-        UUID userId = CurrentUser.getUserId()
-                .map(UUID::fromString)
+        String keycloakId = CurrentUser.getUserId()
                 .orElseThrow(() -> new RuntimeException("User not authenticated"));
 
-        List<String> backupCodes = mfaService.regenerateBackupCodes(userId);
+        List<String> backupCodes = mfaService.regenerateBackupCodesByKeycloakId(keycloakId);
 
-        log.info("Backup codes regenerated for user: {}", userId);
+        log.info("Backup codes regenerated for keycloak user: {}", keycloakId);
 
         return ResponseEntity.ok(ApiResponse.success(
                 "Backup codes regenerated. Save these in a secure location - they will not be shown again.",
@@ -162,9 +157,7 @@ public class MfaController {
             @PathVariable @Parameter(description = "User ID", required = true) UUID userId,
             @RequestParam @Parameter(description = "Reason for disabling", required = true) String reason) {
 
-        // Note: In a real implementation, you might want to verify admin password here
-        // For now, we rely on the admin role check
-        mfaService.disableMfa(userId, null); // Password not required for admin
+        mfaService.disableMfa(userId, null);
 
         log.info("MFA disabled by admin for user: {}. Reason: {}", userId, reason);
 

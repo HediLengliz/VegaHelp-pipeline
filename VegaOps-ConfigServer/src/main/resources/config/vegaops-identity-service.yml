@@ -14,6 +14,7 @@ spring:
       idle-timeout: 600000
       max-lifetime: 1800000
       pool-name: IdentityServicePool
+
 eureka:
   client:
     service-url:
@@ -24,6 +25,7 @@ eureka:
     prefer-ip-address: true
     lease-renewal-interval-in-seconds: 10
     lease-expiration-duration-in-seconds: 30
+
   jpa:
     hibernate:
       ddl-auto: validate
@@ -43,7 +45,6 @@ eureka:
     baseline-on-migrate: true
     validate-on-migrate: true
 
-<<<<<<< Updated upstream
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:kafka:9092}
     producer:
@@ -57,9 +58,6 @@ eureka:
       identity-events: identity-events
       audit-events: audit-events
 
-
-=======
->>>>>>> Stashed changes
 integration:
   # SuperOps RMM Configuration
   superops:
@@ -72,13 +70,16 @@ integration:
     subdomain: ${SUPEROPS_SUBDOMAIN:vegaops}
     dc-asset-id: ${SUPEROPS_DC_ASSET_ID:6046864717111779328}
     scripts:
-      get-user-status: "8609941342137974784"
-      unlock-account: "8609945810200002560"
-      lock-account: "8610191163310571520"
-      reset-password: "8609945372419522560"
+      get-user-status: ${SUPEROPS_GET_USER_STATUS_SCRIPT_ID:3652383948723445760}
+      unlock-account: ${SUPEROPS_UNLOCK_ACCOUNT_SCRIPT_ID:3652397954917982208}
+      lock-account: ${SUPEROPS_LOCK_ACCOUNT_SCRIPT_ID:3652397699694583808}
+      reset-password: ${SUPEROPS_RESET_PASSWORD_SCRIPT_ID:3652397235020226560}
+      create-user-ad: ${SUPEROPS_CREATE_USER_SCRIPT_ID:3652390399038709760}
+      sync-user-ad: ${SUPEROPS_SYNC_USER_SCRIPT_ID:3652397037921492992}
 
   # Microsoft Graph API Configuration
   msgraph:
+    enabled: ${MSGRAPH_ENABLED:false}
     base-url: https://graph.microsoft.com/v1.0
     tenant-id: ${AZURE_TENANT_ID:}
     client-id: ${AZURE_CLIENT_ID:}

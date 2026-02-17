@@ -1,0 +1,35 @@
+# Frontend (huge - node_modules alone can be 500MB+)
+vegaops-frontend/node_modules
+vegaops-frontend/dist
+vegaops-frontend/.vite
+
+# Git
+.git
+.gitignore
+
+# IDE
+.idea
+.vscode
+*.iml
+*.iws
+*.ipr
+
+# Build artifacts (rebuilt inside Docker)
+*/target
+
+# Docker/K8s/Scripts (not needed in build)
+docker-compose.yml
+docker-compose.*.yml
+.dockerignore
+k8s
+scripts
+Tiltfile
+
+# Documentation
+*.md
+LICENSE
+
+# Misc
+.env
+.env.*
+*.log

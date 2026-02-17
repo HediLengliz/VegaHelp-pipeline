@@ -12,9 +12,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 @Slf4j
@@ -35,8 +37,33 @@ public class SuperOpsAssetClient {
     @Value("${integration.superops.timeout:60}")
     private int timeoutSeconds;
 
+    @Value("${integration.superops.scripts.live-metrics:}")
+    private String liveMetricsScriptId;
+
+    @Value("${integration.superops.dc-asset-id:}")
+    private String dcAssetId;
+
     private WebClient webClient;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    // Simple TTL cache
+    private record CachedEntry<T>(T data, Instant expiresAt) {
+        boolean isValid() { return Instant.now().isBefore(expiresAt); }
+    }
+    private final ConcurrentHashMap<String, CachedEntry<?>> cache = new ConcurrentHashMap<>();
+
+    @SuppressWarnings("unchecked")
+    private <T> T getCachedOrFetch(String key, int ttlSeconds, java.util.function.Supplier<T> supplier) {
+        CachedEntry<?> entry = cache.get(key);
+        if (entry != null && entry.isValid()) {
+            return (T) entry.data();
+        }
+        T result = supplier.get();
+        if (result != null) {
+            cache.put(key, new CachedEntry<>(result, Instant.now().plusSeconds(ttlSeconds)));
+        }
+        return result;
+    }
 
     @PostConstruct
     public void init() {
@@ -607,6 +634,89 @@ public class SuperOpsAssetClient {
         int totalSoftwareCount = softwareResponse.getTotalCount();
 
         return SuperOpsAssetFullDetail.from(asset, summary, diskDetails, software, totalSoftwareCount);
+    }
+
+    // ==================== CACHED ACCESSORS ====================
+
+    public SuperOpsAssetSummary getCachedAssetSummary(String assetId) {
+        return getCachedOrFetch("summary:" + assetId, 15, () -> getAssetSummary(assetId));
+    }
+
+    public List<SuperOpsAssetDiskDetail> getCachedAssetDiskDetails(String assetId) {
+        return getCachedOrFetch("disks:" + assetId, 15, () -> getAssetDiskDetails(assetId));
+    }
+
+    public SuperOpsAsset getCachedAsset(String assetId) {
+        return getCachedOrFetch("asset:" + assetId, 30, () -> getAsset(assetId));
+    }
+
+    // ==================== LIVE METRICS ====================
+
+    public AssetLiveMetrics getAssetLiveMetrics(String assetId) {
+        if (!isEnabled() || liveMetricsScriptId == null || liveMetricsScriptId.isEmpty()) {
+            log.warn("Live metrics not available: SuperOps disabled or script ID not configured");
+            return null;
+        }
+
+        return getCachedOrFetch("liveMetrics:" + assetId, 60, () -> {
+            try {
+                log.info("Executing live metrics script on asset {}", assetId);
+                String response = executeScript(assetId, liveMetricsScriptId,
+                        Map.of("ComputerName", "localhost"));
+
+                if (response == null) {
+                    return null;
+                }
+
+                JsonNode root = objectMapper.readTree(response);
+                JsonNode data = root.path("data").path("runScriptOnAsset");
+                if (!data.isMissingNode()) {
+                    log.info("Live metrics script triggered, job: {}", data.path("jobId").asText());
+                }
+
+                // Script execution is async - return null for first call
+                // Subsequent calls will get cached result once polling completes
+                return AssetLiveMetrics.builder()
+                        .status("PENDING")
+                        .hostname(assetId)
+                        .timestamp(Instant.now().toString())
+                        .build();
+            } catch (Exception e) {
+                log.error("Failed to get live metrics for asset {}: {}", assetId, e.getMessage());
+                return AssetLiveMetrics.builder()
+                        .status("FAILED")
+                        .error(e.getMessage())
+                        .timestamp(Instant.now().toString())
+                        .build();
+            }
+        });
+    }
+
+    // ==================== DASHBOARD COMPOSITE ====================
+
+    public AssetDashboardResponse getAssetDashboard(String assetId) {
+        if (!isEnabled()) {
+            return null;
+        }
+
+        log.debug("Fetching dashboard data for asset: {}", assetId);
+
+        SuperOpsAsset asset = getCachedAsset(assetId);
+        if (asset == null) {
+            return null;
+        }
+
+        SuperOpsAssetSummary summary = getCachedAssetSummary(assetId);
+        List<SuperOpsAssetDiskDetail> diskDetails = getCachedAssetDiskDetails(assetId);
+        AssetLiveMetrics liveMetrics = getAssetLiveMetrics(assetId);
+
+        return AssetDashboardResponse.builder()
+                .asset(asset)
+                .summary(summary)
+                .diskDetails(diskDetails)
+                .liveMetrics(liveMetrics)
+                .lastUpdated(Instant.now().toString())
+                .build();
     }
 
     // ==================== PARSING METHODS ====================

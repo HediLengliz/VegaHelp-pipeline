@@ -61,19 +61,19 @@ export const identityService = {
 
   // Link web user to AD account
   linkAdAccount: async (userId, adUsername) => {
-    const response = await api.post(`/users/${userId}/link-ad`, { adUsername });
+    const response = await api.post(`${BASE_PATH}/users/${userId}/link-ad`, { adUsername });
     return response.data;
   },
 
   // Unlink AD account from web user
   unlinkAdAccount: async (userId) => {
-    const response = await api.delete(`/users/${userId}/link-ad`);
+    const response = await api.delete(`${BASE_PATH}/users/${userId}/link-ad`);
     return response.data;
   },
 
   // Get live AD status for a linked user
   getAdStatus: async (userId) => {
-    const response = await api.get(`/users/${userId}/ad-status`);
+    const response = await api.get(`${BASE_PATH}/users/${userId}/ad-status`);
     return response.data;
   },
 

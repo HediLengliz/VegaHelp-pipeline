@@ -39,20 +39,21 @@ export function useUsers() {
     }
   }, []);
 
-  // Get user status from AD
-  const getUserStatus = useCallback(async (userIdentifier, username) => {
+  // Get user status from AD (use username instead of userId)
+  const getUserStatus = useCallback(async (username) => {
     try {
-      const result = await identityService.getUserStatus(userIdentifier || username);
-      toast.success(`User status: ${result.status || result.accountStatus || 'Retrieved'}`, {
-        description: result.details || result.message || `Checked status for ${username || userIdentifier}`
-      });
+      if (!username) {
+        throw new Error('Username is required to get AD status');
+      }
+      const result = await identityService.getUserStatus(username);
+      toast.success(`User status retrieved for ${username}`);
       return result;
     } catch (err) {
-      // Handle 404 - User not found in Identity Service
+      // Handle 404 - User not linked to AD yet
       if (err.response?.status === 404) {
-        console.warn('User not found in Identity Service:', userIdentifier);
+        console.warn('User not linked to AD:', username);
         toast.error(`User not linked to AD`, {
-          description: `${username || userIdentifier} does not exist in the Identity Service database.`
+          description: `${username} is not yet linked to an Active Directory account. Link the user first.`
         });
       } else {
         console.error('Failed to get user status:', err);
@@ -201,6 +202,56 @@ export function useUsers() {
     }
   }, []);
 
+  // Link user to AD account
+  const linkAdAccount = useCallback(async (userId, adUsername, username) => {
+    try {
+      const result = await identityService.linkAdAccount(userId, adUsername);
+      toast.success(`Successfully linked to AD`, {
+        description: `${username} is now linked to ${adUsername}`
+      });
+      // Refresh users to get updated info
+      await fetchUsers();
+      return result;
+    } catch (err) {
+      if (err.response?.status === 404) {
+        toast.error(`AD user not found`, {
+          description: `${adUsername} does not exist in Active Directory.`
+        });
+      } else if (err.response?.status === 409) {
+        toast.error(`Already linked`, {
+          description: 'This user is already linked to an AD account.'
+        });
+      } else {
+        console.error('Failed to link AD account:', err);
+        toast.error(err.message || 'Failed to link AD account');
+      }
+      throw err;
+    }
+  }, [fetchUsers]);
+
+  // Unlink user from AD account
+  const unlinkAdAccount = useCallback(async (userId, username) => {
+    try {
+      const result = await identityService.unlinkAdAccount(userId);
+      toast.success(`Successfully unlinked from AD`, {
+        description: `${username} is no longer linked to an AD account`
+      });
+      // Refresh users to get updated info
+      await fetchUsers();
+      return result;
+    } catch (err) {
+      if (err.response?.status === 404) {
+        toast.error(`User not linked`, {
+          description: 'This user is not currently linked to an AD account.'
+        });
+      } else {
+        console.error('Failed to unlink AD account:', err);
+        toast.error(err.message || 'Failed to unlink AD account');
+      }
+      throw err;
+    }
+  }, [fetchUsers]);
+
   // Toggle user enabled status (lock/unlock)
   const toggleUserStatus = useCallback(async (user) => {
     const isCurrentlyEnabled = user.enabled !== false;
@@ -277,13 +328,16 @@ export function useUsers() {
     error,
     deleteUser,
     refreshUsers,
-    // New actions
+    // AD operations
     getUserStatus,
     unlockAccount,
     lockAccount,
     resetPassword,
     syncAdInfo,
     getAdStatus,
+    linkAdAccount,
+    unlinkAdAccount,
+    // UI operations
     toggleUserStatus,
     createUser,
     updateUser,

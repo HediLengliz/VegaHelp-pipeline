@@ -58,6 +58,12 @@ import {
 import { useUsers } from "@/hooks/useUsers";
 import { formatDistanceToNow } from "@/utils/dateUtils";
 import { toast } from "react-hot-toast";
+import {
+  LinkAdDialog,
+  UnlinkAdDialog,
+  AssignAssetDialog,
+  UserAdStatusCard,
+} from "@/components/admin/IdentityDialogs";
 
 // Color constants for consistent theming
 const COLORS = {
@@ -209,6 +215,9 @@ function UserActionsMenu({
   onGetStatus,
   onResetPassword,
   onSyncAD,
+  onLinkAD,
+  onUnlinkAD,
+  onAssignAsset,
   loading 
 }) {
   const isEnabled = user.enabled !== false;
@@ -285,6 +294,38 @@ function UserActionsMenu({
         
         <hr className="my-1 border-gray-200 dark:border-gray-700" />
         
+        {/* Link AD Account */}
+        <MenuItem 
+          className="flex items-center gap-2 text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20"
+          onClick={onLinkAD}
+          disabled={loading}
+        >
+          <UserPlusIcon className="w-4 h-4" />
+          Link AD Account
+        </MenuItem>
+        
+        {/* Unlink AD Account */}
+        <MenuItem 
+          className="flex items-center gap-2 text-orange-600 hover:bg-orange-50 dark:hover:bg-orange-900/20"
+          onClick={onUnlinkAD}
+          disabled={loading}
+        >
+          <UserCircleIcon className="w-4 h-4" />
+          Unlink AD Account
+        </MenuItem>
+        
+        {/* Assign Asset/Device */}
+        <MenuItem 
+          className="flex items-center gap-2 text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-900/20"
+          onClick={onAssignAsset}
+          disabled={loading}
+        >
+          <ShieldCheckIcon className="w-4 h-4" />
+          Assign Device
+        </MenuItem>
+        
+        <hr className="my-1 border-gray-200 dark:border-gray-700" />
+        
         {/* Delete */}
         <MenuItem 
           className="flex items-center gap-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
@@ -343,9 +384,212 @@ export function Identity() {
     enabled: true
   });
 
+  // AD Operation dialog states
+  const [linkAdDialogOpen, setLinkAdDialogOpen] = useState(false);
+  const [unlinkAdDialogOpen, setUnlinkAdDialogOpen] = useState(false);
+  const [assignAssetDialogOpen, setAssignAssetDialogOpen] = useState(false);
+  const [selectedUserForAd, setSelectedUserForAd] = useState(null);
+  const [userDevices, setUserDevices] = useState({});
+
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  // Fetch user assets when login happens
+  useEffect(() => {
+    if (users && users.length > 0) {
+      users.forEach(user => {
+        if (!userDevices[user.id]) {
+          // Fetch assets for this user
+          fetchUserAsset(user.id, user.username);
+        }
+      });
+    }
+  }, [users, userDevices]);
+
+  const fetchUserAsset = async (userId, username) => {
+    try {
+      const response = await fetch(`/assets/user/${userId}?page=0&size=1`, {
+        method: 'GET',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${localStorage.getItem('token')}`
+        }
+      });
+      if (response.ok) {
+        const data = await response.json();
+        // Extract first asset from paginated response
+        const asset = data.content && data.content.length > 0 ? data.content[0] : null;
+        if (asset) {
+          setUserDevices(prev => ({
+            ...prev,
+            [userId]: asset
+          }));
+        }
+      }
+    } catch (error) {
+      console.debug(`Asset fetch for user ${username}:`, error.message);
+    }
+  };
+
+  // Memoize all callback handlers to maintain hook order
+  const handleDeleteClick = useCallback((user) => {
+    setUserToDelete(user);
+    setDeleteDialogOpen(true);
+  }, []);
+
+  const handleConfirmDelete = useCallback(async () => {
+    if (!userToDelete) return;
+    setDeleting(true);
+    try {
+      await deleteUser(userToDelete.id);
+      setDeleteDialogOpen(false);
+      setUserToDelete(null);
+    } catch (error) {
+      console.error("Failed to delete user:", error);
+    } finally {
+      setDeleting(false);
+    }
+  }, [userToDelete, deleteUser]);
+
+  const handleToggleStatus = useCallback(async (user) => {
+    setActionLoading(prev => ({ ...prev, [user.id]: true }));
+    try {
+      await toggleUserStatus(user);
+    } finally {
+      setActionLoading(prev => ({ ...prev, [user.id]: false }));
+    }
+  }, [toggleUserStatus]);
+
+  const handleGetStatus = useCallback(async (user) => {
+    setActionLoading(prev => ({ ...prev, [user.id]: true }));
+    try {
+      await getUserStatus(user.id);
+    } finally {
+      setActionLoading(prev => ({ ...prev, [user.id]: false }));
+    }
+  }, [getUserStatus]);
+
+  const handleResetPasswordClick = useCallback((user) => {
+    setUserToResetPassword(user);
+    setRequirePasswordChange(true);
+    setGeneratedPassword(null);
+    setResetPasswordDialogOpen(true);
+  }, []);
+
+  const handleConfirmResetPassword = useCallback(async () => {
+    if (!userToResetPassword) return;
+    setResettingPassword(true);
+    try {
+      const result = await resetPassword(
+        userToResetPassword.id,
+        userToResetPassword.username || userToResetPassword.email || userToResetPassword.id,
+        null,
+        requirePasswordChange
+      );
+      if (result?.temporaryPassword) {
+        setGeneratedPassword(result.temporaryPassword);
+      } else {
+        setResetPasswordDialogOpen(false);
+        setUserToResetPassword(null);
+      }
+    } catch (error) {
+      console.error("Failed to reset password:", error);
+    } finally {
+      setResettingPassword(false);
+    }
+  }, [userToResetPassword, requirePasswordChange, resetPassword]);
+
+  const handleClosePasswordDialog = useCallback(() => {
+    setResetPasswordDialogOpen(false);
+    setUserToResetPassword(null);
+    setGeneratedPassword(null);
+  }, []);
+
+  const handleLinkAd = useCallback((user) => {
+    setSelectedUserForAd(user);
+    setLinkAdDialogOpen(true);
+  }, []);
+
+  const handleUnlinkAd = useCallback((user) => {
+    setSelectedUserForAd(user);
+    setUnlinkAdDialogOpen(true);
+  }, []);
+
+  const handleAssignAsset = useCallback((user) => {
+    setSelectedUserForAd(user);
+    setAssignAssetDialogOpen(true);
+  }, []);
+
+  const handleAdOperationSuccess = useCallback(() => {
+    refreshUsers();
+    // Reset user devices to refetch
+    setUserDevices({});
+    toast.success('Operation completed successfully');
+  }, [refreshUsers]);
+
+  const handleOpenUserForm = useCallback((user = null) => {
+    if (user) {
+      setUserToEdit(user);
+      setFormData({
+        username: user.username || '',
+        email: user.email || '',
+        firstName: user.firstName || '',
+        lastName: user.lastName || '',
+        role: user.role || 'USER',
+        enabled: user.enabled !== false
+      });
+    } else {
+      setUserToEdit(null);
+      setFormData({
+        username: '',
+        email: '',
+        firstName: '',
+        lastName: '',
+        role: 'USER',
+        enabled: true
+      });
+    }
+    setUserFormOpen(true);
+  }, []);
+
+  const handleCloseUserForm = useCallback(() => {
+    setUserFormOpen(false);
+    setUserToEdit(null);
+    setFormData({
+      username: '',
+      email: '',
+      firstName: '',
+      lastName: '',
+      role: 'USER',
+      enabled: true
+    });
+  }, []);
+
+  const handleSaveUser = useCallback(async () => {
+    setSavingUser(true);
+    try {
+      if (userToEdit) {
+        await updateUser(userToEdit.id, formData);
+      } else {
+        await createUser(formData);
+      }
+      handleCloseUserForm();
+    } catch (error) {
+      console.error('Failed to save user:', error);
+    } finally {
+      setSavingUser(false);
+    }
+  }, [userToEdit, formData, createUser, updateUser, handleCloseUserForm]);
+
+  const handleSyncAD = useCallback(async (user) => {
+    setActionLoading(prev => ({ ...prev, [user.id]: true }));
+    try {
+      await syncAdInfo(user.id);
+    } finally {
+      setActionLoading(prev => ({ ...prev, [user.id]: false }));
+    }
+  }, [syncAdInfo]);
 
   // Calculate statistics from real user data
   const stats = {
@@ -388,160 +632,12 @@ export function Identity() {
     { name: "Disabled", value: stats.disabled, color: COLORS.danger },
   ].filter(item => item.value > 0);
 
+   
   // MFA status data
   const mfaData = [
     { name: "MFA Enabled", value: stats.mfaEnabled, color: COLORS.primary },
     { name: "MFA Disabled", value: stats.total - stats.mfaEnabled, color: COLORS.warning },
   ].filter(item => item.value > 0);
-
-  // Action handlers
-  const handleDeleteClick = (user) => {
-    setUserToDelete(user);
-    setDeleteDialogOpen(true);
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!userToDelete) return;
-    setDeleting(true);
-    try {
-      await deleteUser(userToDelete.id);
-      setDeleteDialogOpen(false);
-      setUserToDelete(null);
-    } catch (error) {
-      console.error("Failed to delete user:", error);
-    } finally {
-      setDeleting(false);
-    }
-  };
-
-  const handleToggleStatus = async (user) => {
-    setActionLoading(prev => ({ ...prev, [user.id]: true }));
-    try {
-      await toggleUserStatus(user);
-    } finally {
-      setActionLoading(prev => ({ ...prev, [user.id]: false }));
-    }
-  };
-
-  const handleGetStatus = async (user) => {
-    setActionLoading(prev => ({ ...prev, [user.id]: true }));
-    try {
-      await getUserStatus(user.id);
-    } finally {
-      setActionLoading(prev => ({ ...prev, [user.id]: false }));
-    }
-  };
-
-  const handleResetPasswordClick = (user) => {
-    setUserToResetPassword(user);
-    setRequirePasswordChange(true);
-    setGeneratedPassword(null);
-    setResetPasswordDialogOpen(true);
-  };
-
-  const handleConfirmResetPassword = async () => {
-    if (!userToResetPassword) return;
-    setResettingPassword(true);
-    try {
-      const result = await resetPassword(
-        userToResetPassword.id,
-        userToResetPassword.username || userToResetPassword.email || userToResetPassword.id,
-        null, // Backend generates the password
-        requirePasswordChange
-      );
-      // Store generated password from backend response
-      if (result?.temporaryPassword) {
-        setGeneratedPassword(result.temporaryPassword);
-      } else {
-        setResetPasswordDialogOpen(false);
-        setUserToResetPassword(null);
-      }
-    } catch (error) {
-      console.error("Failed to reset password:", error);
-    } finally {
-      setResettingPassword(false);
-    }
-  };
-
-  const handleClosePasswordDialog = () => {
-    setResetPasswordDialogOpen(false);
-    setUserToResetPassword(null);
-    setGeneratedPassword(null);
-  };
-
-  // User form handlers
-  const handleOpenUserForm = (user = null) => {
-    if (user) {
-      setUserToEdit(user);
-      setFormData({
-        username: user.username || '',
-        email: user.email || '',
-        firstName: user.firstName || '',
-        lastName: user.lastName || '',
-        role: (user.role || 'USER').replace('ROLE_', ''),
-        enabled: user.enabled !== false
-      });
-    } else {
-      setUserToEdit(null);
-      setFormData({
-        username: '',
-        email: '',
-        firstName: '',
-        lastName: '',
-        role: 'USER',
-        enabled: true
-      });
-    }
-    setUserFormOpen(true);
-  };
-
-  const handleCloseUserForm = () => {
-    setUserFormOpen(false);
-    setUserToEdit(null);
-    setFormData({
-      username: '',
-      email: '',
-      firstName: '',
-      lastName: '',
-      role: 'USER',
-      enabled: true
-    });
-  };
-
-  const handleSaveUser = async () => {
-    if (!formData.username || !formData.email) {
-      toast.error('Username and email are required');
-      return;
-    }
-    
-    setSavingUser(true);
-    try {
-      const userData = {
-        ...formData,
-        role: formData.role.startsWith('ROLE_') ? formData.role : `ROLE_${formData.role}`
-      };
-      
-      if (userToEdit) {
-        await updateUser(userToEdit.id, userData);
-      } else {
-        await createUser(userData);
-      }
-      handleCloseUserForm();
-    } catch (error) {
-      console.error('Failed to save user:', error);
-    } finally {
-      setSavingUser(false);
-    }
-  };
-
-  const handleSyncAD = async (user) => {
-    setActionLoading(prev => ({ ...prev, [user.id]: true }));
-    try {
-      await syncAdInfo(user.id, user.username);
-    } finally {
-      setActionLoading(prev => ({ ...prev, [user.id]: false }));
-    }
-  };
 
   const getStatusColor = (enabled) => enabled !== false ? "green" : "red";
   const getRoleColor = (role) => {
@@ -903,6 +999,9 @@ export function Identity() {
                           onGetStatus={() => handleGetStatus(user)}
                           onResetPassword={() => handleResetPasswordClick(user)}
                           onSyncAD={() => handleSyncAD(user)}
+                          onLinkAD={() => handleLinkAd(user)}
+                          onUnlinkAD={() => handleUnlinkAd(user)}
+                          onAssignAsset={() => handleAssignAsset(user)}
                         />
                       </div>
                     </td>
@@ -1135,6 +1234,36 @@ export function Identity() {
           </Button>
         </DialogFooter>
       </Dialog>
+
+      {/* AD Operation Dialogs */}
+      {selectedUserForAd && (
+        <>
+          <LinkAdDialog
+            open={linkAdDialogOpen}
+            onClose={() => setLinkAdDialogOpen(false)}
+            userId={selectedUserForAd.id}
+            username={selectedUserForAd.username}
+            onSuccess={handleAdOperationSuccess}
+          />
+
+          <UnlinkAdDialog
+            open={unlinkAdDialogOpen}
+            onClose={() => setUnlinkAdDialogOpen(false)}
+            userId={selectedUserForAd.id}
+            username={selectedUserForAd.username}
+            adUsername={selectedUserForAd.adUsername}
+            onSuccess={handleAdOperationSuccess}
+          />
+
+          <AssignAssetDialog
+            open={assignAssetDialogOpen}
+            onClose={() => setAssignAssetDialogOpen(false)}
+            userId={selectedUserForAd.id}
+            username={selectedUserForAd.username}
+            onSuccess={handleAdOperationSuccess}
+          />
+        </>
+      )}
     </div>
   );
 }

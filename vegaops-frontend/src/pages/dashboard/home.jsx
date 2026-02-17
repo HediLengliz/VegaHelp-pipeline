@@ -238,7 +238,7 @@ export function Home() {
   useEffect(() => {
     const fetchRecentTickets = async () => {
       try {
-        const response = await ticketService.getAllTickets(0, 10);
+        const response = await ticketService.getMySubmittedTickets(0, 10);
         setRecentTickets(response.content || []);
         setLoadingTickets(false);
       } catch (error) {

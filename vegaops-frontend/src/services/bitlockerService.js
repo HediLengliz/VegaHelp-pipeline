@@ -83,6 +83,20 @@ export const bitlockerService = {
     getRecentActivity: async (days = 7) => {
         const response = await api.get(`${BITLOCKER_API}/stats/activity?days=${days}`);
         return response.data;
+    },
+
+    // Disable BitLocker on a remote computer via SuperOps
+    disableBitLocker: async (computerName, driveLetter = 'C:') => {
+        const response = await api.post(`${BITLOCKER_API}/computers/${computerName}/disable`, null, {
+            params: { driveLetter }
+        });
+        return response.data;
+    },
+
+    // Get live BitLocker status from machine via SuperOps
+    getBitLockerStatus: async (computerName) => {
+        const response = await api.get(`${BITLOCKER_API}/machines/${computerName}/live-status`);
+        return response.data;
     }
 };
 

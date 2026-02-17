@@ -37,6 +37,16 @@ management:
       exposure:
         include: health,info,metrics
 integration:
+  # LDAP Configuration for Active Directory
+  ldap:
+    enabled: ${LDAP_ENABLED:true}
+    url: ${LDAP_URL:ldap://192.168.1.100:389}
+    baseDn: ${LDAP_BASE_DN:dc=vegaops,dc=local}
+    bindDn: ${LDAP_BIND_DN:cn=Administrator,cn=Users,dc=vegaops,dc=local}
+    bindPassword: ${LDAP_BIND_PASSWORD:}
+    userSearchBase: ${LDAP_USER_SEARCH_BASE:cn=Users}
+    groupSearchBase: ${LDAP_GROUP_SEARCH_BASE:cn=Groups}
+    timeout: ${LDAP_TIMEOUT:5000}
   superops:
     enabled: ${SUPEROPS_ENABLED:true}
     api-url: ${SUPEROPS_API_URL:https://api.superops.ai/msp}
@@ -50,6 +60,14 @@ integration:
       lock-account: "8610191163310571520"
       reset-password: "8609945372419522560"
       create-user-ad: ${SUPEROPS_CREATE_USER_SCRIPT_ID:2151314743307689984}
+    # WinRM Configuration for PowerShell Remote Execution
+    winrm:
+      host: ${WINRM_HOST:192.168.1.100}
+      port: ${WINRM_PORT:8888}
+      username: ${WINRM_USERNAME:Administrator}
+      password: ${WINRM_PASSWORD:}
+      useHttps: ${WINRM_USE_HTTPS:false}
+    scripts-path: ${SUPEROPS_SCRIPTS_PATH:/opt/superops/scripts}
   msgraph:
     enabled: ${MSGRAPH_ENABLED:false}
     tenant-id: ${AZURE_TENANT_ID:}

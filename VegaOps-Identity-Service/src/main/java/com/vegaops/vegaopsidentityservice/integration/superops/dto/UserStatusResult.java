@@ -21,4 +21,17 @@ public class UserStatusResult {
     private String passwordLastSet;
     private String error;
     private String activityId;
+
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    public boolean isLocked() {
+        return locked;
+    }
+
+    public boolean isFound() {
+        return found;
+    }
 }
+

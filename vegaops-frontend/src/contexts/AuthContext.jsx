@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, useCallback } fr
 import { authService } from '@/services/authService';
 import { authMfaService } from '@/services/mfaService';
 import { userService } from '@/services/authService';
+import { assetService } from '@/services/assetService';
 import { useNavigate } from 'react-router-dom';
 
 const AuthContext = createContext(null);
@@ -28,6 +29,7 @@ export const useAuth = () => {
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
+  const [userAsset, setUserAsset] = useState(null);
   const [loading, setLoading] = useState(true);
 
   // Initialize isAuthenticated based on token presence to avoid flash of login page or unintended redirects on refresh
@@ -133,6 +135,20 @@ export const AuthProvider = ({ children }) => {
         const fullUserData = userResponse.data || userResponse;
         setUser(fullUserData);
         setIsAuthenticated(true);
+
+        // Silent background asset fetch - fire and forget
+        const username = fullUserData.username || fullUserData.email;
+        if (username) {
+          assetService.lookupAssetByUser(username)
+            .then(asset => {
+              if (asset) {
+                setUserAsset(asset);
+                localStorage.setItem('userAssetId', asset.assetId || '');
+              }
+            })
+            .catch(() => {});
+        }
+
         return { success: true, data: fullUserData };
       } catch (profileError) {
         console.error("Failed to fetch full profile after login:", profileError);
@@ -140,6 +156,20 @@ export const AuthProvider = ({ children }) => {
         const userData = authData.user;
         setUser(userData);
         setIsAuthenticated(true);
+
+        // Silent background asset fetch - fire and forget
+        const username = userData?.username || userData?.email;
+        if (username) {
+          assetService.lookupAssetByUser(username)
+            .then(asset => {
+              if (asset) {
+                setUserAsset(asset);
+                localStorage.setItem('userAssetId', asset.assetId || '');
+              }
+            })
+            .catch(() => {});
+        }
+
         return { success: true, data: userData };
       }
     } catch (error) {
@@ -179,8 +209,14 @@ export const AuthProvider = ({ children }) => {
       setUser(fullUserData);
       setIsAuthenticated(true);
 
-      return { 
-        success: true, 
+      // Silent background asset fetch - fire and forget
+      const username = fullUserData.username || fullUserData.email;
+      if (username) {
+        assetService.lookupAssetByUser(username).catch(() => {});
+      }
+
+      return {
+        success: true,
         data: fullUserData,
         message: response.message || 'Login successful'
       };
@@ -276,6 +312,8 @@ export const AuthProvider = ({ children }) => {
       sessionStorage.removeItem('refreshToken');
 
       setUser(null);
+      setUserAsset(null);
+      localStorage.removeItem('userAssetId');
       setIsAuthenticated(false);
       setMfaPending(false);
       setMfaToken(null);
@@ -393,6 +431,7 @@ export const AuthProvider = ({ children }) => {
 
   const value = {
     user,
+    userAsset,
     loading,
     isAuthenticated,
     mfaPending,

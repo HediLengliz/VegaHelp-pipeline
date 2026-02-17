@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useLocation, Link } from "react-router-dom";
 import {
   Navbar,
@@ -32,7 +32,7 @@ import {
   setOpenSidenav,
 } from "@/context";
 import { useAuth } from "@/contexts/AuthContext";
-import notificationService from "@/services/notificationService";
+import { useNotifications } from "@/contexts/NotificationContext";
 
 const NOTIFICATION_ICONS = {
   TICKET: TicketIcon,
@@ -63,8 +63,7 @@ export function DashboardNavbar() {
   const { pathname } = useLocation();
   const [layout, page] = pathname.split("/").filter((el) => el !== "");
 
-  const [notifications, setNotifications] = useState([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const { notifications, unreadCount, markAsRead, markAllAsRead, deleteNotification } = useNotifications();
   const [showNotifications, setShowNotifications] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(false);
 
@@ -97,54 +96,21 @@ export function DashboardNavbar() {
     });
   };
 
-  const fetchNotifications = useCallback(async () => {
-    if (!user?.id) return;
-    try {
-      const data = await notificationService.getUserNotifications(user.id, 0, 10);
-      // Handle null response (service unavailable or 401)
-      if (data === null) {
-        // Silently skip - service is unavailable
-        return;
-      }
-      const items = data?.content || data || [];
-      setNotifications(items);
-      setUnreadCount(notificationService.getUnreadCount(items));
-    } catch (error) {
-      // Silently ignore errors - notification service may be unavailable
-      console.debug("Notifications unavailable:", error.message);
-    }
-  }, [user?.id]);
-
-  useEffect(() => {
-    // Only fetch if user is authenticated
-    if (user?.id) {
-      fetchNotifications();
-      // Use a longer interval to reduce 401 errors (30 seconds)
-      const interval = setInterval(fetchNotifications, 30000);
-      return () => clearInterval(interval);
-    }
-  }, [fetchNotifications, user?.id]);
-
   const handleMarkAllRead = () => {
-    notificationService.markAllAsRead(notifications);
-    setUnreadCount(0);
-    setNotifications(prev => prev.map(n => ({ ...n, read: true })));
+    markAllAsRead();
   };
 
   const handleDismissNotification = (e, notificationId) => {
     e.stopPropagation();
-    notificationService.markAsRead(notificationId);
-    setNotifications(prev => prev.filter(n => n.id !== notificationId));
-    setUnreadCount(prev => Math.max(0, prev - 1));
+    deleteNotification(notificationId);
   };
 
   const handleNotificationClick = (notification) => {
-    notificationService.markAsRead(notification.id);
-    setUnreadCount(notificationService.getUnreadCount(notifications));
+    markAsRead(notification.id);
     setShowNotifications(false);
-    
+
     // Navigate based on notification type
-    if (notification.type === 'TICKET' || notification.metadata?.ticketId) {
+    if (notification.type === 'TICKET' || notification.type === 'ticket_assigned' || notification.type === 'ticket_status' || notification.metadata?.ticketId) {
       window.location.href = '/dashboard/tickets';
     }
   };
@@ -275,7 +241,7 @@ export function DashboardNavbar() {
                     <div className="divide-y divide-gray-100 dark:divide-gray-800">
                       {notifications.slice(0, 10).map((notification) => {
                         const Icon = getNotificationIcon(notification);
-                        const isRead = notification.read || notificationService.isRead(notification.id);
+                        const isRead = notification.read;
                         return (
                           <div
                             key={notification.id}

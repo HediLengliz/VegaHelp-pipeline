@@ -17,6 +17,7 @@
 
 ## Table of Contents
 - [Overview](#overview)
+- [SuperOps Integration](#superops-integration) ⭐ **NEW**
 - [Architecture](#architecture)
   - [Use Case Diagram](#use-case-diagram)
   - [Activity Diagrams](#activity-diagram---ticket-lifecycle)
@@ -64,6 +65,77 @@ The platform is designed to be accessible via VPN, ensuring secure access to sen
 - **Scalability**: Microservices architecture enables independent scaling of services
 - **Compliance**: Maintain detailed audit logs for compliance and security reviews
 - **Real-time Communication**: WebSocket-based notifications and AI chatbot for instant support
+
+## SuperOps Integration
+
+VegaOps is now fully integrated with **SuperOps.ai RMM platform** for advanced AD/LDAP management and BitLocker control. This integration provides:
+
+### ✨ Features
+- **AD Account Management**: Lock/unlock accounts, reset passwords, create users, sync attributes
+- **BitLocker Recovery**: Retrieve recovery keys from Active Directory
+- **BitLocker Control**: Enable/disable encryption on managed computers
+- **Fallback Strategy**: Try direct LDAP first, fall back to SuperOps cloud-based execution
+- **Audit Trail**: Complete logging of all operations with user, timestamp, and IP address
+
+### 📋 Quick Links
+- **[SuperOps Integration Guide](./SUPEROPS_INTEGRATION_GUIDE.md)** - Complete setup and API documentation
+- **[Frontend Components](documents/FRONTEND_SUPEROPS_COMPONENTS.md)** - React component examples
+- **[PowerShell Scripts](./scripts/)** - All PowerShell scripts for Domain Controller
+- **[Environment Variables Template](./.env.example)** - Configuration reference
+
+### 🚀 Getting Started with SuperOps
+
+1. **Set up SuperOps.ai account**: Create account at https://superops.ai
+2. **Deploy PowerShell scripts**: Upload scripts from `./scripts/` folder to SuperOps
+3. **Configure environment variables**: Copy `.env.example` to `.env` and fill in SuperOps API key
+4. **Start services**: `docker-compose up`
+5. **Test integration**: Check endpoints in API documentation
+
+### 📊 Supported Operations
+
+**AD Operations** (Identity Service - Port 8081):
+- ✅ Get user status (cached or live from AD)
+- ✅ Unlock locked accounts
+- ✅ Lock accounts (disable)
+- ✅ Reset passwords with force-change-on-login
+- ✅ Create new AD users
+- ✅ Sync user attributes (department, title, display name)
+- ✅ Link/unlink users to AD accounts
+
+**BitLocker Operations** (Asset Service - Port 8080, BitLocker Service - Port 8083):
+- ✅ Get recovery keys from Active Directory
+- ✅ Get live encryption status
+- ✅ Enable BitLocker on drives
+- ✅ Disable BitLocker on drives
+- ✅ View audit logs of BitLocker operations
+
+### 🔄 Architecture
+
+```
+┌─────────────┐
+│   Frontend  │
+└──────┬──────┘
+       │ HTTP
+┌──────▼──────────────────────────────────────┐
+│  Identity / BitLocker / Asset Services       │
+├──────────────────────────────────────────────┤
+│  Try LDAP First (optional, direct DC access)│
+│         ↓ Falls back to SuperOps             │
+└──────┬──────────────────────────────────────┘
+       │ REST API
+┌──────▼──────────────────────────────────────┐
+│   SuperOps.ai Cloud Platform                 │
+│   - Script execution management             │
+│   - Domain Controller asset management      │
+└──────┬──────────────────────────────────────┘
+       │ Secure tunnel
+┌──────▼──────────────────────────────────────┐
+│  Domain Controller (Windows Server 2022)     │
+│  - PowerShell Scripts                        │
+│  - Active Directory                          │
+│  - BitLocker Management                      │
+└───────────────────────────────────────────────┘
+```
 
 ## Architecture
 

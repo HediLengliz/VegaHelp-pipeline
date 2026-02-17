@@ -10,10 +10,11 @@ import com.vegaops.vegaopsidentityservice.dto.response.UserStatusResponse;
 import com.vegaops.vegaopsidentityservice.exception.OperationFailedException;
 import com.vegaops.vegaopsidentityservice.exception.UserNotFoundException;
 import com.vegaops.vegaopsidentityservice.integration.ldap.LdapClient;
+import com.vegaops.vegaopsidentityservice.integration.ldap.UserStatusResult;
 import com.vegaops.vegaopsidentityservice.integration.msgraph.MicrosoftGraphClient;
+import com.vegaops.vegaopsidentityservice.integration.superops.PowerShellExecutor;
 import com.vegaops.vegaopsidentityservice.integration.superops.SuperOpsClient;
 import com.vegaops.vegaopsidentityservice.integration.superops.dto.ScriptExecutionResponse;
-import com.vegaops.vegaopsidentityservice.integration.superops.dto.UserStatusResult;
 import com.vegaops.vegaopsidentityservice.repository.UserRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
 @Service
@@ -32,6 +35,7 @@ public class AdUnlockService {
     private final LdapClient ldapClient;
     private final MicrosoftGraphClient graphClient;
     private final AuditService auditService;
+    private final PowerShellExecutor powerShellExecutor;
 
     public UserStatusResponse getUserStatus(String userIdentifier) {
         User user = findUser(userIdentifier);
@@ -349,6 +353,19 @@ public class AdUnlockService {
                 throw new OperationFailedException("AD_LINK", "AD user not found: " + adUsername);
             }
             
+            // Execute PowerShell script to link AD account
+            Map<String, String> scriptParams = new HashMap<>();
+            scriptParams.put("Username", adUsername);
+            scriptParams.put("UserId", userId);
+            scriptParams.put("Domain", "vegaops.local");
+            
+            var scriptResult = powerShellExecutor.executeScript("1-Link-ADUser.ps1", scriptParams);
+            
+            if (!scriptResult.isSuccess()) {
+                log.warn("PowerShell script failed for user {}: {}", adUsername, scriptResult.getErrorMessage());
+                // Continue even if script fails, as LDAP link is still useful
+            }
+            
             user.setUsername(adUsername);
             user.setUserPrincipalName(adUsername + "@vegaops.local");
             user.setDisplayName(adStatus.getDisplayName());
@@ -365,11 +382,12 @@ public class AdUnlockService {
                     "0.0.0.0",
                     true,
                     null,
-                    "Linked to web user: " + userId);
+                    String.format("Linked to web user: %s. Script execution: %s", userId, 
+                        scriptResult.isSuccess() ? "SUCCESS" : "FAILED - " + scriptResult.getErrorMessage()));
             
             return OperationResponse.builder()
                     .success(true)
-                    .message("AD account linked successfully")
+                    .message("AD account linked successfully" + (scriptResult.isSuccess() ? "" : " (with script warnings)"))
                     .targetUser(adUsername)
                     .operation("AD_LINK")
                     .timestamp(LocalDateTime.now())
@@ -388,6 +406,21 @@ public class AdUnlockService {
         String adUsername = user.getUsername();
         
         try {
+            // Execute PowerShell script to unlink AD account if available
+            if (adUsername != null && !adUsername.isEmpty()) {
+                Map<String, String> scriptParams = new HashMap<>();
+                scriptParams.put("Username", adUsername);
+                scriptParams.put("UserId", userId);
+                scriptParams.put("Domain", "vegaops.local");
+                
+                var scriptResult = powerShellExecutor.executeScript("2-Unlink-ADUser.ps1", scriptParams);
+                
+                if (!scriptResult.isSuccess()) {
+                    log.warn("PowerShell unlink script failed for user {}: {}", adUsername, scriptResult.getErrorMessage());
+                    // Continue even if script fails
+                }
+            }
+            
             user.setUserPrincipalName(null);
             userRepository.save(user);
             
@@ -425,11 +458,46 @@ public class AdUnlockService {
     public OperationResponse syncAdInfoByUserId(String userId,
             String performedBy, String performedByName) {
         User user = findUserById(userId);
-        
+        String username = user.getUsername();
+        log.info("Syncing AD info for user: {} ({})", username, userId);
+
         try {
-            // Get latest info from AD
-            UserStatusResult adStatus = ldapClient.getUserStatus(user.getUsername());
-            
+            UserStatusResult adStatus = null;
+            String source = null;
+
+            // 1. Try LDAP first (direct, fast)
+            if (ldapClient.isEnabled()) {
+                log.info("Trying LDAP sync for user: {}", username);
+                adStatus = ldapClient.getUserStatus(username);
+                if (adStatus != null && adStatus.isFound()) {
+                    source = "LDAP";
+                } else {
+                    log.warn("LDAP sync failed or user not found, trying Microsoft Graph");
+                    adStatus = null;
+                }
+            }
+
+            // 2. Try Microsoft Graph (cloud, Azure AD synced attributes)
+            if (adStatus == null) {
+                log.info("Trying Microsoft Graph sync for user: {}", username);
+                UserStatusResult graphStatus = graphClient.getUserStatus(username);
+                if (graphStatus != null && graphStatus.isFound()) {
+                    adStatus = graphStatus;
+                    source = "Microsoft Graph";
+                } else {
+                    log.warn("Microsoft Graph sync failed, falling back to SuperOps");
+                }
+            }
+
+            // 3. Fallback: SuperOps (slower, script-based)
+            if (adStatus == null) {
+                log.info("Trying SuperOps sync for user: {}", username);
+                adStatus = superOpsClient.getUserStatus(username);
+                if (adStatus != null && adStatus.isFound()) {
+                    source = "SuperOps";
+                }
+            }
+
             if (adStatus != null && adStatus.isFound()) {
                 if (adStatus.getDisplayName() != null) {
                     user.setDisplayName(adStatus.getDisplayName());
@@ -443,12 +511,12 @@ public class AdUnlockService {
                 if (adStatus.getTitle() != null) {
                     user.setJobTitle(adStatus.getTitle());
                 }
-                // Update status based on AD
                 user.setStatus(adStatus.isLocked() ? UserStatus.LOCKED :
                         adStatus.isEnabled() ? UserStatus.ACTIVE : UserStatus.DISABLED);
-                
+
                 userRepository.save(user);
-                
+                log.info("AD info synced successfully via {} for user: {}", source, username);
+
                 auditService.logAction(
                         AuditAction.AD_SYNC,
                         user.getAdObjectId(),
@@ -458,19 +526,21 @@ public class AdUnlockService {
                         "0.0.0.0",
                         true,
                         null,
-                        "Synced AD info for user: " + userId);
-                
+                        "Synced AD info via " + source + " for user: " + userId);
+
                 return OperationResponse.builder()
                         .success(true)
-                        .message("AD info synced successfully")
+                        .message("AD info synced successfully via " + source)
                         .targetUser(user.getUsername())
                         .operation("AD_SYNC")
                         .timestamp(LocalDateTime.now())
                         .build();
             } else {
-                throw new OperationFailedException("AD_SYNC", "User not found in AD");
+                throw new OperationFailedException("AD_SYNC", "User not found in any AD source (LDAP, Graph, SuperOps)");
             }
-            
+
+        } catch (OperationFailedException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Failed to sync AD info for user: {}", userId, e);
             throw new OperationFailedException("AD_SYNC", e.getMessage());

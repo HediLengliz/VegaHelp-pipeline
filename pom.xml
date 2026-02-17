@@ -37,15 +37,10 @@
         <module>VegaOps-Audit-Service</module>
 		<module>VegaOps-Ticket-Service</module>
 		<module>VegaOps-Asset-Service</module>
-<<<<<<< Updated upstream
-		<!-- <module>aura-bitlocker-service</module> -->
-		<!-- <module>aura-notification-service</module> -->
-=======
         <module>VegaOps-User-Service</module>
         <module>VegaOps-Bitlocker-Service</module>
 		<module>VegaOps-AI-Service</module>
 		<module>VegaOps-Notification-Service</module>
->>>>>>> Stashed changes
 	</modules>
 	<properties>
 		<java.version>17</java.version>

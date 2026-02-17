@@ -83,7 +83,7 @@ public class BitLockerMachineController {
     }
 
     @GetMapping("/{computerName}/status")
-    @Operation(summary = "Get BitLocker status for a machine")
+    @Operation(summary = "Get cached BitLocker status for a machine")
     public ResponseEntity<Map<String, Object>> getStatus(@PathVariable String computerName) {
         BitLockerMachineResponse machine = machineService.getMachine(computerName);
         return ResponseEntity.ok(Map.of(
@@ -93,5 +93,11 @@ public class BitLockerMachineController {
                 "encryptionPercentage",
                 machine.getEncryptionPercentage() != null ? machine.getEncryptionPercentage() : 0,
                 "lastChecked", machine.getLastChecked() != null ? machine.getLastChecked() : "Never"));
+    }
+
+    @GetMapping("/{computerName}/live-status")
+    @Operation(summary = "Get live BitLocker status from machine via SuperOps")
+    public ResponseEntity<Map<String, Object>> getLiveStatus(@PathVariable String computerName) {
+        return ResponseEntity.ok(machineService.getLiveStatus(computerName));
     }
 }

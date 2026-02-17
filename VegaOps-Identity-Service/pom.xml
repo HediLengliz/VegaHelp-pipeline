@@ -100,11 +100,6 @@
             <artifactId>microsoft-graph</artifactId>
             <version>5.77.0</version>
         </dependency>
-<<<<<<< Updated upstream
-=======
-        
-        <!-- Kafka for event publishing -->
->>>>>>> Stashed changes
         <dependency>
             <groupId>org.springframework.kafka</groupId>
             <artifactId>spring-kafka</artifactId>

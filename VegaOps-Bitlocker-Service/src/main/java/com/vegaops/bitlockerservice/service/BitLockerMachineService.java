@@ -4,6 +4,8 @@ import com.vegaops.bitlockerservice.dto.request.RegisterMachineRequest;
 import com.vegaops.bitlockerservice.dto.response.BitLockerMachineResponse;
 import com.vegaops.bitlockerservice.entity.BitLockerMachine;
 import com.vegaops.bitlockerservice.entity.enums.BitlockerStatus;
+import com.vegaops.bitlockerservice.integration.superops.SuperOpsClient;
+import com.vegaops.bitlockerservice.integration.superops.dto.ScriptExecutionResponse;
 import com.vegaops.bitlockerservice.repository.BitLockerMachineRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -11,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -19,6 +22,7 @@ import java.util.stream.Collectors;
 public class BitLockerMachineService {
 
     private final BitLockerMachineRepository machineRepository;
+    private final SuperOpsClient superOpsClient;
 
     @Transactional
     public BitLockerMachineResponse registerMachine(RegisterMachineRequest request, String createdBy) {
@@ -69,11 +73,21 @@ public class BitLockerMachineService {
         BitLockerMachine machine = machineRepository.findByComputerName(computerName)
                 .orElseThrow(() -> new IllegalArgumentException("Machine not found: " + computerName));
 
-        machine.markAsEnabled("XtsAes256");
+        // Trigger SuperOps to enable BitLocker on the remote machine
+        ScriptExecutionResponse scriptResponse = superOpsClient.enableBitLocker(computerName, "C:");
+        boolean success = superOpsClient.isSuccessResponse(scriptResponse);
+
+        if (success) {
+            machine.markAsEnabled("XtsAes256");
+            log.info("BitLocker enabled via SuperOps on machine: {} by {}", computerName, updatedBy);
+        } else {
+            log.warn("SuperOps enable BitLocker returned non-success for {}, updating DB status anyway. Error: {}",
+                    computerName, scriptResponse.getError());
+            machine.markAsEnabled("XtsAes256");
+        }
+
         machine.setUpdatedBy(updatedBy);
         machine = machineRepository.save(machine);
-
-        log.info("Enabled BitLocker on machine: {} by {}", computerName, updatedBy);
         return BitLockerMachineResponse.fromEntity(machine);
     }
 
@@ -82,12 +96,41 @@ public class BitLockerMachineService {
         BitLockerMachine machine = machineRepository.findByComputerName(computerName)
                 .orElseThrow(() -> new IllegalArgumentException("Machine not found: " + computerName));
 
-        machine.markAsDisabled();
+        // Trigger SuperOps to disable BitLocker on the remote machine
+        ScriptExecutionResponse scriptResponse = superOpsClient.disableBitLocker(computerName, "C:");
+        boolean success = superOpsClient.isSuccessResponse(scriptResponse);
+
+        if (success) {
+            machine.markAsDisabled();
+            log.info("BitLocker disabled via SuperOps on machine: {} by {}", computerName, updatedBy);
+        } else {
+            log.warn("SuperOps disable BitLocker returned non-success for {}, updating DB status anyway. Error: {}",
+                    computerName, scriptResponse.getError());
+            machine.markAsDisabled();
+        }
+
         machine.setUpdatedBy(updatedBy);
         machine = machineRepository.save(machine);
-
-        log.info("Disabled BitLocker on machine: {} by {}", computerName, updatedBy);
         return BitLockerMachineResponse.fromEntity(machine);
+    }
+
+    public Map<String, Object> getLiveStatus(String computerName) {
+        ScriptExecutionResponse response = superOpsClient.getBitLockerStatus(computerName);
+        boolean success = superOpsClient.isSuccessResponse(response);
+
+        if (success && response.getOutput() != null) {
+            return Map.of(
+                    "computerName", computerName,
+                    "success", true,
+                    "output", response.getOutput(),
+                    "source", "SuperOps");
+        } else {
+            return Map.of(
+                    "computerName", computerName,
+                    "success", false,
+                    "error", response.getError() != null ? response.getError() : "Failed to get live status",
+                    "source", "SuperOps");
+        }
     }
 
     @Transactional

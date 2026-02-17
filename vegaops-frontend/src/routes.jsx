@@ -7,8 +7,9 @@ import {
   ComputerDesktopIcon,
   UsersIcon,
   LockClosedIcon,
+  CpuChipIcon,
 } from "@heroicons/react/24/solid";
-import { Home, Tickets, Audits, Profile, Identity, Assets, Users, Bitlocker } from "@/pages/dashboard";
+import { Home, Tickets, Audits, Profile, Identity, Assets, Users, Bitlocker, MyDevice } from "@/pages/dashboard";
 import {
   SignIn,
   SignUp,
@@ -39,6 +40,13 @@ export const routes = [
         path: "/identity",
         element: <Identity />,
         roles: ['ADMIN', 'SUPERADMIN'],
+      },
+      {
+        icon: <CpuChipIcon {...icon} />,
+        name: "my device",
+        path: "/my-device",
+        element: <MyDevice />,
+        roles: ['USER', 'ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
       },
       {
         icon: <ComputerDesktopIcon {...icon} />,

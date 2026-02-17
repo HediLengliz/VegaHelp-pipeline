@@ -163,9 +163,108 @@ export const assetService = {
         return response.data;
     },
 
-    lookupAssetByUser: async (username) => {
-        const response = await api.get(`/superops/assets/lookup/user/${username}`);
+    getSuperOpsAssetDisks: async (assetId) => {
+        const response = await api.get(`/superops/assets/${assetId}/disks`);
         return response.data;
+    },
+
+    getSuperOpsAssetSoftware: async (assetId, page = 1, pageSize = 100) => {
+        const response = await api.get(`/superops/assets/${assetId}/software`, {
+            params: { page, pageSize }
+        });
+        return response.data;
+    },
+
+    getAssetLiveMetrics: async (assetId) => {
+        const response = await api.get(`/superops/assets/${assetId}/live-metrics`);
+        return response.data;
+    },
+
+    getAssetDashboard: async (assetId) => {
+        const response = await api.get(`/superops/assets/${assetId}/dashboard`);
+        return response.data;
+    },
+
+    lookupAssetByUser: async (username) => {
+        try {
+            const response = await api.get(`/superops/assets/lookup/user/${username}`);
+            return response.data;
+        } catch (error) {
+            // Handle common errors for asset lookup
+            if (error.response?.status === 404) {
+                return {
+                    success: false,
+                    message: `No asset assigned for user ${username}`,
+                    asset: null,
+                    error: 'NOT_ASSIGNED'
+                };
+            }
+            throw error;
+        }
+    },
+    
+    lookupAssetByName: async (deviceName) => {
+        try {
+            const response = await api.get(`/superops/assets/lookup/name/${deviceName}`);
+            return response.data;
+        } catch (error) {
+            if (error.response?.status === 404) {
+                return {
+                    success: false,
+                    message: `Device not found: ${deviceName}`,
+                    data: null,
+                    error: 'NOT_FOUND'
+                };
+            }
+            throw error;
+        }
+    },
+
+    getAsset: async (assetIdOrName) => {
+        try {
+            // Try to get by ID first
+            return await assetService.getAssetById(assetIdOrName);
+        } catch (error) {
+            if (error.response?.status === 404) {
+                // Try by hostname/name
+                try {
+                    return await assetService.getAssetByHostname(assetIdOrName);
+                } catch (err) {
+                    return null;
+                }
+            }
+            return null;
+        }
+    },
+
+    assignAssetToUser: async (userId, assetId) => {
+        try {
+            const response = await api.post(`/assets/${assetId}/assign-user`, { userId });
+            return response.data;
+        } catch (error) {
+            // If endpoint doesn't exist, use alternative
+            if (error.response?.status === 404) {
+                // Try alternative endpoint
+                const response = await api.put(`/assets/${assetId}`, { assignedUserId: userId });
+                return response.data;
+            }
+            throw error;
+        }
+    },
+    
+    // Get asset details with fallback handling
+    getAssetDetailsWithFallback: async (assetId) => {
+        try {
+            // Try SuperOps first for full details
+            const response = await api.get(`/superops/assets/${assetId}/full`);
+            return response.data;
+        } catch (error) {
+            if (error.response?.status === 404) {
+                // Fall back to local asset database
+                return await assetService.getAssetById(assetId);
+            }
+            throw error;
+        }
     },
 
     getSuperOpsAssetById: async (assetId) => {

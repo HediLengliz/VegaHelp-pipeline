@@ -1,5 +1,18 @@
+# Stage 1: Cache dependencies
+FROM maven:3.9-eclipse-temurin-17-alpine AS deps
+WORKDIR /workspace
+COPY pom.xml ./pom.xml
+COPY VegaOps-Discovery/pom.xml ./VegaOps-Discovery/pom.xml
+RUN cd VegaOps-Discovery && mvn dependency:go-offline -B -q 2>/dev/null || true
+
+# Stage 2: Build
+FROM deps AS build
+COPY VegaOps-Discovery/src ./VegaOps-Discovery/src
+RUN cd VegaOps-Discovery && mvn package -DskipTests -B -q
+
+# Stage 3: Runtime
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
-COPY target/*.jar app.jar
+COPY --from=build /workspace/VegaOps-Discovery/target/*.jar app.jar
 EXPOSE 8761
 CMD ["java", "-jar", "app.jar"]

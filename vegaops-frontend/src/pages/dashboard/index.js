@@ -8,3 +8,4 @@ export * from "@/pages/dashboard/audits";
 export * from "@/pages/dashboard/identity";
 export * from "@/pages/dashboard/assets";
 export * from "@/pages/dashboard/bitlocker";
+export * from "@/pages/dashboard/my-device";
