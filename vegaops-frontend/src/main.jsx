@@ -6,6 +6,8 @@ import { ThemeProvider } from "@material-tailwind/react";
 import { MaterialTailwindControllerProvider } from "@/context";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { NotificationProvider } from "@/contexts/NotificationContext";
+import { CompanyProvider } from "@/contexts/CompanyContext";
+import { AppThemeProvider, useTheme } from "@/contexts/ThemeContext";
 import { Toaster } from "react-hot-toast";
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { MsalProvider } from "@azure/msal-react";
@@ -32,6 +34,42 @@ const createMsalInstance = async () => {
     return null;
   }
 };
+
+// Toaster that adapts colors to the active theme
+function ThemedToaster() {
+  const theme = useTheme();
+  const isDark = theme?.isDarkMode ?? false;
+  return (
+    <Toaster
+      position="top-right"
+      toastOptions={{
+        duration: 4000,
+        style: {
+          background: isDark ? "#1f2937" : "#ffffff",
+          color: isDark ? "#f9fafb" : "#1f2937",
+          borderRadius: "12px",
+          padding: "16px",
+          border: isDark ? "1px solid #374151" : "1px solid #e5e7eb",
+          boxShadow: isDark
+            ? "0 10px 40px rgba(0,0,0,0.4)"
+            : "0 4px 20px rgba(0,0,0,0.08)",
+        },
+        success: {
+          iconTheme: {
+            primary: "#22c55e",
+            secondary: isDark ? "#1f2937" : "#fff",
+          },
+        },
+        error: {
+          iconTheme: {
+            primary: "#ef4444",
+            secondary: isDark ? "#1f2937" : "#fff",
+          },
+        },
+      }}
+    />
+  );
+}
 
 // MSAL Wrapper Component
 const MsalAuthWrapper = ({ children }) => {
@@ -90,43 +128,24 @@ const root = ReactDOM.createRoot(document.getElementById("root"));
 root.render(
   <React.StrictMode>
     <BrowserRouter>
-      <ThemeProvider>
-        <MaterialTailwindControllerProvider>
-          <MsalAuthWrapper>
-            <AuthProvider>
-              <NotificationProvider>
-                <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
-                  <App />
-                </GoogleOAuthProvider>
-              </NotificationProvider>
-              <Toaster
-                position="top-right"
-                toastOptions={{
-                  duration: 4000,
-                  style: {
-                    background: '#333',
-                    color: '#fff',
-                    borderRadius: '12px',
-                    padding: '16px',
-                  },
-                  success: {
-                    iconTheme: {
-                      primary: '#22c55e',
-                      secondary: '#fff',
-                    },
-                  },
-                  error: {
-                    iconTheme: {
-                      primary: '#ef4444',
-                      secondary: '#fff',
-                    },
-                  },
-                }}
-              />
-            </AuthProvider>
-          </MsalAuthWrapper>
-        </MaterialTailwindControllerProvider>
-      </ThemeProvider>
+      <AppThemeProvider>
+        <ThemeProvider>
+          <MaterialTailwindControllerProvider>
+            <MsalAuthWrapper>
+              <AuthProvider>
+                <CompanyProvider>
+                  <NotificationProvider>
+                    <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
+                      <App />
+                    </GoogleOAuthProvider>
+                  </NotificationProvider>
+                </CompanyProvider>
+                <ThemedToaster />
+              </AuthProvider>
+            </MsalAuthWrapper>
+          </MaterialTailwindControllerProvider>
+        </ThemeProvider>
+      </AppThemeProvider>
     </BrowserRouter>
   </React.StrictMode>
 );

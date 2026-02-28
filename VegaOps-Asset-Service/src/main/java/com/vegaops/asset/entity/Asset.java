@@ -165,6 +165,38 @@ public class Asset {
     @Builder.Default
     private boolean isDomainJoined = false;
 
+    // ACTIVE DIRECTORY INTEGRATION
+
+    @Column(length = 100)
+    private String adObjectGuid;
+
+    @Column(length = 500)
+    private String distinguishedName;
+
+    @Column(length = 500)
+    private String canonicalName;
+
+    private LocalDateTime lastAdSync;
+
+    @Column(length = 50)
+    private String adSyncStatus; // SYNCED, NOT_SYNCED, ERROR
+
+    private LocalDateTime lastLogonDate;
+
+    private Boolean isAdEnabled;
+
+    @Column(length = 200)
+    private String adLocation;
+
+    @Column(length = 100)
+    private String platform; // OS Platform (e.g., "Windows Server 2022")
+
+    @Column(length = 50)
+    private String platformVersion; // OS Version (e.g., "10.0 (20348)")
+
+    @Column(length = 45)
+    private String publicIp; // Public/external IP address
+
     // BITLOCKER
 
     @Enumerated(EnumType.STRING)
@@ -205,9 +237,6 @@ public class Asset {
     private String room;
 
     // MANAGEMENT
-
-    @Column(length = 100)
-    private String superOpsAssetId;
 
     @Column(length = 100)
     private String intuneDeviceId;

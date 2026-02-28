@@ -113,12 +113,36 @@ export function useAssets() {
     }
   }, []);
 
+  const removeAsset = useCallback(async (assetId) => {
+    if (!assetId) {
+      const err = new Error('Asset ID is required');
+      toast.error(err.message);
+      return { success: false, error: err.message };
+    }
+
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await assetService.unassignAsset(assetId);
+      toast.success('Asset unassigned successfully');
+      return { success: true, data: result };
+    } catch (err) {
+      console.error('Failed to unassign asset:', err);
+      setError(err.message);
+      toast.error(err.message || 'Failed to unassign asset');
+      return { success: false, error: err.message };
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   return {
     loading,
     error,
     assignAsset,
     getAssetDetails,
     lookupAssetByUser,
+    removeAsset,
   };
 }
 

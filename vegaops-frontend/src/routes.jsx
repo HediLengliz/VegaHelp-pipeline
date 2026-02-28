@@ -1,3 +1,4 @@
+import { lazy } from "react";
 import {
   HomeIcon,
   TicketIcon,
@@ -8,16 +9,41 @@ import {
   UsersIcon,
   LockClosedIcon,
   CpuChipIcon,
+  BuildingOfficeIcon,
 } from "@heroicons/react/24/solid";
-import { Home, Tickets, Audits, Profile, Identity, Assets, Users, Bitlocker, MyDevice } from "@/pages/dashboard";
-import {
-  SignIn,
-  SignUp,
-  ForgotPassword,
-  ResetPassword,
-  VerifyEmail,
-  VerifyPhone
-} from "@/pages/auth";
+
+const lazyWithPreload = (importFn) => {
+  const Component = lazy(importFn);
+  Component.preload = importFn;
+  return Component;
+};
+
+const Home = lazyWithPreload(() => import("@/pages/dashboard/home.jsx"));
+const Tickets = lazyWithPreload(() => import("@/pages/dashboard/tickets.jsx"));
+const TicketCreate = lazyWithPreload(() => import("@/pages/dashboard/ticket-create.jsx"));
+const TicketCompliance = lazyWithPreload(() => import("@/pages/dashboard/ticket-compliance.jsx"));
+const TicketCompliancePick = lazyWithPreload(() => import("@/pages/dashboard/ticket-compliance-pick.jsx"));
+const Audits = lazyWithPreload(() => import("@/pages/dashboard/audits.jsx"));
+const Profile = lazyWithPreload(() => import("@/pages/dashboard/profile.jsx"));
+const Identity = lazyWithPreload(() => import("@/pages/dashboard/identity.jsx"));
+const Assets = lazyWithPreload(() => import("@/pages/dashboard/assets.jsx"));
+const AssetsActive = lazyWithPreload(() => import("@/pages/dashboard/assets-active.jsx"));
+const AssetsInactive = lazyWithPreload(() => import("@/pages/dashboard/assets-inactive.jsx"));
+const AssetCreate = lazyWithPreload(() => import("@/pages/dashboard/asset-create.jsx"));
+const AssetDetail = lazyWithPreload(() => import("@/pages/dashboard/asset-detail.jsx"));
+const AssetEdit = lazyWithPreload(() => import("@/pages/dashboard/asset-edit.jsx"));
+const Users = lazyWithPreload(() => import("@/pages/dashboard/users.jsx"));
+const Bitlocker = lazyWithPreload(() => import("@/pages/dashboard/bitlocker.jsx"));
+const MyDevice = lazyWithPreload(() => import("@/pages/dashboard/my-device.jsx"));
+const Companies = lazyWithPreload(() => import("@/pages/dashboard/companies.jsx"));
+const UserDetail = lazyWithPreload(() => import("@/pages/dashboard/user-detail.jsx"));
+
+const SignIn = lazyWithPreload(() => import("@/pages/auth/sign-in.jsx"));
+const SignUp = lazyWithPreload(() => import("@/pages/auth/sign-up.jsx"));
+const ForgotPassword = lazyWithPreload(() => import("@/pages/auth/forgot-password.jsx"));
+const ResetPassword = lazyWithPreload(() => import("@/pages/auth/reset-password.jsx"));
+const VerifyEmail = lazyWithPreload(() => import("@/pages/auth/verify-email.jsx"));
+const VerifyPhone = lazyWithPreload(() => import("@/pages/auth/verify-phone.jsx"));
 
 const icon = {
   className: "w-5 h-5 text-inherit",
@@ -32,7 +58,8 @@ export const routes = [
         name: "dashboard",
         path: "/home",
         element: <Home />,
-        roles: ['USER', 'ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT', 'USER'],
+        prefetch: Home.preload,
       },
       {
         icon: <IdentificationIcon {...icon} />,
@@ -40,27 +67,96 @@ export const routes = [
         path: "/identity",
         element: <Identity />,
         roles: ['ADMIN', 'SUPERADMIN'],
+        prefetch: Identity.preload,
       },
       {
         icon: <CpuChipIcon {...icon} />,
         name: "my device",
         path: "/my-device",
         element: <MyDevice />,
-        roles: ['USER', 'ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT', 'USER'],
+        hidden: false,
+        prefetch: MyDevice.preload,
       },
       {
         icon: <ComputerDesktopIcon {...icon} />,
         name: "assets",
         path: "/assets",
         element: <Assets />,
-        roles: ['USER', 'ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        prefetch: Assets.preload,
+      },
+      {
+        icon: <ComputerDesktopIcon {...icon} />,
+        name: "assets active",
+        path: "/assets/active",
+        element: <AssetsActive />,
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        hidden: true,
+      },
+      {
+        icon: <ComputerDesktopIcon {...icon} />,
+        name: "assets inactive",
+        path: "/assets/inactive",
+        element: <AssetsInactive />,
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        hidden: true,
+      },
+      {
+        icon: <ComputerDesktopIcon {...icon} />,
+        name: "asset create",
+        path: "/assets/create",
+        element: <AssetCreate />,
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        hidden: true,
+      },
+      {
+        icon: <ComputerDesktopIcon {...icon} />,
+        name: "asset detail",
+        path: "/assets/:id",
+        element: <AssetDetail />,
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        hidden: true,
+      },
+      {
+        icon: <ComputerDesktopIcon {...icon} />,
+        name: "asset edit",
+        path: "/assets/:id/edit",
+        element: <AssetEdit />,
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        hidden: true,
       },
       {
         icon: <TicketIcon {...icon} />,
         name: "tickets",
         path: "/tickets",
         element: <Tickets />,
-        roles: ['USER', 'ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT', 'USER'],
+        prefetch: Tickets.preload,
+      },
+      {
+        icon: <TicketIcon {...icon} />,
+        name: "create ticket",
+        path: "/tickets/create",
+        element: <TicketCreate />,
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT', 'USER'],
+        hidden: true,
+      },
+      {
+        icon: <TicketIcon {...icon} />,
+        name: "ticket compliance",
+        path: "/tickets/compliance",
+        element: <TicketCompliance />,
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        hidden: true,
+      },
+      {
+        icon: <TicketIcon {...icon} />,
+        name: "ticket compliance pick",
+        path: "/tickets/compliance/pick",
+        element: <TicketCompliancePick />,
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        hidden: true,
       },
       {
         icon: <UsersIcon {...icon} />,
@@ -68,6 +164,7 @@ export const routes = [
         path: "/users",
         element: <Users />,
         roles: ['SUPERADMIN'],
+        prefetch: Users.preload,
       },
       {
         icon: <ClipboardDocumentCheckIcon {...icon} />,
@@ -75,20 +172,39 @@ export const routes = [
         path: "/audits",
         element: <Audits />,
         roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        prefetch: Audits.preload,
       },
       {
         icon: <LockClosedIcon {...icon} />,
         name: "bitlocker",
         path: "/bitlocker",
         element: <Bitlocker />,
-        roles: ['USER', 'ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        prefetch: Bitlocker.preload,
+      },
+      {
+        icon: <BuildingOfficeIcon {...icon} />,
+        name: "companies",
+        path: "/companies",
+        element: <Companies />,
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        prefetch: Companies.preload,
       },
       {
         icon: <UserCircleIcon {...icon} />,
         name: "profile",
         path: "/profile",
         element: <Profile />,
-        roles: ['USER', 'ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        hidden: true,
+        prefetch: Profile.preload,
+      },
+      {
+        icon: <UserCircleIcon {...icon} />,
+        name: "user detail",
+        path: "/user/:userId",
+        element: <UserDetail />,
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
         hidden: true,
       },
     ],
@@ -105,40 +221,45 @@ export const authRoutes = [
         name: "sign in",
         path: "/sign-in",
         element: <SignIn />,
+        prefetch: SignIn.preload,
       },
       {
         icon: <HomeIcon {...icon} />,
         name: "sign up",
         path: "/sign-up",
         element: <SignUp />,
+        prefetch: SignUp.preload,
       },
       {
         icon: <HomeIcon {...icon} />,
         name: "forgot password",
         path: "/forgot-password",
         element: <ForgotPassword />,
+        prefetch: ForgotPassword.preload,
       },
       {
         icon: <HomeIcon {...icon} />,
         name: "reset password",
         path: "/reset-password",
         element: <ResetPassword />,
+        prefetch: ResetPassword.preload,
       },
       {
         icon: <HomeIcon {...icon} />,
         name: "verify email",
         path: "/verify-email",
         element: <VerifyEmail />,
+        prefetch: VerifyEmail.preload,
       },
       {
         icon: <HomeIcon {...icon} />,
         name: "verify phone",
         path: "/verify-phone",
         element: <VerifyPhone />,
+        prefetch: VerifyPhone.preload,
       },
     ],
   },
 ];
 
 export default routes;
-

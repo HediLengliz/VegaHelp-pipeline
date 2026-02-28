@@ -4,6 +4,7 @@ import { authMfaService } from '@/services/mfaService';
 import { userService } from '@/services/authService';
 import { assetService } from '@/services/assetService';
 import { useNavigate } from 'react-router-dom';
+import { resolveMediaUrl } from '@/utils/media';
 
 const AuthContext = createContext(null);
 
@@ -51,9 +52,14 @@ export const AuthProvider = ({ children }) => {
       if (token) {
         const response = await userService.getCurrentUser();
         // The API returns { success: true, data: { user_details... } }
-        const userData = response.data || response;
-        setUser(userData);
-        setIsAuthenticated(true);
+
+        const userData = response?.data?.data || response?.data || response;
+        if (userData) {
+          setUser(userData);
+          setIsAuthenticated(true);
+        } else {
+          setUser(null);
+        }
       }
     } catch (error) {
       console.error('Auth check failed:', error);
@@ -416,8 +422,16 @@ export const AuthProvider = ({ children }) => {
   const uploadProfilePicture = async (file) => {
     try {
       const response = await userService.uploadProfilePicture(file);
-      // Backend returns { success: true, data: userDto }
-      const updatedUser = response.data || response;
+      const payload = response?.data ?? response;
+      const updatedUser = payload?.data ?? payload;
+
+      if (updatedUser?.id) {
+        const avatar = resolveMediaUrl(updatedUser.profilePictureUrl || updatedUser.avatar);
+        if (avatar) {
+          localStorage.setItem(`profile_picture_${updatedUser.id}`, avatar);
+        }
+      }
+
       setUser(updatedUser);
       return { success: true, data: updatedUser };
     } catch (error) {

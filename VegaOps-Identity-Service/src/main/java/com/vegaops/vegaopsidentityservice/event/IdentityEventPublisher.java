@@ -27,6 +27,10 @@ public class IdentityEventPublisher {
         publishEvent(IDENTITY_EVENTS_TOPIC, "ACCOUNT_UNLOCKED", userId, username, performedBy, null);
     }
 
+    public void publishAccountLocked(String userId, String username, String performedBy) {
+        publishEvent(IDENTITY_EVENTS_TOPIC, "ACCOUNT_LOCKED", userId, username, performedBy, null);
+    }
+
     public void publishPasswordReset(String userId, String username, String performedBy) {
         publishEvent(IDENTITY_EVENTS_TOPIC, "PASSWORD_RESET", userId, username, performedBy, null);
     }
@@ -39,6 +43,34 @@ public class IdentityEventPublisher {
         Map<String, Object> details = new HashMap<>();
         details.put("sessionsTerminated", sessionCount);
         publishEvent(IDENTITY_EVENTS_TOPIC, "SESSION_TERMINATED", userId, username, performedBy, details);
+    }
+
+    public void publishAdLink(String userId, String username, String upn, String performedBy) {
+        Map<String, Object> details = new HashMap<>();
+        details.put("userPrincipalName", upn);
+        publishEvent(IDENTITY_EVENTS_TOPIC, "AD_LINK", userId, username, performedBy, details);
+    }
+
+    public void publishAdUnlink(String userId, String username, String performedBy) {
+        publishEvent(IDENTITY_EVENTS_TOPIC, "AD_UNLINK", userId, username, performedBy, null);
+    }
+
+    public void publishAdSync(String userId, String username, String performedBy) {
+        publishEvent(IDENTITY_EVENTS_TOPIC, "AD_SYNC", userId, username, performedBy, null);
+    }
+
+    public void publishUserCreated(String userId, String username, String displayName, String performedBy) {
+        Map<String, Object> details = new HashMap<>();
+        details.put("displayName", displayName);
+        publishEvent(IDENTITY_EVENTS_TOPIC, "USER_CREATED", userId, username, performedBy, details);
+    }
+
+    public void publishUserUpdated(String userId, String username, String performedBy) {
+        publishEvent(IDENTITY_EVENTS_TOPIC, "USER_UPDATED", userId, username, performedBy, null);
+    }
+
+    public void publishUserDeleted(String userId, String username, String performedBy) {
+        publishEvent(IDENTITY_EVENTS_TOPIC, "USER_DELETED", userId, username, performedBy, null);
     }
 
     public void publishAuditEvent(String action, String targetUserId, String targetUsername,

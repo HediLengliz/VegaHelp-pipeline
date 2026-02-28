@@ -1,845 +1,624 @@
 import React, { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
 import {
-  AreaChart,
-  Area,
-  BarChart,
-  Bar,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
+  AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
+  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from "recharts";
+import { Typography, Button, Spinner } from "@material-tailwind/react";
 import {
-  Typography,
-  Chip,
-  Button,
-  Spinner,
-} from "@material-tailwind/react";
-import {
-  TicketIcon,
-  CommandLineIcon,
-  ShieldCheckIcon,
-  ArrowPathIcon,
-  ServerIcon,
-  LockClosedIcon,
-  ChartBarIcon,
-  BoltIcon,
-} from "@heroicons/react/24/outline";
-import { CheckCircleIcon } from "@heroicons/react/24/solid";
-import { useDashboardData } from "@/hooks/useDashboardData";
+  BuildingOfficeIcon, UsersIcon, ComputerDesktopIcon, TicketIcon,
+  XMarkIcon, EyeIcon, CheckCircleIcon, ShieldCheckIcon,
+  ArrowRightIcon, ArrowPathIcon,
+} from "@heroicons/react/24/solid";
 import { useAuth } from "@/contexts/AuthContext";
+import { useCompany } from "@/contexts/CompanyContext";
+import { assetService } from "@/services/assetService";
+import { useDashboardData } from "@/hooks/useDashboardData";
 import { ticketService } from "@/services/ticketService";
 
-// Brand Colors
-const COLORS = {
-  primary: "#207ba7",
-  primaryDark: "#1a6386",
-  primaryLight: "#38a4d8",
-  success: "#22c55e",
+// ─── Palette ──────────────────────────────────────────────────────────────────
+const C = {
+  primary: "#0ea5e9",
+  success: "#10b981",
   warning: "#f59e0b",
-  danger: "#ef4444",
-  info: "#3b82f6",
-  purple: "#8b5cf6",
-  dark: {
-    bg: "#0f172a",
-    card: "#1e293b",
-    border: "#334155",
-  },
-  light: {
-    bg: "#f8fafc",
-    card: "#ffffff",
-    border: "#e2e8f0",
-  },
+  danger:  "#ef4444",
+  purple:  "#8b5cf6",
+  cyan:    "#06b6d4",
+  orange:  "#f97316",
+  pink:    "#ec4899",
 };
+const COMPANY_PALETTE = [C.cyan, C.success, C.warning, C.purple, C.orange, C.primary, C.pink, C.danger];
 
-// Chart color palette
-const CHART_COLORS = [COLORS.primary, COLORS.success, COLORS.warning, COLORS.purple, COLORS.danger];
-
-// Animated Counter Component
-function AnimatedCounter({ value, duration = 1500, suffix = "" }) {
+// ─── Animated Counter ─────────────────────────────────────────────────────────
+function AnimatedCounter({ value = 0, duration = 900 }) {
   const [count, setCount] = useState(0);
-  
   useEffect(() => {
-    let startTime;
-    let animationFrame;
-    
-    const animate = (timestamp) => {
-      if (!startTime) startTime = timestamp;
-      const progress = Math.min((timestamp - startTime) / duration, 1);
-      const easeOutQuart = 1 - Math.pow(1 - progress, 4);
-      setCount(Math.floor(easeOutQuart * value));
-      
-      if (progress < 1) {
-        animationFrame = requestAnimationFrame(animate);
-      }
-    };
-    
-    animationFrame = requestAnimationFrame(animate);
-    return () => cancelAnimationFrame(animationFrame);
+    if (!value) { setCount(0); return; }
+    const steps = 40;
+    const inc = value / steps;
+    let cur = 0;
+    const t = setInterval(() => {
+      cur = Math.min(cur + inc, value);
+      setCount(Math.floor(cur));
+      if (cur >= value) clearInterval(t);
+    }, duration / steps);
+    return () => clearInterval(t);
   }, [value, duration]);
-  
-  return <span>{count}{suffix}</span>;
+  return <>{count.toLocaleString()}</>;
 }
 
-// Glass Card Component with glow effect - supports both light and dark modes
-function GlassCard({ children, className = "", glowColor = COLORS.primary }) {
+// ─── Stat Card ───────────────────────────────────────────────────────────────
+function StatCard({ title, value, icon: Icon, color, subtitle, loading, onClick, onSubtitleClick }) {
   return (
-    <div 
-      className={`relative overflow-hidden rounded-2xl backdrop-blur-xl 
-        bg-white dark:bg-gray-900/60 
-        border border-gray-200 dark:border-white/10 
-        shadow-lg dark:shadow-2xl ${className}`}
-      style={{
-        boxShadow: `0 0 40px -10px ${glowColor}15, 0 4px 6px -1px rgba(0, 0, 0, 0.1)`,
-      }}
+    <div
+      onClick={onClick}
+      className={`relative overflow-hidden rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm p-6 ${onClick ? 'cursor-pointer hover:shadow-md' : ''} transition-all duration-200`}
     >
-      {/* Gradient overlay - subtle in light mode, more visible in dark */}
-      <div 
-        className="absolute inset-0 opacity-10 dark:opacity-30 pointer-events-none"
-        style={{
-          background: `linear-gradient(135deg, ${glowColor}08 0%, transparent 50%, ${glowColor}04 100%)`,
-        }}
-      />
-      {children}
+      <div className="flex items-start justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">{title}</p>
+          <p className="text-3xl font-bold text-gray-900 dark:text-white mt-2">
+            {loading ? <span className="text-gray-200 dark:text-gray-700">—</span> : <AnimatedCounter value={value} />}
+          </p>
+          {subtitle && (
+            <p
+              onClick={onSubtitleClick ? (e) => { e.stopPropagation(); onSubtitleClick(); } : undefined}
+              className={`text-xs mt-1 ${onSubtitleClick ? 'font-semibold underline-offset-2 hover:underline cursor-pointer' : 'text-gray-500 dark:text-gray-500'}`}
+              style={onSubtitleClick ? { color } : undefined}
+            >
+              {subtitle}
+            </p>
+          )}
+        </div>
+        <div className="w-12 h-12 rounded-xl flex items-center justify-center shrink-0" style={{ background: `${color}18` }}>
+          <Icon className="w-6 h-6" style={{ color }} />
+        </div>
+      </div>
+      <div className="absolute bottom-0 left-0 h-0.5 w-full" style={{ background: `linear-gradient(90deg, ${color}, transparent)` }} />
     </div>
   );
 }
 
-// Radial Progress Stat Card
-function RadialStatCard({ 
-  title, 
-  value, 
-  maxValue, 
-  icon: Icon, 
-  color = COLORS.primary, 
-  subtitle,
-  onClick,
-  delay = 0 
-}) {
-  const [isVisible, setIsVisible] = useState(false);
-  const percentage = Math.min(100, Math.max(0, (value / maxValue) * 100));
-  
-  useEffect(() => {
-    const timer = setTimeout(() => setIsVisible(true), delay);
-    return () => clearTimeout(timer);
-  }, [delay]);
-  
-  const data = [
-    { name: "Progress", value: percentage, fill: color },
-    { name: "Remaining", value: 100 - percentage, fill: `${color}20` },
-  ];
-  
+// ─── Company Card ─────────────────────────────────────────────────────────────
+function CompanyCard({ company, idx, onView }) {
+  const color = COMPANY_PALETTE[idx % COMPANY_PALETTE.length];
+  const initials = (company.displayName || '?').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  const isActive = company.status === 'ACTIVE';
   return (
-    <GlassCard 
-      glowColor={color}
-      className={`p-6 cursor-pointer transition-all duration-500 hover:scale-[1.02] hover:border-white/20 ${
-        isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
-      }`}
-      onClick={onClick}
-    >
-      <div className="flex items-center justify-between">
-        <div className="flex-1">
-          <Typography variant="small" className="font-bold text-gray-500 dark:text-gray-400 uppercase tracking-widest text-xs mb-2">
-            {title}
-          </Typography>
-          <div className="flex items-baseline gap-1">
-            <Typography variant="h3" className="font-bold text-gray-900 dark:text-white">
-              <AnimatedCounter value={value} />
-            </Typography>
-            {subtitle && (
-              <Typography variant="small" className="text-gray-500 dark:text-gray-500">
-                {subtitle}
-              </Typography>
-            )}
-          </div>
+    <div className="group rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm p-5 hover:shadow-lg hover:border-gray-300 dark:hover:border-gray-700 transition-all duration-200">
+      <div className="flex items-center gap-3 mb-4">
+        <div className="w-11 h-11 rounded-xl flex items-center justify-center text-white text-sm font-bold shrink-0" style={{ background: color }}>
+          {initials}
         </div>
-        
-        <div className="relative w-20 h-20">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie
-                data={data}
-                cx="50%"
-                cy="50%"
-                innerRadius={28}
-                outerRadius={36}
-                startAngle={90}
-                endAngle={-270}
-                dataKey="value"
-                stroke="none"
-              >
-                {data.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={entry.fill} />
-                ))}
-              </Pie>
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="absolute inset-0 flex items-center justify-center">
-            <Icon className="w-6 h-6" style={{ color }} />
-          </div>
-          {/* Glow effect */}
-          <div 
-            className="absolute inset-0 rounded-full blur-xl opacity-40"
-            style={{ backgroundColor: color }}
-          />
+        <div className="flex-1 min-w-0">
+          <p className="font-semibold text-gray-900 dark:text-white text-sm leading-tight truncate">{company.displayName}</p>
+          {company.domain && <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{company.domain}</p>}
         </div>
+        <span className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold tracking-wide ${
+          isActive ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+                   : 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400'
+        }`}>
+          {isActive ? 'ACTIVE' : 'OFF'}
+        </span>
       </div>
-    </GlassCard>
+
+      <div className="flex items-center gap-3">
+        <div className="flex-1 flex items-center gap-1.5 text-sm" style={{ color }}>
+          <UsersIcon className="w-4 h-4" />
+          <span className="font-bold text-gray-900 dark:text-white">{company.userCount ?? 0}</span>
+          <span className="text-xs text-gray-500">{(company.userCount ?? 0) === 1 ? 'user' : 'users'}</span>
+        </div>
+        <button
+          onClick={() => onView(company)}
+          className="flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl transition-colors"
+          style={{ color, background: `${color}15` }}
+        >
+          <EyeIcon className="w-3 h-3" /> View
+        </button>
+      </div>
+
+      {company.description && (
+        <p className="text-[11px] text-gray-400 dark:text-gray-600 mt-3 line-clamp-2">{company.description}</p>
+      )}
+    </div>
   );
 }
 
-// Custom Tooltip for charts
-function CustomTooltip({ active, payload, label }) {
-  if (active && payload && payload.length) {
-    return (
-      <div className="backdrop-blur-xl bg-white dark:bg-gray-900/90 border border-gray-200 dark:border-white/10 rounded-lg p-3 shadow-xl dark:shadow-2xl">
-        {label && (
-          <Typography variant="small" className="text-gray-500 dark:text-gray-400 mb-1">
-            {label}
-          </Typography>
-        )}
-        {payload.map((entry, index) => (
-          <div key={index} className="flex items-center gap-2">
-            <div 
-              className="w-2 h-2 rounded-full" 
-              style={{ backgroundColor: entry.color }}
-            />
-            <Typography variant="small" className="text-gray-800 dark:text-white font-medium">
-              {entry.name}: {entry.value}
-            </Typography>
-          </div>
-        ))}
-      </div>
-    );
-  }
-  return null;
+// ─── Custom Chart Tooltip ─────────────────────────────────────────────────────
+function ChartTip({ active, payload, label }) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-2xl p-3 text-sm min-w-[120px]">
+      {label && <p className="font-medium text-gray-600 dark:text-gray-300 mb-2 text-xs">{label}</p>}
+      {payload.map((e, i) => (
+        <div key={i} className="flex items-center gap-2">
+          <div className="w-2 h-2 rounded-full shrink-0" style={{ background: e.color }} />
+          <span className="text-gray-500 dark:text-gray-400 text-xs">{e.name}:</span>
+          <span className="font-bold text-gray-900 dark:text-white">{e.value}</span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
-// Main Dashboard Component
-export function Home() {
-  const { user } = useAuth();
-  const { stats, timeline, charts, loading, error, refresh } = useDashboardData(30000);
+// ─── Section Header ───────────────────────────────────────────────────────────
+function SectionHeader({ title, color = C.cyan, action, actionLabel }) {
+  return (
+    <div className="flex items-center justify-between mb-4">
+      <h2 className="flex items-center gap-2 text-base font-bold text-gray-900 dark:text-white">
+        <span className="w-1 h-5 rounded-full inline-block" style={{ background: color }} />
+        {title}
+      </h2>
+      {action && (
+        <button onClick={action} className="flex items-center gap-1 text-xs font-semibold transition-colors" style={{ color }}>
+          {actionLabel} <ArrowRightIcon className="w-3 h-3" />
+        </button>
+      )}
+    </div>
+  );
+}
 
+// ─── User Home (for USER role) ────────────────────────────────────────────────
+function UserHome({ user }) {
+  const navigate = useNavigate();
   const [recentTickets, setRecentTickets] = useState([]);
-  const [loadingTickets, setLoadingTickets] = useState(true);
-  const [statusFilter, setStatusFilter] = useState("ALL");
   const [mounted, setMounted] = useState(false);
 
+  useEffect(() => { setMounted(true); }, []);
+
   useEffect(() => {
-    setMounted(true);
+    ticketService.getMySubmittedTickets(0, 5)
+      .then(r => setRecentTickets(r.content || r.data?.content || []))
+      .catch(() => {});
   }, []);
 
-  // Fetch recent tickets
-  useEffect(() => {
-    const fetchRecentTickets = async () => {
-      try {
-        const response = await ticketService.getMySubmittedTickets(0, 10);
-        setRecentTickets(response.content || []);
-        setLoadingTickets(false);
-      } catch (error) {
-        console.error("Failed to fetch recent tickets:", error);
-        setLoadingTickets(false);
-      }
-    };
-
-    fetchRecentTickets();
-  }, []);
-
-  const getStatusColor = (status) => {
-    switch (status) {
-      case "NEW": return "blue";
-      case "OPEN": return "green";
-      case "IN_PROGRESS": return "amber";
-      case "RESOLVED": return "teal";
-      case "CLOSED": return "gray";
-      default: return "blue-gray";
-    }
+  const ticketStatusColors = {
+    OPEN: 'bg-red-100 text-red-700',
+    IN_PROGRESS: 'bg-amber-100 text-amber-700',
+    RESOLVED: 'bg-green-100 text-green-700',
+    CLOSED: 'bg-gray-100 text-gray-600',
   };
-
-  const getStatusGlowColor = (status) => {
-    switch (status) {
-      case "NEW": return COLORS.info;
-      case "OPEN": return COLORS.success;
-      case "IN_PROGRESS": return COLORS.warning;
-      case "RESOLVED": return COLORS.primary;
-      case "CLOSED": return "#64748b";
-      default: return COLORS.primary;
-    }
-  };
-
-  const handleStatusFilter = (status) => {
-    setStatusFilter(status === statusFilter ? "ALL" : status);
-  };
-
-  const filteredTickets = statusFilter === "ALL"
-    ? recentTickets
-    : recentTickets.filter(t => t.status === statusFilter);
-
-  // Calculate metrics from backend response
-  const totalTickets = stats?.ticketStats?.totalTickets || 0;
-  const openTickets = stats?.ticketStats?.openTickets || 0;
-  const inProgressTickets = stats?.ticketStats?.inProgressTickets || 0;
-  const resolvedTickets = stats?.ticketStats?.resolvedTickets || 0;
-  const closedTickets = stats?.ticketStats?.closedTickets || 0;
-  // New tickets today from backend (use ticketsCreatedToday if available)
-  const newTickets = stats?.ticketStats?.ticketsCreatedToday || 0;
-  
-  const resolutionRate = totalTickets
-    ? Math.round(((resolvedTickets + closedTickets) / totalTickets) * 100)
-    : 0;
-
-  const totalAssets = stats?.assetStats?.totalAssets || 0;
-  const bitLockerEnabled = stats?.bitLockerStats?.bitLockerEnabled || 0;
-  const bitLockerTotal = stats?.bitLockerStats?.totalMachinesWithBitLocker || 1;
-  const securityScore = Math.round((bitLockerEnabled / bitLockerTotal) * 100);
-
-  // Chart data preparation
-  const ticketStatusData = [
-    { name: "New", value: newTickets, color: COLORS.info },
-    { name: "Open", value: openTickets, color: COLORS.success },
-    { name: "In Progress", value: inProgressTickets, color: COLORS.warning },
-    { name: "Resolved", value: resolvedTickets, color: COLORS.primary },
-    { name: "Closed", value: closedTickets, color: "#64748b" },
-  ].filter(item => item.value > 0);
-
-  const bitLockerData = [
-    { name: "Enabled", value: bitLockerEnabled, color: COLORS.success },
-    { name: "Disabled", value: stats?.bitLockerStats?.bitLockerDisabled || 0, color: COLORS.danger },
-    // Unknown calculated if needed (total - enabled - disabled)
-    { name: "Unknown", value: Math.max(0, bitLockerTotal - bitLockerEnabled - (stats?.bitLockerStats?.bitLockerDisabled || 0)), color: "#94a3b8" },
-  ].filter(item => item.value > 0);
-
-  const priorityData = [
-    { name: "Critical", value: stats?.ticketStats?.criticalTickets || 0, color: COLORS.danger },
-    { name: "High", value: stats?.ticketStats?.highPriorityTickets || 0, color: COLORS.warning },
-    { name: "Medium", value: stats?.ticketStats?.ticketsByPriority?.MEDIUM || 0, color: COLORS.primary },
-    { name: "Low", value: stats?.ticketStats?.ticketsByPriority?.LOW || 0, color: COLORS.success },
-  ].filter(item => item.value > 0);
-
-  // Timeline data - ensure timeline is always an array
-  const timelineArray = Array.isArray(timeline) ? timeline : 
-                        timeline?.data && Array.isArray(timeline.data) ? timeline.data : 
-                        [];
-  const timelineData = timelineArray.map(day => ({
-    date: day?.date ? new Date(day.date).toLocaleDateString("en-US", { weekday: "short" }) : '',
-    tickets: day?.count || 0,
-    created: day?.created || 0,
-    resolved: day?.resolved || 0,
-  }));
-
-  if (loading && !stats) {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="flex flex-col items-center gap-4">
-          <div className="relative">
-            <Spinner className="h-12 w-12" color="cyan" />
-            <div 
-              className="absolute inset-0 blur-xl opacity-50"
-              style={{ backgroundColor: COLORS.primary }}
-            />
-          </div>
-          <Typography variant="small" className="text-gray-500 dark:text-gray-400 font-medium animate-pulse">
-            Initializing Dashboard...
-          </Typography>
-        </div>
-      </div>
-    );
-  }
 
   return (
-    <div className="flex flex-col gap-8 pb-8 min-h-screen">
-      {/* Animated Background */}
-      <div className="fixed inset-0 pointer-events-none overflow-hidden">
-        <div 
-          className="absolute -top-1/2 -right-1/2 w-full h-full opacity-20"
-          style={{
-            background: `radial-gradient(circle, ${COLORS.primary}30 0%, transparent 70%)`,
-          }}
-        />
-        <div 
-          className="absolute -bottom-1/2 -left-1/2 w-full h-full opacity-10"
-          style={{
-            background: `radial-gradient(circle, ${COLORS.success}30 0%, transparent 70%)`,
-          }}
-        />
+    <div className="flex flex-col gap-6 pb-10">
+      {/* Welcome */}
+      <div className={`transition-all duration-400 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+        <Typography variant="h4" className="font-extrabold text-gray-900 dark:text-white tracking-tight">
+          {user?.firstName ? `Hello, ${user.firstName} 👋` : 'Welcome'}
+        </Typography>
+        <Typography variant="small" className="text-gray-400 dark:text-gray-500 mt-1">
+          {new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+        </Typography>
       </div>
 
-      {/* Header Section */}
-      <div className={`relative flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all duration-700 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
-        <div>
-          <Typography variant="h4" className="font-bold text-gray-900 dark:text-white">
-            Welcome back{user?.firstName ? `, ${user.firstName}` : ""}
-          </Typography>
-          <Typography variant="small" className="text-gray-500 dark:text-gray-400 mt-1">
-            Real-time overview of your IT operations and security metrics
-          </Typography>
+      {/* Quick Actions */}
+      <div className={`grid grid-cols-2 gap-4 transition-all duration-400 delay-100 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+        <button
+          onClick={() => navigate('/dashboard/tickets')}
+          className="flex flex-col items-start gap-2 p-5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm hover:shadow-md transition-all group"
+        >
+          <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-900/20 flex items-center justify-center">
+            <TicketIcon className="w-5 h-5 text-amber-500" />
+          </div>
+          <p className="font-semibold text-gray-900 dark:text-white text-sm">My Tickets</p>
+          <p className="text-xs text-gray-400">Create or track support requests</p>
+        </button>
+        <button
+          onClick={() => navigate('/dashboard/my-device')}
+          className="flex flex-col items-start gap-2 p-5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm hover:shadow-md transition-all group"
+        >
+          <div className="w-10 h-10 rounded-xl bg-cyan-50 dark:bg-cyan-900/20 flex items-center justify-center">
+            <ComputerDesktopIcon className="w-5 h-5 text-cyan-500" />
+          </div>
+          <p className="font-semibold text-gray-900 dark:text-white text-sm">My Device</p>
+          <p className="text-xs text-gray-400">View your assigned hardware</p>
+        </button>
+      </div>
+
+      {/* Recent Tickets */}
+      <div className={`rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm transition-all duration-400 delay-200 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+        <div className="px-5 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
+          <h2 className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-white">
+            <span className="w-1 h-4 rounded-full bg-amber-400 inline-block" />
+            My Recent Tickets
+          </h2>
+          <button onClick={() => navigate('/dashboard/tickets')} className="text-xs font-semibold text-amber-500 hover:text-amber-600 flex items-center gap-1">
+            View all <ArrowRightIcon className="w-3 h-3" />
+          </button>
         </div>
-        <Button
-          variant="outlined"
-          size="sm"
-          className="flex items-center gap-2 border-gray-300 dark:border-white/20 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 hover:border-cyan-500/50 transition-all duration-300 rounded-xl backdrop-blur-sm"
-          onClick={refresh}
-        >
-          <ArrowPathIcon className="h-4 w-4" />
-          Refresh
-        </Button>
-      </div>
-
-      {/* Statistics Cards Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <RadialStatCard
-          title="Total Tickets"
-          value={totalTickets}
-          maxValue={Math.max(totalTickets, 100)}
-          icon={TicketIcon}
-          color={COLORS.primary}
-          delay={100}
-        />
-        <RadialStatCard
-          title="Active Issues"
-          value={openTickets + inProgressTickets}
-          maxValue={Math.max(totalTickets, 50)}
-          icon={BoltIcon}
-          color={COLORS.warning}
-          delay={200}
-        />
-        <RadialStatCard
-          title="Resolution Rate"
-          value={resolutionRate}
-          maxValue={100}
-          icon={ChartBarIcon}
-          color={COLORS.success}
-          subtitle="%"
-          delay={300}
-        />
-        <RadialStatCard
-          title="Security Score"
-          value={securityScore}
-          maxValue={100}
-          icon={ShieldCheckIcon}
-          color={COLORS.primaryLight}
-          subtitle="%"
-          delay={400}
-        />
-      </div>
-
-      {/* Main Charts Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Ticket Status Distribution - Donut Chart with Glow */}
-        <GlassCard 
-          glowColor={COLORS.primary}
-          className={`transition-all duration-700 delay-500 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
-        >
-          <div className="p-6 border-b border-gray-200 dark:border-white/5">
-            <Typography variant="h6" className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
-              <div className="w-1 h-5 rounded-full" style={{ backgroundColor: COLORS.primary }} />
-              Ticket Status
-            </Typography>
-            <Typography variant="small" className="text-gray-500 dark:text-gray-400 mt-1">
-              Distribution by current status
-            </Typography>
+        {recentTickets.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-10 text-gray-400 dark:text-gray-600">
+            <TicketIcon className="w-8 h-8 mb-2 opacity-30" />
+            <p className="text-sm">No tickets yet</p>
+            <button onClick={() => navigate('/dashboard/tickets')} className="mt-3 text-xs font-semibold text-amber-500 hover:text-amber-600">
+              Create your first ticket →
+            </button>
           </div>
-          <div className="p-6">
-            <ResponsiveContainer width="100%" height={250}>
-              <PieChart>
-                <Pie
-                  data={ticketStatusData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={60}
-                  outerRadius={90}
-                  paddingAngle={3}
-                  dataKey="value"
-                  onClick={(data) => handleStatusFilter(data.name.toUpperCase().replace(" ", "_"))}
-                  className="cursor-pointer"
-                >
-                  {ticketStatusData.map((entry, index) => (
-                    <Cell 
-                      key={`cell-${index}`} 
-                      fill={entry.color}
-                      stroke="rgba(255,255,255,0.1)"
-                      strokeWidth={2}
-                    />
-                  ))}
-                </Pie>
-                <Tooltip content={<CustomTooltip />} />
-                <Legend 
-                  verticalAlign="bottom" 
-                  height={36}
-                  iconType="circle"
-                  formatter={(value) => <span className="text-gray-600 dark:text-gray-400 text-xs">{value}</span>}
+        ) : (
+          <div className="divide-y divide-gray-100 dark:divide-gray-800/60">
+            {recentTickets.map(ticket => (
+              <div key={ticket.id} className="flex items-center gap-4 px-5 py-3.5 hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors cursor-pointer" onClick={() => navigate('/dashboard/tickets')}>
+                <TicketIcon className="w-4 h-4 text-gray-300 dark:text-gray-600 shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-gray-900 dark:text-white truncate">{ticket.title || ticket.subject || 'Untitled'}</p>
+                  <p className="text-xs text-gray-400">{ticket.createdAt ? new Date(ticket.createdAt).toLocaleDateString() : ''}</p>
+                </div>
+                <span className={`shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full ${ticketStatusColors[ticket.status] || ticketStatusColors.OPEN}`}>
+                  {(ticket.status || 'OPEN').replace(/_/g, ' ')}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Help Cards */}
+      <div className={`grid grid-cols-1 sm:grid-cols-3 gap-4 transition-all duration-400 delay-300 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+        {[
+          { label: 'VPN Issues', desc: 'Connectivity & access problems', color: '#0ea5e9' },
+          { label: 'Password Reset', desc: 'Reset or change your password', color: '#8b5cf6' },
+          { label: 'MFA Setup', desc: 'Configure multi-factor auth', color: '#10b981' },
+        ].map(({ label, desc, color }) => (
+          <button
+            key={label}
+            onClick={() => navigate('/dashboard/tickets')}
+            className="flex flex-col items-start gap-1.5 p-4 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm hover:shadow-md transition-all text-left"
+          >
+            <div className="h-1.5 w-8 rounded-full mb-1" style={{ background: color }} />
+            <p className="text-sm font-semibold text-gray-900 dark:text-white">{label}</p>
+            <p className="text-xs text-gray-400">{desc}</p>
+            <p className="text-xs font-medium mt-1" style={{ color }}>Create ticket →</p>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─── Main Component ───────────────────────────────────────────────────────────
+export function Home() {
+  const { user } = useAuth();
+  const { selectedCompany, clearCompany, companies, loadingCompanies } = useCompany();
+  const navigate = useNavigate();
+  const { stats, timeline, charts, loading: dashLoading, refresh } = useDashboardData(30000);
+
+  const [assetStats, setAssetStats]     = useState(null);
+  const [recentTickets, setRecentTickets] = useState([]);
+  const [mounted, setMounted]           = useState(false);
+
+  useEffect(() => { setMounted(true); }, []);
+
+  useEffect(() => {
+    assetService.getStats()
+      .then(r => setAssetStats(r.data || r))
+      .catch(() => {});
+    ticketService.getMySubmittedTickets(0, 6)
+      .then(r => setRecentTickets(r.content || r.data?.content || []))
+      .catch(() => {});
+  }, []);
+
+  // ── Derived data ─────────────────────────────────────────────────────────
+  const statsPayload  = stats?.data?.data || stats?.data || stats || {};
+  const ticketStats   = statsPayload.ticketStats || {};
+  const totalUsers    = companies.reduce((s, c) => s + (c.userCount || 0), 0);
+  const activeComps   = companies.filter(c => c.status === 'ACTIVE').length;
+
+  const usersByCompany = companies.map((c, i) => ({
+    name:  c.displayName.split(' ')[0],
+    full:  c.displayName,
+    users: c.userCount || 0,
+    fill:  COMPANY_PALETTE[i % COMPANY_PALETTE.length],
+  }));
+
+  const ticketStatusData = (() => {
+    const dist = charts?.statusDistribution || [];
+    if (dist.length) {
+      return dist.map(item => ({
+        name:  (item.status || item.name || '').replace(/_/g, ' '),
+        value: item.count || item.value || 0,
+        color: item.status === 'OPEN' ? C.danger : item.status === 'IN_PROGRESS' ? C.warning
+             : item.status === 'RESOLVED' ? C.success : C.purple,
+      })).filter(d => d.value > 0);
+    }
+    // fallback from ticketStats
+    return [
+      { name: 'Open',        value: ticketStats.openTickets || 0,       color: C.danger  },
+      { name: 'In Progress', value: ticketStats.inProgressTickets || 0,  color: C.warning },
+      { name: 'Resolved',    value: ticketStats.resolvedTickets || 0,    color: C.success },
+    ].filter(d => d.value > 0);
+  })();
+
+  const timelineData = (timeline?.dailyStats || []).map(d => ({
+    date:     d.date ? new Date(d.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : d.date,
+    Opened:   d.created || d.total || 0,
+    Resolved: d.resolved || d.closed || 0,
+  }));
+
+  const today = new Date().toLocaleDateString('en-US', {
+    weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',
+  });
+
+  const ticketStatusColors = {
+    OPEN: 'bg-red-100 text-red-700 dark:bg-red-900/20 dark:text-red-400',
+    IN_PROGRESS: 'bg-amber-100 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400',
+    RESOLVED: 'bg-green-100 text-green-700 dark:bg-green-900/20 dark:text-green-400',
+    CLOSED: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+  };
+
+  // USER role sees a simplified personal dashboard
+  if (user?.role === 'USER') return <UserHome user={user} />;
+
+  return (
+    <div className="flex flex-col gap-7 pb-10">
+
+      {/* ── Company selection banner ────────────────────────────────────── */}
+      {selectedCompany && (
+        <div className="relative rounded-2xl border border-cyan-200 dark:border-cyan-800 bg-gradient-to-r from-cyan-50/80 via-sky-50 to-blue-50/60 dark:from-cyan-950/30 dark:via-sky-950/20 dark:to-blue-950/20 p-5 shadow-sm">
+          <button
+            onClick={clearCompany}
+            className="absolute top-3 right-3 p-1.5 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-white/60 dark:hover:bg-white/5 transition-colors"
+          >
+            <XMarkIcon className="w-4 h-4" />
+          </button>
+          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-xl bg-cyan-500 flex items-center justify-center text-white font-bold text-lg shadow-lg shadow-cyan-200 dark:shadow-cyan-900">
+                {(selectedCompany.displayName || '?').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
+              </div>
+              <div>
+                <p className="font-bold text-gray-900 dark:text-white">{selectedCompany.displayName}</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400">
+                  {selectedCompany.domain && `${selectedCompany.domain} · `}
+                  {selectedCompany.userCount ?? 0} {(selectedCompany.userCount ?? 0) === 1 ? 'user' : 'users'} · {selectedCompany.status}
+                </p>
+              </div>
+            </div>
+            <div className="sm:ml-auto flex gap-2 flex-wrap">
+              <Button size="sm" color="cyan" variant="filled" className="normal-case text-xs" onClick={() => navigate('/dashboard/identity')}>
+                View Staff Users
+              </Button>
+              <Button size="sm" color="blue" variant="outlined" className="normal-case text-xs" onClick={() => navigate('/dashboard/companies')}>
+                Manage Company
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Greeting ────────────────────────────────────────────────────── */}
+      <div className={`transition-all duration-500 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+        <Typography variant="h4" className="font-extrabold text-gray-900 dark:text-white tracking-tight">
+          {user?.firstName ? `Welcome back, ${user.firstName} 👋` : 'Operations Center'}
+        </Typography>
+        <Typography variant="small" className="text-gray-400 dark:text-gray-500 mt-1">{today}</Typography>
+      </div>
+
+      {/* ── Stats Bar ───────────────────────────────────────────────────── */}
+      <div className={`grid grid-cols-2 xl:grid-cols-4 gap-4 transition-all duration-500 delay-100 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+        <StatCard
+          title="Companies" value={companies.length} icon={BuildingOfficeIcon} color={C.cyan}
+          subtitle={`${activeComps} active`} loading={loadingCompanies}
+          onClick={() => navigate('/dashboard/companies')}
+        />
+        <StatCard
+          title="Total Users" value={totalUsers} icon={UsersIcon} color={C.primary}
+          subtitle="Across all companies" loading={loadingCompanies}
+          onClick={() => navigate('/dashboard/identity')}
+        />
+        <StatCard
+          title="Assets" value={assetStats?.totalAssets ?? assetStats?.total ?? 0}
+          icon={ComputerDesktopIcon} color={C.success}
+          subtitle={`${assetStats?.activeAssets ?? 0} active`}
+          onClick={() => navigate('/dashboard/assets')}
+          onSubtitleClick={() => navigate('/dashboard/assets?filter=active')}
+        />
+        <StatCard
+          title="Open Tickets" value={ticketStats.openTickets ?? 0}
+          icon={TicketIcon} color={C.warning}
+          subtitle={`${ticketStats.totalTickets ?? 0} total`} loading={dashLoading}
+          onClick={() => navigate('/dashboard/tickets')}
+        />
+      </div>
+
+      {/* ── Company Cards Grid ──────────────────────────────────────────── */}
+      {(companies.length > 0 || loadingCompanies) && (
+        <div className={`transition-all duration-500 delay-200 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+          <SectionHeader
+            title="Company Overview"
+            color={C.cyan}
+            action={() => navigate('/dashboard/companies')}
+            actionLabel="Manage companies"
+          />
+          {loadingCompanies ? (
+            <div className="flex items-center justify-center py-12 gap-3">
+              <Spinner className="h-6 w-6" color="cyan" />
+              <span className="text-gray-500 dark:text-gray-400 text-sm">Loading companies...</span>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+              {companies.map((company, i) => (
+                <CompanyCard
+                  key={company.id}
+                  company={company}
+                  idx={i}
+                  onView={() => navigate('/dashboard/identity')}
                 />
-              </PieChart>
-            </ResponsiveContainer>
-            {/* Center glow */}
-            <div 
-              className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-32 h-32 rounded-full blur-3xl opacity-20 pointer-events-none"
-              style={{ backgroundColor: COLORS.primary }}
-            />
-          </div>
-        </GlassCard>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
-        {/* Ticket Trend - Area Chart with Gradient */}
-        <GlassCard 
-          glowColor={COLORS.success}
-          className={`transition-all duration-700 delay-600 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
-        >
-          <div className="p-6 border-b border-gray-200 dark:border-white/5">
-            <Typography variant="h6" className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
-              <div className="w-1 h-5 rounded-full" style={{ backgroundColor: COLORS.success }} />
-              Ticket Trend
-            </Typography>
-            <Typography variant="small" className="text-gray-500 dark:text-gray-400 mt-1">
-              Daily activity over the last 7 days
-            </Typography>
+      {/* ── Charts Row ──────────────────────────────────────────────────── */}
+      <div className={`grid grid-cols-1 lg:grid-cols-3 gap-6 transition-all duration-500 delay-300 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+
+        {/* Users per Company — bar */}
+        <div className="lg:col-span-2 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm">
+          <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800">
+            <SectionHeader title="Users per Company" color={C.cyan} />
           </div>
           <div className="p-6">
-            <ResponsiveContainer width="100%" height={250}>
-              <AreaChart data={timelineData}>
+            {usersByCompany.length > 0 ? (
+              <ResponsiveContainer width="100%" height={220}>
+                <BarChart data={usersByCompany} barSize={32} margin={{ top: 4, right: 4, bottom: 4, left: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(100,116,139,0.1)" vertical={false} />
+                  <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} tickLine={false} axisLine={false} />
+                  <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                  <Tooltip content={<ChartTip />} />
+                  <Bar dataKey="users" name="Users" radius={[8, 8, 0, 0]}>
+                    {usersByCompany.map((e, i) => <Cell key={i} fill={e.fill} />)}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex flex-col items-center justify-center h-[220px] text-gray-400 dark:text-gray-600">
+                <BuildingOfficeIcon className="w-10 h-10 mb-2 opacity-30" />
+                <p className="text-sm">{loadingCompanies ? 'Loading...' : 'No companies yet'}</p>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Ticket Status — donut */}
+        <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm">
+          <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800">
+            <SectionHeader title="Ticket Status" color={C.warning} />
+          </div>
+          <div className="p-6">
+            {ticketStatusData.length > 0 ? (
+              <ResponsiveContainer width="100%" height={220}>
+                <PieChart>
+                  <Pie
+                    data={ticketStatusData} cx="50%" cy="45%"
+                    innerRadius={58} outerRadius={88}
+                    paddingAngle={3} dataKey="value" strokeWidth={0}
+                  >
+                    {ticketStatusData.map((e, i) => <Cell key={i} fill={e.color} />)}
+                  </Pie>
+                  <Tooltip content={<ChartTip />} />
+                  <Legend
+                    verticalAlign="bottom" height={32} iconType="circle"
+                    formatter={v => <span className="text-[11px] text-gray-600 dark:text-gray-400">{v}</span>}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+            ) : (
+              <div className="flex flex-col items-center justify-center h-[220px] text-gray-400 dark:text-gray-600">
+                <TicketIcon className="w-10 h-10 mb-2 opacity-30" />
+                <p className="text-sm">{dashLoading ? 'Loading...' : 'No ticket data'}</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ── Ticket Trend Area Chart ─────────────────────────────────────── */}
+      {timelineData.length > 0 && (
+        <div className={`rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm transition-all duration-500 delay-400 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+          <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
+            <SectionHeader title="Ticket Activity — Last 7 Days" color={C.success} />
+          </div>
+          <div className="p-6">
+            <ResponsiveContainer width="100%" height={200}>
+              <AreaChart data={timelineData} margin={{ top: 4, right: 4, bottom: 4, left: 0 }}>
                 <defs>
-                  <linearGradient id="colorTickets" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={COLORS.primary} stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor={COLORS.primary} stopOpacity={0}/>
+                  <linearGradient id="gOpened" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%"  stopColor={C.primary} stopOpacity={0.25} />
+                    <stop offset="95%" stopColor={C.primary} stopOpacity={0} />
                   </linearGradient>
-                  <linearGradient id="colorResolved" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor={COLORS.success} stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor={COLORS.success} stopOpacity={0}/>
+                  <linearGradient id="gResolved" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%"  stopColor={C.success} stopOpacity={0.25} />
+                    <stop offset="95%" stopColor={C.success} stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(100, 116, 139, 0.15)" />
-                <XAxis 
-                  dataKey="date" 
-                  stroke="#64748b"
-                  fontSize={11}
-                  tickLine={false}
-                />
-                <YAxis 
-                  stroke="#64748b"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <Tooltip content={<CustomTooltip />} />
-                <Area
-                  type="monotone"
-                  dataKey="tickets"
-                  name="Total Tickets"
-                  stroke={COLORS.primary}
-                  strokeWidth={2}
-                  fillOpacity={1}
-                  fill="url(#colorTickets)"
-                />
-                <Area
-                  type="monotone"
-                  dataKey="resolved"
-                  name="Resolved"
-                  stroke={COLORS.success}
-                  strokeWidth={2}
-                  fillOpacity={1}
-                  fill="url(#colorResolved)"
-                />
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(100,116,139,0.12)" />
+                <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} tickLine={false} />
+                <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                <Tooltip content={<ChartTip />} />
+                <Area type="monotone" dataKey="Opened"   stroke={C.primary} strokeWidth={2.5} fill="url(#gOpened)"   dot={{ r: 3, fill: C.primary   }} activeDot={{ r: 5 }} />
+                <Area type="monotone" dataKey="Resolved" stroke={C.success} strokeWidth={2.5} fill="url(#gResolved)" dot={{ r: 3, fill: C.success }} activeDot={{ r: 5 }} />
+                <Legend verticalAlign="top" height={28} iconType="circle" formatter={v => <span className="text-xs text-gray-600 dark:text-gray-400">{v}</span>} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
-        </GlassCard>
+        </div>
+      )}
 
-        {/* Priority Distribution - Bar Chart */}
-        <GlassCard 
-          glowColor={COLORS.warning}
-          className={`transition-all duration-700 delay-700 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
-        >
-          <div className="p-6 border-b border-gray-200 dark:border-white/5">
-            <Typography variant="h6" className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
-              <div className="w-1 h-5 rounded-full" style={{ backgroundColor: COLORS.warning }} />
-              Priority Distribution
-            </Typography>
-            <Typography variant="small" className="text-gray-500 dark:text-gray-400 mt-1">
-              Tickets by priority level
-            </Typography>
+      {/* ── Security Overview ───────────────────────────────────────────── */}
+      <div className={`grid grid-cols-1 md:grid-cols-3 gap-4 transition-all duration-500 delay-500 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+        <div className="rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 p-6 text-white shadow-lg shadow-cyan-200 dark:shadow-cyan-900/30">
+          <ShieldCheckIcon className="w-8 h-8 mb-3 opacity-90" />
+          <p className="text-3xl font-extrabold">{assetStats?.totalAssets ?? '—'}</p>
+          <p className="text-sm font-medium opacity-80 mt-1">Managed Devices</p>
+          <div className="mt-4 flex items-center gap-3">
+            <button onClick={() => navigate('/dashboard/assets?filter=active')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
+              Active <ArrowRightIcon className="w-3 h-3" />
+            </button>
+            <span className="text-white/30">·</span>
+            <button onClick={() => navigate('/dashboard/assets?filter=inactive')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
+              Inactive <ArrowRightIcon className="w-3 h-3" />
+            </button>
+            <span className="text-white/30">·</span>
+            <button onClick={() => navigate('/dashboard/assets')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
+              All <ArrowRightIcon className="w-3 h-3" />
+            </button>
           </div>
-          <div className="p-6">
-            <ResponsiveContainer width="100%" height={250}>
-              <BarChart data={priorityData} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(100, 116, 139, 0.15)" horizontal={false} />
-                <XAxis 
-                  type="number" 
-                  stroke="#64748b"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <YAxis 
-                  type="category" 
-                  dataKey="name"
-                  stroke="#64748b"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                  width={60}
-                />
-                <Tooltip content={<CustomTooltip />} />
-                <Bar 
-                  dataKey="value" 
-                  name="Tickets"
-                  radius={[0, 6, 6, 0]}
-                  barSize={24}
-                >
-                  {priorityData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </GlassCard>
-      </div>
-
-      {/* Secondary Stats & Recent Tickets */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Recent Tickets Table */}
-        <GlassCard 
-          glowColor={COLORS.primary}
-          className={`lg:col-span-2 transition-all duration-700 delay-800 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
-        >
-          <div className="p-6 border-b border-gray-200 dark:border-white/5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div>
-              <Typography variant="h6" className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                <div className="w-1 h-5 rounded-full" style={{ backgroundColor: COLORS.primary }} />
-                Recent Tickets
-              </Typography>
-              <Typography variant="small" className="text-gray-500 dark:text-gray-400 mt-1">
-                Latest support requests {statusFilter !== "ALL" && `- Filtered by ${statusFilter}`}
-              </Typography>
-            </div>
-            <div className="flex items-center gap-2">
-              {statusFilter !== "ALL" && (
-                <Button
-                  size="sm"
-                  variant="text"
-                  className="text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-white text-xs normal-case"
-                  onClick={() => setStatusFilter("ALL")}
-                >
-                  Clear Filter
-                </Button>
-              )}
-              <select
-                className="text-xs font-medium border-gray-300 dark:border-white/10 rounded-lg p-2 bg-white dark:bg-white/5 text-gray-700 dark:text-white outline-none focus:border-cyan-500/50 transition-all backdrop-blur-sm"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-              >
-                <option value="ALL" className="bg-white dark:bg-gray-800">All Status</option>
-                <option value="NEW" className="bg-white dark:bg-gray-800">New</option>
-                <option value="OPEN" className="bg-white dark:bg-gray-800">Open</option>
-                <option value="IN_PROGRESS" className="bg-white dark:bg-gray-800">In Progress</option>
-                <option value="RESOLVED" className="bg-white dark:bg-gray-800">Resolved</option>
-                <option value="CLOSED" className="bg-white dark:bg-gray-800">Closed</option>
-              </select>
-            </div>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="border-b border-gray-200 dark:border-white/5">
-                  {["ID", "Subject", "Status", "Priority"].map((head) => (
-                    <th key={head} className="p-4">
-                      <Typography variant="small" className="text-[10px] font-bold uppercase text-gray-400 dark:text-gray-500 tracking-wider">
-                        {head}
-                      </Typography>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {loadingTickets ? (
-                  <tr>
-                    <td colSpan="4" className="p-8 text-center">
-                      <div className="flex justify-center">
-                        <Spinner className="h-8 w-8" color="cyan" />
-                      </div>
-                    </td>
-                  </tr>
-                ) : filteredTickets.length > 0 ? (
-                  filteredTickets.map((ticket, index) => (
-                    <tr 
-                      key={ticket.id} 
-                      className="border-b border-gray-200 dark:border-white/5 hover:bg-gray-50 dark:hover:bg-white/5 transition-colors cursor-pointer group"
-                      style={{
-                        animationDelay: `${index * 50}ms`,
-                      }}
-                    >
-                      <td className="p-4">
-                        <Typography variant="small" className="font-bold text-cyan-600 dark:text-cyan-400 group-hover:text-cyan-500 dark:group-hover:text-cyan-300 transition-colors">
-                          {ticket.ticketNumber}
-                        </Typography>
-                      </td>
-                      <td className="p-4">
-                        <Typography variant="small" className="font-medium text-gray-700 dark:text-gray-200 line-clamp-1">
-                          {ticket.subject}
-                        </Typography>
-                      </td>
-                      <td className="p-4">
-                        <div className="flex items-center gap-2">
-                          <div 
-                            className="w-2 h-2 rounded-full animate-pulse"
-                            style={{ backgroundColor: getStatusGlowColor(ticket.status) }}
-                          />
-                          <Chip 
-                            value={ticket.status.replace("_", " ")} 
-                            size="sm" 
-                            color={getStatusColor(ticket.status)}
-                            className="rounded-md text-[10px] font-medium backdrop-blur-sm"
-                            style={{
-                              backgroundColor: `${getStatusGlowColor(ticket.status)}20`,
-                              borderColor: `${getStatusGlowColor(ticket.status)}40`,
-                            }}
-                          />
-                        </div>
-                      </td>
-                      <td className="p-4">
-                        <Typography variant="small" className="text-gray-500 dark:text-gray-400">
-                          {ticket.priority || "Normal"}
-                        </Typography>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan="4" className="p-8 text-center">
-                      <Typography variant="paragraph" className="text-gray-400 dark:text-gray-500 font-medium">
-                        No tickets found {statusFilter !== "ALL" ? `with status "${statusFilter}"` : "in the system"}.
-                      </Typography>
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </GlassCard>
-
-        {/* Side Panel - Security & System Status */}
-        <div className="space-y-6">
-          {/* Asset Security */}
-          <GlassCard 
-            glowColor={COLORS.success}
-            className={`transition-all duration-700 delay-900 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
-          >
-            <div className="p-6 border-b border-white/5">
-              <Typography variant="h6" className="font-bold text-white flex items-center gap-2">
-                <LockClosedIcon className="w-4 h-4 text-green-400" />
-                Asset Security
-              </Typography>
-            </div>
-            <div className="p-6">
-              <ResponsiveContainer width="100%" height={180}>
-                <PieChart>
-                  <Pie
-                    data={bitLockerData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={45}
-                    outerRadius={70}
-                    paddingAngle={4}
-                    dataKey="value"
-                  >
-                    {bitLockerData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={entry.color} stroke="none" />
-                    ))}
-                  </Pie>
-                  <Tooltip content={<CustomTooltip />} />
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="flex justify-center gap-4 mt-2">
-                {bitLockerData.map((item) => (
-                  <div key={item.name} className="flex items-center gap-1">
-                    <div className="w-2 h-2 rounded-full" style={{ backgroundColor: item.color }} />
-                    <Typography variant="small" className="text-gray-500 dark:text-gray-400 text-xs">
-                      {item.name}: {item.value}
-                    </Typography>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </GlassCard>
-
-          {/* System Status */}
-          <GlassCard 
-            glowColor={COLORS.primary}
-            className={`transition-all duration-700 delay-1000 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
-          >
-            <div className="p-6 border-b border-white/5">
-              <Typography variant="h6" className="font-bold text-white">
-                System Status
-              </Typography>
-            </div>
-            <div className="p-6 space-y-4">
-              {[
-                { icon: CheckCircleIcon, label: "All Services", status: "Operational", color: COLORS.success },
-                { icon: ShieldCheckIcon, label: "Security", status: "Active", color: COLORS.primary },
-                { icon: ServerIcon, label: "API Gateway", status: "v2.0 Running", color: COLORS.info },
-                { icon: CommandLineIcon, label: "Database", status: "Connected", color: COLORS.purple },
-              ].map((service, index) => (
-                <div key={index} className="flex items-center gap-4 group">
-                  <div 
-                    className="h-10 w-10 rounded-xl flex items-center justify-center transition-all duration-300 group-hover:scale-110"
-                    style={{ 
-                      backgroundColor: `${service.color}15`,
-                      boxShadow: `0 0 20px -5px ${service.color}30`,
-                    }}
-                  >
-                    <service.icon className="h-5 w-5" style={{ color: service.color }} />
-                  </div>
-                  <div className="flex-1">
-                    <Typography variant="small" className="font-bold text-gray-200">
-                      {service.label}
-                    </Typography>
-                    <Typography variant="small" className="text-xs font-medium" style={{ color: service.color }}>
-                      {service.status}
-                    </Typography>
-                  </div>
-                  <div 
-                    className="w-2 h-2 rounded-full animate-pulse"
-                    style={{ backgroundColor: service.color, boxShadow: `0 0 8px ${service.color}` }}
-                  />
-                </div>
-              ))}
-            </div>
-          </GlassCard>
-
-          {/* Quick Stats */}
-          <GlassCard 
-            glowColor={COLORS.warning}
-            className={`transition-all duration-700 delay-1100 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
-          >
-            <div className="p-6 border-b border-white/5">
-              <Typography variant="h6" className="font-bold text-white">
-                Quick Stats
-              </Typography>
-            </div>
-            <div className="p-6 space-y-4">
-              {[
-                { label: "Total Audits", value: stats?.auditStats?.totalAuditLogs || 0 },
-                { label: "Machines Tracked", value: stats?.bitLockerStats?.totalMachinesWithBitLocker || 0 },
-                { label: "Keys Retrieved Today", value: stats?.bitLockerStats?.bitLockerKeysRetrievedToday || 0 },
-                { label: "Active Users", value: stats?.userStats?.activeUsers || 0 },
-              ].map((stat, index) => (
-                <div key={index} className="flex justify-between items-center">
-                  <Typography variant="small" className="text-gray-400">
-                    {stat.label}
-                  </Typography>
-                  <Typography variant="small" className="font-bold text-white">
-                    <AnimatedCounter value={stat.value} duration={1000 + index * 200} />
-                  </Typography>
-                </div>
-              ))}
-            </div>
-          </GlassCard>
+        </div>
+        <div className="rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 p-6 text-white shadow-lg shadow-emerald-200 dark:shadow-emerald-900/30">
+          <CheckCircleIcon className="w-8 h-8 mb-3 opacity-90" />
+          <p className="text-3xl font-extrabold">{totalUsers}</p>
+          <p className="text-sm font-medium opacity-80 mt-1">Staff Users Managed</p>
+          <button onClick={() => navigate('/dashboard/identity')} className="mt-4 text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
+            Manage identity <ArrowRightIcon className="w-3 h-3" />
+          </button>
+        </div>
+        <div className="rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 p-6 text-white shadow-lg shadow-violet-200 dark:shadow-violet-900/30">
+          <TicketIcon className="w-8 h-8 mb-3 opacity-90" />
+          <p className="text-3xl font-extrabold">{ticketStats.totalTickets ?? '—'}</p>
+          <p className="text-sm font-medium opacity-80 mt-1">Total Tickets</p>
+          <button onClick={() => navigate('/dashboard/tickets')} className="mt-4 text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
+            View tickets <ArrowRightIcon className="w-3 h-3" />
+          </button>
         </div>
       </div>
+
+      {/* ── Recent Tickets ──────────────────────────────────────────────── */}
+      {recentTickets.length > 0 && (
+        <div className={`rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm transition-all duration-500 delay-500 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+          <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800">
+            <SectionHeader
+              title="Recent Tickets"
+              color={C.warning}
+              action={() => navigate('/dashboard/tickets')}
+              actionLabel="View all"
+            />
+          </div>
+          <div className="divide-y divide-gray-100 dark:divide-gray-800/60">
+            {recentTickets.map(ticket => (
+              <div
+                key={ticket.id}
+                className="flex items-center gap-4 px-6 py-3.5 hover:bg-gray-50 dark:hover:bg-gray-800/40 transition-colors cursor-pointer"
+                onClick={() => navigate('/dashboard/tickets')}
+              >
+                <TicketIcon className="w-4 h-4 text-gray-300 dark:text-gray-600 shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-gray-900 dark:text-white truncate">
+                    {ticket.title || ticket.subject || 'Untitled'}
+                  </p>
+                  <p className="text-xs text-gray-400 dark:text-gray-500">
+                    {ticket.createdAt ? new Date(ticket.createdAt).toLocaleDateString() : ''}
+                    {ticket.priority && ` · ${ticket.priority}`}
+                  </p>
+                </div>
+                <span className={`shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-full ${ticketStatusColors[ticket.status] || ticketStatusColors.OPEN}`}>
+                  {(ticket.status || 'OPEN').replace(/_/g, ' ')}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }

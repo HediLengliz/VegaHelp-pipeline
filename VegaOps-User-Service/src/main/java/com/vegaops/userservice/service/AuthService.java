@@ -299,9 +299,11 @@ public class AuthService {
     }
 
     // Simple DTO for MFA pending authentication
+    @lombok.NoArgsConstructor
     @lombok.AllArgsConstructor
     @lombok.Data
-    private static class MfaPendingAuth {
+    private static class MfaPendingAuth implements java.io.Serializable {
+        private static final long serialVersionUID = 1L;
         private String userId;
         private boolean rememberMe;
         private String refreshToken;

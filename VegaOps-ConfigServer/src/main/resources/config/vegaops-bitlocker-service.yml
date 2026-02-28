@@ -47,7 +47,7 @@ integration:
     api-url: ${SUPEROPS_API_URL:https://api.superops.ai/msp}
     api-key: ${SUPEROPS_API_KEY:}
     timeout: 120
-    subdomain: ${SUPEROPS_SUBDOMAIN:vegaops}
+    subdomain: ${SUPEROPS_SUBDOMAIN:venganextt}
     dc-asset-id: ${SUPEROPS_DC_ASSET_ID:6046864717111779328}
     scripts:
       get-bitlocker-key: ${SUPEROPS_BITLOCKER_KEY_SCRIPT_ID:3652396905738002432}

@@ -42,7 +42,10 @@ integration:
     dc-asset-id: ${SUPEROPS_DC_ASSET_ID:6046864717111779328}
     timeout: 120
     scripts:
-      get-bitlocker-key: ${SUPEROPS_BITLOCKER_SCRIPT_ID:}
+      get-bitlocker-key: ${SUPEROPS_BITLOCKER_KEY_SCRIPT_ID:3652396905738002432}
+      get-bitlocker-status: ${SUPEROPS_BITLOCKER_STATUS_SCRIPT_ID:3652396098191876096}
+      enable-bitlocker: ${SUPEROPS_BITLOCKER_ENABLE_SCRIPT_ID:3652396743087087616}
+      disable-bitlocker: ${SUPEROPS_BITLOCKER_DISABLE_SCRIPT_ID:3652396619015380992}
 springdoc:
   api-docs:
     path: /v3/api-docs

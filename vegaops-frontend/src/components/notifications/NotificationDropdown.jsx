@@ -92,15 +92,13 @@ const NotificationDropdown = ({ notifications, onClose, onMarkAsRead, onMarkAllA
 
       {/* Footer */}
       {notifications && notifications.length > 0 && (
-        <div className="px-4 py-3 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
+        <div className="px-4 py-3 border-t border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 flex justify-between items-center">
+          <span className="text-xs text-gray-400 dark:text-gray-500">{notifications.length} notification{notifications.length !== 1 ? 's' : ''}</span>
           <button
-            className="text-sm text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 font-medium w-full text-center"
-            onClick={() => {
-              window.location.href = '/dashboard/notifications';
-              onClose();
-            }}
+            className="text-xs text-gray-500 hover:text-red-500 dark:text-gray-400 dark:hover:text-red-400 font-medium transition-colors"
+            onClick={() => { clearNotifications(); onClose(); }}
           >
-            View all notifications
+            Clear all
           </button>
         </div>
       )}

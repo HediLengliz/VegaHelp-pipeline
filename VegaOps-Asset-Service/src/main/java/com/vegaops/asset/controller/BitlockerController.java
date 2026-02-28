@@ -150,51 +150,11 @@ public class BitlockerController {
         return ResponseEntity.noContent().build();
     }
 
-    // AD RETRIEVAL - Dual source: local DB first, then Active Directory via SuperOps
-    @GetMapping("/computers/{computerName}/keys")
-    @Operation(summary = "Get BitLocker key from DB or Active Directory",
-            description = "Retrieves BitLocker recovery key. Checks local database first, then falls back to Active Directory via SuperOps PowerShell script on the Win Server 2022 VM.")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Key retrieved successfully"),
-            @ApiResponse(responseCode = "404", description = "Key not found in DB or AD")
-    })
-    public ResponseEntity<Map<String, Object>> getKeyFromDBOrAD(
-            @Parameter(description = "Computer/hostname name") @PathVariable String computerName,
-            @Parameter(description = "Reason for accessing the key") @RequestParam(defaultValue = "Key recovery request") String reason,
-            @AuthenticationPrincipal Jwt jwt) {
-
-        String userId = extractUserId(jwt);
-        String userName = extractUserName(jwt);
-
-        Map<String, Object> result = bitlockerService.getKeyFromDBOrAD(computerName, userId, userName, reason);
-        return ResponseEntity.ok(result);
-    }
-
     // STATS ENDPOINT
     @GetMapping("/stats")
     @Operation(summary = "Get BitLocker statistics", description = "Returns total keys, keys by encryption method, access counts, and asset encryption coverage")
     public ResponseEntity<Map<String, Object>> getStats() {
         return ResponseEntity.ok(bitlockerService.getStats());
-    }
-
-    // ENABLE BITLOCKER
-    @PostMapping("/computers/{computerName}/enable")
-    @Operation(summary = "Enable BitLocker on remote computer",
-            description = "Executes enable-BitLocker PowerShell script on the target machine via SuperOps")
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Command sent successfully"),
-            @ApiResponse(responseCode = "404", description = "Asset not found")
-    })
-    public ResponseEntity<Map<String, Object>> enableBitLocker(
-            @Parameter(description = "Computer hostname") @PathVariable String computerName,
-            @Parameter(description = "Drive letter to encrypt") @RequestParam(defaultValue = "C:") String driveLetter,
-            @AuthenticationPrincipal Jwt jwt) {
-
-        String userId = extractUserId(jwt);
-        String userName = extractUserName(jwt);
-
-        Map<String, Object> result = bitlockerService.enableBitLocker(computerName, driveLetter, userId, userName);
-        return ResponseEntity.ok(result);
     }
 
     // AUDIT ENDPOINTS

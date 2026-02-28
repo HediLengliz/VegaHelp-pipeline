@@ -61,3 +61,16 @@ springdoc:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
+
+# SuperOps Integration (values injected via docker-compose env / .env file)
+integration:
+  superops:
+    enabled: ${INTEGRATION_SUPEROPS_ENABLED:false}
+    api-url: ${SUPEROPS_API_URL:https://api.superops.ai/msp}
+    api-key: ${INTEGRATION_SUPEROPS_API_KEY:}
+    subdomain: ${INTEGRATION_SUPEROPS_SUBDOMAIN:org-212}
+    # Default client ID to assign tickets to in SuperOps (MSP client company ID).
+    # Find it by calling GET /superops/clients after the service starts.
+    client-id: ${SUPEROPS_CLIENT_ID:}
+    timeout: ${SUPEROPS_TIMEOUT:60}
+    sync-interval-ms: ${SUPEROPS_SYNC_INTERVAL_MS:300000}   # 5 minutes

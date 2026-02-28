@@ -1,714 +1,721 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useDeferredValue } from "react";
+import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import {
-    Typography,
-    Card,
-    CardHeader,
-    CardBody,
-    Chip,
-    Avatar,
-    Input,
-    Button,
-    IconButton,
-    Tooltip,
-    Dialog,
-    DialogHeader,
-    DialogBody,
-    DialogFooter,
-    Tabs,
-    TabsHeader,
-    TabsBody,
-    Tab,
-    TabPanel,
-    Progress,
-    Spinner,
+    Typography, Chip, Input, Button, IconButton, Tooltip, Spinner,
 } from "@material-tailwind/react";
 import {
-    ComputerDesktopIcon,
-    DevicePhoneMobileIcon,
-    ServerIcon,
-    PlusIcon,
-    ClockIcon,
-    MagnifyingGlassIcon,
-    PencilIcon,
-    TrashIcon,
-    EyeIcon,
-    ShieldCheckIcon,
-    ArchiveBoxIcon,
-    DocumentTextIcon,
-    CommandLineIcon,
-    TicketIcon,
-    BellIcon,
-    ArrowPathIcon,
-    LockClosedIcon,
-    XMarkIcon,
-    ShieldExclamationIcon,
-    CheckIcon,
-    CloudArrowDownIcon,
-    ChartPieIcon,
+    ComputerDesktopIcon, PlusIcon, ClockIcon, MagnifyingGlassIcon, EyeIcon,
+    ArchiveBoxIcon, LockClosedIcon, CheckIcon, BuildingOfficeIcon,
+    PencilSquareIcon, TrashIcon, XMarkIcon, UserIcon, CalendarDaysIcon,
 } from "@heroicons/react/24/outline";
-import { motion, AnimatePresence } from "framer-motion";
 import { assetService } from "@/services/assetService";
+import { companyService } from "@/services/companyService";
 import { toast } from "react-hot-toast";
+import { useCompany } from "@/contexts/CompanyContext";
+import { useAuth } from "@/contexts/AuthContext";
 import {
     PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis,
-    CartesianGrid, Tooltip as RechartsTooltip, Legend, AreaChart, Area
+    CartesianGrid, Tooltip as RechartsTooltip, Legend,
 } from "recharts";
 
-// Brand Colors
 const COLORS = {
     primary: "#207ba7",
-    primaryDark: "#1a6386",
-    primaryLight: "#38a4d8",
     success: "#22c55e",
     warning: "#f59e0b",
-    danger: "#ef4444",
-    info: "#3b82f6",
-    purple: "#8b5cf6",
+    danger:  "#ef4444",
+    info:    "#3b82f6",
+    purple:  "#8b5cf6",
 };
 
-// Animated Counter Component
-function AnimatedCounter({ value, duration = 1500 }) {
+// ── Animated Counter ──────────────────────────────────────────────────────────
+function AnimatedCounter({ value = 0, duration = 1200 }) {
     const [count, setCount] = useState(0);
     useEffect(() => {
-        let startTime;
-        let animationFrame;
-        const animate = (timestamp) => {
-            if (!startTime) startTime = timestamp;
-            const progress = Math.min((timestamp - startTime) / duration, 1);
-            const easeOutQuart = 1 - Math.pow(1 - progress, 4);
-            setCount(Math.floor(easeOutQuart * value));
-            if (progress < 1) animationFrame = requestAnimationFrame(animate);
+        if (!value) { setCount(0); return; }
+        let start;
+        let raf;
+        const step = (ts) => {
+            if (!start) start = ts;
+            const p = Math.min((ts - start) / duration, 1);
+            const ease = 1 - Math.pow(1 - p, 4);
+            setCount(Math.floor(ease * value));
+            if (p < 1) raf = requestAnimationFrame(step);
         };
-        animationFrame = requestAnimationFrame(animate);
-        return () => cancelAnimationFrame(animationFrame);
+        raf = requestAnimationFrame(step);
+        return () => cancelAnimationFrame(raf);
     }, [value, duration]);
     return <span>{count}</span>;
 }
 
-// Glass Card Component
-function GlassCard({ children, className = "", glowColor = COLORS.primary }) {
+// ── Glass Card ────────────────────────────────────────────────────────────────
+function GlassCard({ children, className = "", glowColor = COLORS.primary, onClick, id }) {
     return (
-        <div className={`relative overflow-hidden rounded-2xl backdrop-blur-xl 
-            bg-white dark:bg-gray-900/60 
-            border border-gray-200 dark:border-white/10 
-            shadow-lg dark:shadow-2xl ${className}`}
-            style={{ boxShadow: `0 0 40px -10px ${glowColor}15, 0 4px 6px -1px rgba(0, 0, 0, 0.1)` }}>
-            <div className="absolute inset-0 opacity-10 dark:opacity-30 pointer-events-none"
-                style={{ background: `linear-gradient(135deg, ${glowColor}08 0%, transparent 50%, ${glowColor}04 100%)` }} />
+        <div
+            id={id}
+            onClick={onClick}
+            className={`relative overflow-hidden rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm ${className}`}
+            style={{ boxShadow: `0 0 0 1px ${glowColor}10` }}
+        >
             {children}
         </div>
     );
 }
 
-// Custom Tooltip for charts
-function CustomTooltip({ active, payload, label }) {
-    if (active && payload && payload.length) {
-        return (
-            <div className="backdrop-blur-xl bg-white dark:bg-gray-900/90 border border-gray-200 dark:border-white/10 rounded-lg p-3 shadow-xl">
-                {label && <Typography variant="small" className="text-gray-500 dark:text-gray-400 mb-1">{label}</Typography>}
-                {payload.map((entry, index) => (
-                    <div key={index} className="flex items-center gap-2">
-                        <div className="w-2 h-2 rounded-full" style={{ backgroundColor: entry.color }} />
-                        <Typography variant="small" className="text-gray-800 dark:text-white font-medium">
-                            {entry.name}: {entry.value}
-                        </Typography>
-                    </div>
-                ))}
-            </div>
-        );
-    }
-    return null;
+// ── Chart Tooltip ─────────────────────────────────────────────────────────────
+function ChartTip({ active, payload, label }) {
+    if (!active || !payload?.length) return null;
+    return (
+        <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl p-3 text-sm">
+            {label && <p className="text-gray-500 dark:text-gray-400 text-xs mb-1">{label}</p>}
+            {payload.map((e, i) => (
+                <div key={i} className="flex items-center gap-2">
+                    <div className="w-2 h-2 rounded-full" style={{ background: e.color }} />
+                    <span className="text-gray-900 dark:text-white font-semibold">{e.name}: {e.value}</span>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+// ── Status Chip ───────────────────────────────────────────────────────────────
+function StatusBadge({ status = "" }) {
+    const s = status.toLowerCase();
+    let bg = "bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400";
+    if (s.includes("deployed") || s.includes("active"))   bg = "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400";
+    else if (s.includes("stock"))  bg = "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400";
+    else if (s.includes("maint"))  bg = "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400";
+    else if (s.includes("retir") || s.includes("inact")) bg = "bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400";
+    return (
+        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${bg}`}>
+            {status || "Unknown"}
+        </span>
+    );
 }
 
 export function Assets() {
-    const [assets, setAssets] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [refreshing, setRefreshing] = useState(false);
-    const [syncing, setSyncing] = useState(false);
-    const [stats, setStats] = useState(null);
+    const navigate = useNavigate();
+    const location = useLocation();
+    const { user } = useAuth();
+    const { selectedCompany, clearCompany } = useCompany();
+
+    // ── Data state ────────────────────────────────────────────────────────────
+    const [assets, setAssets]               = useState([]);
+    const [globalStats, setGlobalStats]     = useState(null);
+    const [companyUsers, setCompanyUsers]   = useState([]);
+    const [loading, setLoading]             = useState(true);
+    const [loadingUsers, setLoadingUsers]   = useState(false);
+    const [mounted, setMounted]             = useState(false);
+    const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+    const [deletingId, setDeletingId]       = useState(null);
+
+    // ── Filter state ──────────────────────────────────────────────────────────
+    const [searchParams, setSearchParams] = useSearchParams();
+    const filterTab = searchParams.get("filter") || "all";
+    const setFilterTab = useCallback((val) => {
+        setSearchParams(val === "all" ? {} : { filter: val }, { replace: true });
+        document.getElementById("asset-table-section")?.scrollIntoView({ behavior: "smooth" });
+    }, [setSearchParams]);
+
     const [searchTerm, setSearchTerm] = useState("");
-    const [isModalOpen, setIsModalOpen] = useState(false);
-    const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);
-    const [selectedAsset, setSelectedAsset] = useState(null);
-    const [detailAsset, setDetailAsset] = useState(null);
-    const [loadingDetail, setLoadingDetail] = useState(false);
-    const [activeDetailTab, setActiveDetailTab] = useState("summary");
-    const [formData, setFormData] = useState({ name: "", type: "", user: "", status: "In Stock", health: "Healthy" });
-    const [searchingUser, setSearchingUser] = useState(false);
-    const [lookupError, setLookupError] = useState("");
-    const [runningScript, setRunningScript] = useState(false);
-    const [sortBy, setSortBy] = useState("id");
-    const [mounted, setMounted] = useState(false);
+    const [sortBy, setSortBy]         = useState("id");
+    const [dateFrom, setDateFrom]     = useState("");
+    const [dateTo, setDateTo]         = useState("");
+    const [userFilter, setUserFilter] = useState("");
 
-    useEffect(() => {
-        setMounted(true);
-    }, []);
+    const deferredSearch = useDeferredValue(searchTerm);
 
-    const fetchAssets = useCallback(async (showRefreshing = false) => {
-        if (showRefreshing) setRefreshing(true);
+    useEffect(() => { setMounted(true); }, []);
+
+    // ── Fetch ─────────────────────────────────────────────────────────────────
+    const fetchAssets = useCallback(async () => {
         try {
             setLoading(true);
             const [data, statsData] = await Promise.all([
-                assetService.getAllAssets(0, 50),
-                assetService.getStats()
+                assetService.getAllAssets(0, 500),
+                assetService.getStats(),
             ]);
-            setAssets(data.content || []);
-            setStats(statsData);
-        } catch (error) {
-            console.error("Failed to fetch assets:", error);
-            toast.error("Failed to load assets data");
+            const list = Array.isArray(data) ? data : (data?.content || []);
+            setAssets(list);
+            setGlobalStats(statsData || {});
+        } catch {
+            toast.error("Failed to load assets");
         } finally {
             setLoading(false);
-            if (showRefreshing) setRefreshing(false);
         }
     }, []);
 
+    useEffect(() => { fetchAssets(); }, [fetchAssets]);
     useEffect(() => {
-        fetchAssets();
+        const t = setInterval(fetchAssets, 30000);
+        return () => clearInterval(t);
     }, [fetchAssets]);
 
-    const handleSync = async () => {
-        try {
-            setSyncing(true);
-            toast.loading("Syncing with SuperOps...");
-            const result = await assetService.syncSuperOpsAssets();
-            toast.success(result.message || "Sync completed");
+    // ── Company users — reset filters + re-fetch on company switch ───────────
+    const prevCompanyRef = React.useRef(null);
+    useEffect(() => {
+        if (!selectedCompany?.id) {
+            setCompanyUsers([]);
+            return;
+        }
+        // Company switched — reset all filters and refresh asset data
+        if (prevCompanyRef.current !== selectedCompany.id) {
+            prevCompanyRef.current = selectedCompany.id;
+            setSearchParams({}, { replace: true });
+            setSearchTerm(""); setDateFrom(""); setDateTo(""); setUserFilter("");
             fetchAssets();
-        } catch (error) {
-            console.error("Sync failed:", error);
-            toast.error("SuperOps synchronization failed");
-        } finally {
-            setSyncing(false);
         }
-    };
+        setLoadingUsers(true);
+        companyService.getCompanyUsers(selectedCompany.id)
+            .then(res => setCompanyUsers(res.data || []))
+            .catch(() => setCompanyUsers([]))
+            .finally(() => setLoadingUsers(false));
+    }, [selectedCompany?.id, fetchAssets, setSearchParams]);
 
-    const filteredAssets = assets
-        .filter(asset =>
-            (asset.hostname || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (asset.assetTag || "").toLowerCase().includes(searchTerm.toLowerCase()) ||
-            (asset.assignedUserName || "").toLowerCase().includes(searchTerm.toLowerCase())
-        )
-        .sort((a, b) => {
-            if (sortBy === "id") return (a.assetTag || "").localeCompare(b.assetTag || "");
-            if (sortBy === "name") return (a.hostname || "").localeCompare(b.hostname || "");
-            if (sortBy === "status") return (a.statusDisplayName || "").localeCompare(b.statusDisplayName || "");
-            return 0;
+    // ── Scroll to table when landing with a filter from external navigation ───
+    useEffect(() => {
+        if (filterTab !== "all") {
+            setTimeout(() => {
+                document.getElementById("asset-table-section")?.scrollIntoView({ behavior: "smooth" });
+            }, 400);
+        }
+    }, []); // only on mount
+
+    const companyUserIds = useMemo(() => {
+        if (!companyUsers.length) return null;
+        const set = new Set();
+        companyUsers.forEach(u => {
+            if (u.id)                 set.add(String(u.id).toLowerCase());
+            if (u.username)           set.add(u.username.toLowerCase());
+            if (u.email)              set.add(u.email.toLowerCase());
+            if (u.userPrincipalName)  set.add(u.userPrincipalName.toLowerCase());
         });
+        return set;
+    }, [companyUsers]);
 
-    const handleViewDetails = async (asset) => {
-        setSelectedAsset(asset);
-        setIsDetailModalOpen(true);
-        setLoadingDetail(true);
+    // ── Company-scoped assets (for stats + dropdowns) ─────────────────────────
+    const companyAssets = useMemo(() => {
+        if (!companyUserIds) return assets;
+        return assets.filter(a => {
+            const uid   = (a.assignedUserId    || "").toLowerCase();
+            const name  = (a.assignedUserName  || "").toLowerCase();
+            const email = (a.assignedUserEmail || "").toLowerCase();
+            return companyUserIds.has(uid) || companyUserIds.has(name) || companyUserIds.has(email);
+        });
+    }, [assets, companyUserIds]);
+
+    // ── Stats (always company-scoped when company selected) ───────────────────
+    const stats = useMemo(() => {
+        if (companyUserIds) {
+            const active   = companyAssets.filter(a => { const s = (a.statusDisplayName || a.status || "").toLowerCase(); return s.includes("deployed") || s.includes("active"); }).length;
+            const inactive = companyAssets.filter(a => { const s = (a.statusDisplayName || a.status || "").toLowerCase(); return !s.includes("deployed") && !s.includes("active"); }).length;
+            const bitlocker = companyAssets.filter(a => a.bitlockerStatus === "ENABLED").length;
+            return { total: companyAssets.length, active, inactive, bitlocker };
+        }
+        return {
+            total:    globalStats?.totalAssets || 0,
+            active:   (globalStats?.activeAssets || 0) + (globalStats?.deployedAssets || 0),
+            inactive: (globalStats?.inStockAssets || 0) + (globalStats?.maintenanceAssets || 0),
+            bitlocker: globalStats?.bitlockerEnabledAssets || 0,
+        };
+    }, [companyAssets, companyUserIds, globalStats]);
+
+    // ── Unique users for dropdown ─────────────────────────────────────────────
+    const uniqueUsers = useMemo(() => {
+        const s = new Set();
+        companyAssets.forEach(a => { if (a.assignedUserName?.trim()) s.add(a.assignedUserName.trim()); });
+        return [...s].sort();
+    }, [companyAssets]);
+
+    // ── Table filtered assets ─────────────────────────────────────────────────
+    const tableAssets = useMemo(() => {
+        return companyAssets
+            .filter(asset => {
+                const s = (asset.statusDisplayName || asset.status || "").toLowerCase();
+                if (filterTab === "active"   && !s.includes("deployed") && !s.includes("active")) return false;
+                if (filterTab === "inactive" && (s.includes("deployed") || s.includes("active"))) return false;
+                if (filterTab === "bitlocker" && asset.bitlockerStatus !== "ENABLED") return false;
+                if (dateFrom) {
+                    const d = asset.lastSyncDate ? new Date(asset.lastSyncDate) : null;
+                    if (!d || d < new Date(dateFrom)) return false;
+                }
+                if (dateTo) {
+                    const d = asset.lastSyncDate ? new Date(asset.lastSyncDate) : null;
+                    if (!d || d > new Date(dateTo + "T23:59:59")) return false;
+                }
+                if (userFilter && (asset.assignedUserName || "") !== userFilter) return false;
+                const q = deferredSearch.toLowerCase();
+                return (
+                    (asset.hostname       || "").toLowerCase().includes(q) ||
+                    (asset.assetTag       || "").toLowerCase().includes(q) ||
+                    (asset.assignedUserName || "").toLowerCase().includes(q) ||
+                    (asset.manufacturer   || "").toLowerCase().includes(q)
+                );
+            })
+            .sort((a, b) => {
+                if (sortBy === "id")     return (a.assetTag || "").localeCompare(b.assetTag || "");
+                if (sortBy === "name")   return (a.hostname  || "").localeCompare(b.hostname  || "");
+                if (sortBy === "status") return (a.statusDisplayName || "").localeCompare(b.statusDisplayName || "");
+                if (sortBy === "user")   return (a.assignedUserName  || "").localeCompare(b.assignedUserName  || "");
+                if (sortBy === "date")   return new Date(b.lastSyncDate || 0) - new Date(a.lastSyncDate || 0);
+                return 0;
+            });
+    }, [companyAssets, filterTab, dateFrom, dateTo, userFilter, deferredSearch, sortBy]);
+
+    const hasFilters = filterTab !== "all" || searchTerm || dateFrom || dateTo || userFilter;
+    const clearFilters = () => {
+        setSearchParams({}, { replace: true });
+        setSearchTerm(""); setDateFrom(""); setDateTo(""); setUserFilter("");
+    };
+
+    const handleDelete = async (id) => {
+        setDeletingId(id);
         try {
-            if (asset.superOpsAssetId) {
-                const details = await assetService.getSuperOpsAssetDetail(asset.superOpsAssetId);
-                setDetailAsset(details || {});
-            } else {
-                setDetailAsset({});
-                toast.warning("This asset is not linked to SuperOps.");
-            }
-        } catch (error) {
-            console.error("Failed to fetch asset details:", error);
-            toast.error("Failed to fetch asset details");
-            setDetailAsset({});
-        } finally {
-            setLoadingDetail(false);
-        }
+            await assetService.deleteAsset(id);
+            toast.success("Asset deleted");
+            setAssets(prev => prev.filter(a => a.id !== id));
+        } catch { toast.error("Failed to delete asset"); }
+        finally { setDeletingId(null); setConfirmDeleteId(null); }
     };
 
-    const handleOpenModal = (asset = null) => {
-        setSelectedAsset(asset);
-        setFormData(asset || { name: "", type: "", user: "", status: "In Stock", health: "Healthy" });
-        setIsModalOpen(true);
-    };
-
-    const handleDelete = (id) => {
-        setAssets(assets.filter(a => a.id !== id));
-        toast.success("Asset deleted");
-    };
-
-    const handleSave = () => {
-        if (selectedAsset) {
-            setAssets(assets.map(a => a.id === selectedAsset.id ? { ...a, ...formData } : a));
-            toast.success("Asset updated");
-        } else {
-            const newId = `AST-${String(assets.length + 1).padStart(3, '0')}`;
-            setAssets([...assets, { ...formData, id: newId, date: new Date().toLocaleDateString() }]);
-            toast.success("Asset created");
-        }
-        setIsModalOpen(false);
-    };
-
-    const handleLookupUser = async () => {
-        if (!formData.user) {
-            toast.warn("Please enter a username");
-            return;
-        }
-        try {
-            setSearchingUser(true);
-            setLookupError("");
-            const superOpsAsset = await assetService.lookupAssetByUser(formData.user);
-            if (superOpsAsset) {
-                toast.success("Asset found in SuperOps!");
-                setFormData({
-                    ...formData,
-                    name: superOpsAsset.hostName || superOpsAsset.name || formData.name,
-                    type: superOpsAsset.assetClassName || formData.type,
-                    user: superOpsAsset.loggedInUser || formData.user
-                });
-            } else {
-                setLookupError("No asset found for this user");
-                toast.error("No asset found");
-            }
-        } catch (error) {
-            console.error("Lookup failed:", error);
-            setLookupError("Lookup failed");
-            toast.error("Lookup failed");
-        } finally {
-            setSearchingUser(false);
-        }
-    };
-
-    const handleRunDiagnostics = async () => {
-        if (!selectedAsset?.superOpsAssetId) {
-            toast.error("This asset is not linked to SuperOps");
-            return;
-        }
-        try {
-            setRunningScript(true);
-            toast.loading("Running diagnostics...");
-            await assetService.runSuperOpsScript(selectedAsset.superOpsAssetId, "2151310020693352448", {});
-            toast.success("Diagnostic job started!");
-        } catch (error) {
-            console.error("Failed to run script:", error);
-            toast.error("Failed to trigger diagnostics");
-        } finally {
-            setRunningScript(false);
-        }
-    };
-
-    // Calculate real stats
-    const totalAssets = stats?.totalAssets || 0;
-    const deployedAssets = stats?.deployedAssets || 0;
-    const inStockAssets = stats?.inStockAssets || 0;
-    const maintenanceAssets = stats?.maintenanceAssets || 0;
-    const warrantyHealth = totalAssets > 0 ? Math.round(((stats?.assetsUnderWarranty || 0) / totalAssets) * 100) : 0;
-
-    // Chart data
+    // ── Charts ────────────────────────────────────────────────────────────────
     const statusData = [
-        { name: "Deployed", value: deployedAssets, color: COLORS.success },
-        { name: "In Stock", value: inStockAssets, color: COLORS.info },
-        { name: "Maintenance", value: maintenanceAssets, color: COLORS.warning },
-    ].filter(item => item.value > 0);
+        { name: "Active / Deployed", value: stats.active,   color: COLORS.success },
+        { name: "In Stock / Inactive", value: stats.inactive, color: COLORS.info },
+    ].filter(i => i.value > 0);
 
-    const typeData = [
-        { name: "Laptops", value: assets.filter(a => a.assetTypeDisplayName?.toLowerCase().includes('laptop')).length, color: COLORS.primary },
-        { name: "Desktops", value: assets.filter(a => a.assetTypeDisplayName?.toLowerCase().includes('desktop')).length, color: COLORS.purple },
-        { name: "Servers", value: assets.filter(a => a.assetTypeDisplayName?.toLowerCase().includes('server')).length, color: COLORS.danger },
-        { name: "Mobile", value: assets.filter(a => a.assetTypeDisplayName?.toLowerCase().includes('mobile')).length, color: COLORS.warning },
-    ].filter(item => item.value > 0);
+    const typeData = useMemo(() => [
+        { name: "Laptops",  value: companyAssets.filter(a => a.assetTypeDisplayName?.toLowerCase().includes("laptop")).length,  color: COLORS.primary },
+        { name: "Desktops", value: companyAssets.filter(a => a.assetTypeDisplayName?.toLowerCase().includes("desktop")).length, color: COLORS.purple },
+        { name: "Servers",  value: companyAssets.filter(a => a.assetTypeDisplayName?.toLowerCase().includes("server")).length,  color: COLORS.danger },
+        { name: "Mobile",   value: companyAssets.filter(a => a.assetTypeDisplayName?.toLowerCase().includes("mobile")).length,  color: COLORS.warning },
+    ].filter(i => i.value > 0), [companyAssets]);
 
+    // ── Guard ─────────────────────────────────────────────────────────────────
+    if (user?.role === "IT_SUPPORT" && !selectedCompany) {
+        return (
+            <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 text-center px-4">
+                <div className="w-20 h-20 rounded-full bg-cyan-50 dark:bg-cyan-900/20 flex items-center justify-center">
+                    <BuildingOfficeIcon className="h-10 w-10 text-cyan-500" />
+                </div>
+                <div>
+                    <Typography variant="h5" className="font-bold text-gray-800 dark:text-white mb-2">Select a Company First</Typography>
+                    <Typography variant="small" className="text-gray-500 dark:text-gray-400 max-w-sm">
+                        Use the company switcher in the navbar to select a client company.
+                    </Typography>
+                </div>
+            </div>
+        );
+    }
+
+    // ── Render ────────────────────────────────────────────────────────────────
     return (
-        <div className="flex flex-col gap-8 pb-8 min-h-screen">
-            {/* Header Section */}
-            <div className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all duration-700 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
+        <div className="flex flex-col gap-6 pb-8">
+
+            {/* Company banner */}
+            {selectedCompany && (
+                <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-cyan-50 dark:bg-cyan-900/20 border border-cyan-200 dark:border-cyan-800">
+                    <div className="flex items-center gap-2 text-sm text-cyan-800 dark:text-cyan-300">
+                        <ComputerDesktopIcon className="h-4 w-4 shrink-0" />
+                        <span className="font-semibold">{selectedCompany.displayName}</span>
+                        {selectedCompany.domain && <span className="text-xs opacity-70">({selectedCompany.domain})</span>}
+                        {loadingUsers
+                            ? <Spinner className="h-3 w-3" />
+                            : <span className="text-xs bg-cyan-100 dark:bg-cyan-800/50 px-2 py-0.5 rounded-full font-medium">{stats.total} asset{stats.total !== 1 ? "s" : ""}</span>
+                        }
+                    </div>
+                    <button onClick={clearCompany} className="text-xs text-cyan-600 dark:text-cyan-400 hover:text-red-500 font-medium transition-colors px-2 py-1 rounded hover:bg-red-50 dark:hover:bg-red-900/10">
+                        Clear filter
+                    </button>
+                </div>
+            )}
+
+            {/* Header */}
+            <div className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all duration-500 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
                 <div>
                     <Typography variant="h4" className="font-bold text-gray-900 dark:text-white">
-                        IT Assets
+                        {selectedCompany ? `${selectedCompany.displayName} — Assets` : "IT Assets"}
                     </Typography>
-                    <Typography variant="small" className="text-gray-500 dark:text-gray-400 mt-1">
-                        Track and manage your organization's hardware inventory
+                    <Typography variant="small" className="text-gray-500 dark:text-gray-400 mt-0.5">
+                        {loading ? "Loading…" : `${stats.total} total · ${stats.active} active · ${stats.inactive} inactive`}
                     </Typography>
                 </div>
-                <div className="flex gap-2">
-                    <Button
-                        variant="outlined"
-                        size="sm"
-                        className="flex items-center gap-2 border-gray-300 dark:border-white/20 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-all rounded-xl"
-                        onClick={() => fetchAssets(true)}
-                    >
-                        <ArrowPathIcon className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
-                        Refresh
-                    </Button>
-                    <Button
-                        variant="outlined"
-                        size="sm"
-                        className="flex items-center gap-2 border-blue-500 text-blue-600 hover:bg-blue-50 transition-all rounded-xl"
-                        onClick={handleSync}
-                        disabled={syncing}
-                    >
-                        <CloudArrowDownIcon className={`h-4 w-4 ${syncing ? 'animate-spin' : ''}`} />
-                        {syncing ? "Syncing..." : "Sync SuperOps"}
-                    </Button>
-                    <Button
-                        variant="filled"
-                        size="sm"
-                        className="flex items-center gap-2 bg-[#1a6386] hover:bg-[#165370] transition-all rounded-xl"
-                        onClick={() => handleOpenModal()}
-                    >
-                        <PlusIcon className="h-4 w-4" />
-                        Add Asset
-                    </Button>
-                </div>
+                <Button
+                    size="sm"
+                    className="flex items-center gap-2 bg-[#1a6386] hover:bg-[#165370] rounded-xl"
+                    onClick={() => navigate("/dashboard/assets/create")}
+                >
+                    <PlusIcon className="h-4 w-4" /> Add Asset
+                </Button>
             </div>
 
-            {/* Statistics Cards Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                {/* Total Assets */}
-                <GlassCard glowColor={COLORS.primary} className={`p-6 transition-all duration-700 delay-100 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
-                    <div className="flex items-center justify-between">
+            {/* Stat cards */}
+            <div className={`grid grid-cols-2 lg:grid-cols-4 gap-4 transition-all duration-500 delay-100 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
+                {/* Total */}
+                <GlassCard glowColor={COLORS.primary} className="p-5">
+                    <div className="flex items-start justify-between">
                         <div>
-                            <Typography variant="small" className="font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider text-xs mb-2">
-                                Total Assets
-                            </Typography>
-                            <Typography variant="h3" className="font-bold text-gray-900 dark:text-white">
-                                <AnimatedCounter value={totalAssets} />
-                            </Typography>
-                            <Typography variant="small" className="text-gray-500 dark:text-gray-500">
-                                All hardware items
-                            </Typography>
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-1">
+                                {selectedCompany ? "Company Assets" : "Total Assets"}
+                            </p>
+                            <p className="text-3xl font-extrabold text-gray-900 dark:text-white">
+                                {loading ? "—" : <AnimatedCounter value={stats.total} />}
+                            </p>
+                            <p className="text-xs text-gray-400 mt-0.5">All hardware items</p>
                         </div>
-                        <div className="relative w-20 h-20">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
-                                    <Pie data={[{ value: 70, fill: COLORS.primary }, { value: 30, fill: `${COLORS.primary}20` }]}
-                                        cx="50%" cy="50%" innerRadius={28} outerRadius={36} startAngle={90} endAngle={-270} dataKey="value" stroke="none">
-                                        <Cell fill={COLORS.primary} />
-                                        <Cell fill={`${COLORS.primary}20`} />
-                                    </Pie>
-                                </PieChart>
-                            </ResponsiveContainer>
-                            <div className="absolute inset-0 flex items-center justify-center">
-                                <ArchiveBoxIcon className="w-6 h-6" style={{ color: COLORS.primary }} />
-                            </div>
+                        <div className="h-12 w-12 rounded-xl flex items-center justify-center shrink-0" style={{ background: `${COLORS.primary}15` }}>
+                            <ArchiveBoxIcon className="h-6 w-6" style={{ color: COLORS.primary }} />
                         </div>
                     </div>
+                    <div className="absolute bottom-0 left-0 h-0.5 w-full" style={{ background: `linear-gradient(90deg, ${COLORS.primary}, transparent)` }} />
                 </GlassCard>
 
-                {/* Deployed */}
-                <GlassCard glowColor={COLORS.success} className={`p-6 transition-all duration-700 delay-200 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
-                    <div className="flex items-center justify-between">
+                {/* Active */}
+                <GlassCard glowColor={COLORS.success} className="p-5 cursor-pointer group hover:shadow-md transition-all"
+                    onClick={() => navigate("/dashboard/assets/active")}>
+                    <div className="flex items-start justify-between">
                         <div>
-                            <Typography variant="small" className="font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider text-xs mb-2">
-                                Deployed
-                            </Typography>
-                            <Typography variant="h3" className="font-bold text-gray-900 dark:text-white">
-                                <AnimatedCounter value={deployedAssets} />
-                            </Typography>
-                            <Typography variant="small" className="text-gray-500 dark:text-gray-500">
-                                In active use
-                            </Typography>
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-1">Active Assets</p>
+                            <p className="text-3xl font-extrabold text-gray-900 dark:text-white">
+                                {loading ? "—" : <AnimatedCounter value={stats.active} />}
+                            </p>
+                            <p className="text-xs font-semibold group-hover:underline mt-0.5" style={{ color: COLORS.success }}>View active →</p>
                         </div>
-                        <div className="h-14 w-14 rounded-xl flex items-center justify-center" style={{ backgroundColor: `${COLORS.success}15` }}>
-                            <CheckIcon className="h-7 w-7" style={{ color: COLORS.success }} />
+                        <div className="h-12 w-12 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105" style={{ background: `${COLORS.success}15` }}>
+                            <CheckIcon className="h-6 w-6" style={{ color: COLORS.success }} />
                         </div>
                     </div>
+                    <div className="absolute bottom-0 left-0 h-0.5 w-full" style={{ background: `linear-gradient(90deg, ${COLORS.success}, transparent)` }} />
                 </GlassCard>
 
-                {/* In Stock */}
-                <GlassCard glowColor={COLORS.info} className={`p-6 transition-all duration-700 delay-300 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
-                    <div className="flex items-center justify-between">
+                {/* Inactive */}
+                <GlassCard glowColor={COLORS.info} className="p-5 cursor-pointer group hover:shadow-md transition-all"
+                    onClick={() => navigate("/dashboard/assets/inactive")}>
+                    <div className="flex items-start justify-between">
                         <div>
-                            <Typography variant="small" className="font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider text-xs mb-2">
-                                In Stock
-                            </Typography>
-                            <Typography variant="h3" className="font-bold text-gray-900 dark:text-white">
-                                <AnimatedCounter value={inStockAssets} />
-                            </Typography>
-                            <Typography variant="small" className="text-gray-500 dark:text-gray-500">
-                                Available for assignment
-                            </Typography>
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-1">Inactive / Locked</p>
+                            <p className="text-3xl font-extrabold text-gray-900 dark:text-white">
+                                {loading ? "—" : <AnimatedCounter value={stats.inactive} />}
+                            </p>
+                            <p className="text-xs font-semibold group-hover:underline mt-0.5" style={{ color: COLORS.info }}>View inactive →</p>
                         </div>
-                        <div className="h-14 w-14 rounded-xl flex items-center justify-center" style={{ backgroundColor: `${COLORS.info}15` }}>
-                            <ArchiveBoxIcon className="h-7 w-7" style={{ color: COLORS.info }} />
+                        <div className="h-12 w-12 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105" style={{ background: `${COLORS.info}15` }}>
+                            <ArchiveBoxIcon className="h-6 w-6" style={{ color: COLORS.info }} />
                         </div>
                     </div>
+                    <div className="absolute bottom-0 left-0 h-0.5 w-full" style={{ background: `linear-gradient(90deg, ${COLORS.info}, transparent)` }} />
                 </GlassCard>
 
-                {/* Warranty Health */}
-                <GlassCard glowColor={COLORS.warning} className={`p-6 transition-all duration-700 delay-400 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
-                    <div className="flex items-center justify-between">
+                {/* BitLocker */}
+                <GlassCard glowColor={COLORS.warning} className="p-5 cursor-pointer group hover:shadow-md transition-all"
+                    onClick={() => setFilterTab("bitlocker")}>
+                    <div className="flex items-start justify-between">
                         <div>
-                            <Typography variant="small" className="font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider text-xs mb-2">
-                                Warranty Health
-                            </Typography>
-                            <Typography variant="h3" className="font-bold text-gray-900 dark:text-white">
-                                <AnimatedCounter value={warrantyHealth} />%
-                            </Typography>
-                            <Typography variant="small" className="text-gray-500 dark:text-gray-500">
-                                Assets under warranty
-                            </Typography>
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500 mb-1">BitLocker</p>
+                            <p className="text-3xl font-extrabold text-gray-900 dark:text-white">
+                                {loading ? "—" : <AnimatedCounter value={stats.bitlocker} />}
+                            </p>
+                            <p className="text-xs font-semibold group-hover:underline mt-0.5" style={{ color: COLORS.warning }}>View encrypted →</p>
                         </div>
-                        <div className="relative w-20 h-20">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
-                                    <Pie data={[{ value: warrantyHealth, fill: COLORS.warning }, { value: 100 - warrantyHealth, fill: `${COLORS.warning}20` }]}
-                                        cx="50%" cy="50%" innerRadius={28} outerRadius={36} startAngle={90} endAngle={-270} dataKey="value" stroke="none">
-                                        <Cell fill={COLORS.warning} />
-                                        <Cell fill={`${COLORS.warning}20`} />
-                                    </Pie>
-                                </PieChart>
-                            </ResponsiveContainer>
-                            <div className="absolute inset-0 flex items-center justify-center">
-                                <ShieldCheckIcon className="w-6 h-6" style={{ color: COLORS.warning }} />
-                            </div>
+                        <div className="h-12 w-12 rounded-xl flex items-center justify-center shrink-0 transition-transform group-hover:scale-105" style={{ background: `${COLORS.warning}15` }}>
+                            <LockClosedIcon className="h-6 w-6" style={{ color: COLORS.warning }} />
                         </div>
                     </div>
+                    <div className="absolute bottom-0 left-0 h-0.5 w-full" style={{ background: `linear-gradient(90deg, ${COLORS.warning}, transparent)` }} />
                 </GlassCard>
             </div>
 
-            {/* Charts Section */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Asset Status Distribution */}
-                <GlassCard glowColor={COLORS.primary} className={`p-6 transition-all duration-700 delay-500 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
-                    <div className="flex items-center gap-2 mb-6">
-                        <div className="w-1 h-5 rounded-full" style={{ backgroundColor: COLORS.primary }} />
-                        <Typography variant="h6" className="font-bold text-gray-900 dark:text-white">
-                            Asset Status Distribution
-                        </Typography>
+            {/* Charts */}
+            <div className={`grid grid-cols-1 lg:grid-cols-2 gap-6 transition-all duration-500 delay-200 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
+                <GlassCard glowColor={COLORS.primary} className="p-6">
+                    <div className="flex items-center gap-2 mb-5">
+                        <span className="w-1 h-5 rounded-full inline-block" style={{ background: COLORS.primary }} />
+                        <Typography variant="h6" className="font-bold text-gray-900 dark:text-white">Status Distribution</Typography>
+                        {selectedCompany && <span className="text-xs text-gray-400 ml-1">— {selectedCompany.displayName}</span>}
                     </div>
-                    <div className="h-[250px]">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <PieChart>
-                                <Pie data={statusData} cx="50%" cy="50%" innerRadius={60} outerRadius={90} paddingAngle={3} dataKey="value">
-                                    {statusData.map((entry, index) => (
-                                        <Cell key={`cell-${index}`} fill={entry.color} stroke="rgba(255,255,255,0.1)" strokeWidth={2} />
-                                    ))}
-                                </Pie>
-                                <RechartsTooltip content={<CustomTooltip />} />
-                                <Legend verticalAlign="bottom" height={36} iconType="circle"
-                                    formatter={(value) => <span className="text-gray-600 dark:text-gray-400 text-xs">{value}</span>} />
-                            </PieChart>
-                        </ResponsiveContainer>
+                    <div className="h-[220px]">
+                        {statusData.length > 0 ? (
+                            <ResponsiveContainer width="100%" height="100%">
+                                <PieChart>
+                                    <Pie data={statusData} cx="50%" cy="50%" innerRadius={55} outerRadius={85} paddingAngle={4} dataKey="value">
+                                        {statusData.map((e, i) => <Cell key={i} fill={e.color} strokeWidth={0} />)}
+                                    </Pie>
+                                    <RechartsTooltip content={<ChartTip />} />
+                                    <Legend verticalAlign="bottom" height={32} iconType="circle"
+                                        formatter={v => <span className="text-xs text-gray-500 dark:text-gray-400">{v}</span>} />
+                                </PieChart>
+                            </ResponsiveContainer>
+                        ) : (
+                            <div className="h-full flex items-center justify-center text-gray-400 text-sm">No data</div>
+                        )}
                     </div>
                 </GlassCard>
 
-                {/* Assets by Type */}
-                <GlassCard glowColor={COLORS.purple} className={`p-6 transition-all duration-700 delay-600 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
-                    <div className="flex items-center gap-2 mb-6">
-                        <div className="w-1 h-5 rounded-full" style={{ backgroundColor: COLORS.purple }} />
-                        <Typography variant="h6" className="font-bold text-gray-900 dark:text-white">
-                            Assets by Type
-                        </Typography>
+                <GlassCard glowColor={COLORS.purple} className="p-6">
+                    <div className="flex items-center gap-2 mb-5">
+                        <span className="w-1 h-5 rounded-full inline-block" style={{ background: COLORS.purple }} />
+                        <Typography variant="h6" className="font-bold text-gray-900 dark:text-white">Assets by Type</Typography>
+                        {selectedCompany && <span className="text-xs text-gray-400 ml-1">— {selectedCompany.displayName}</span>}
                     </div>
-                    <div className="h-[250px]">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={typeData}>
-                                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148, 163, 184, 0.2)" />
-                                <XAxis dataKey="name" stroke="rgba(100, 116, 139, 0.6)" fontSize={12} tickLine={false} />
-                                <YAxis stroke="rgba(100, 116, 139, 0.6)" fontSize={12} tickLine={false} axisLine={false} />
-                                <RechartsTooltip content={<CustomTooltip />} />
-                                <Bar dataKey="value" name="Count" radius={[4, 4, 0, 0]}>
-                                    {typeData.map((entry, index) => (
-                                        <Cell key={`cell-${index}`} fill={entry.color} />
-                                    ))}
-                                </Bar>
-                            </BarChart>
-                        </ResponsiveContainer>
+                    <div className="h-[220px]">
+                        {typeData.length > 0 ? (
+                            <ResponsiveContainer width="100%" height="100%">
+                                <BarChart data={typeData} barSize={36}>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.15)" vertical={false} />
+                                    <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} tickLine={false} axisLine={false} />
+                                    <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                                    <RechartsTooltip content={<ChartTip />} />
+                                    <Bar dataKey="value" name="Count" radius={[6, 6, 0, 0]}>
+                                        {typeData.map((e, i) => <Cell key={i} fill={e.color} />)}
+                                    </Bar>
+                                </BarChart>
+                            </ResponsiveContainer>
+                        ) : (
+                            <div className="h-full flex items-center justify-center text-gray-400 text-sm">No data</div>
+                        )}
                     </div>
                 </GlassCard>
             </div>
 
             {/* Inventory Table */}
-            <GlassCard glowColor={COLORS.primary} className={`transition-all duration-700 delay-700 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
-                <div className="p-6 border-b border-gray-200 dark:border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                        <div className="p-2 rounded-lg" style={{ backgroundColor: `${COLORS.primary}15` }}>
-                            <ComputerDesktopIcon className="h-6 w-6" style={{ color: COLORS.primary }} />
+            <GlassCard id="asset-table-section" glowColor={COLORS.primary}
+                className={`transition-all duration-500 delay-300 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
+
+                {/* Table header */}
+                <div className="px-6 pt-5 pb-4 border-b border-gray-100 dark:border-gray-800">
+                    <div className="flex items-center justify-between mb-4">
+                        <div className="flex items-center gap-3">
+                            <div className="p-2 rounded-lg" style={{ background: `${COLORS.primary}15` }}>
+                                <ComputerDesktopIcon className="h-5 w-5" style={{ color: COLORS.primary }} />
+                            </div>
+                            <div>
+                                <Typography variant="h6" className="font-bold text-gray-900 dark:text-white">Hardware Inventory</Typography>
+                                <Typography variant="small" className="text-gray-400 dark:text-gray-500">
+                                    {loading ? "Loading…" : `${tableAssets.length} of ${stats.total} asset${stats.total !== 1 ? "s" : ""}${selectedCompany ? ` — ${selectedCompany.displayName}` : ""}`}
+                                </Typography>
+                            </div>
                         </div>
-                        <div>
-                            <Typography variant="h6" className="font-bold text-gray-900 dark:text-white">
-                                Hardware Inventory
-                            </Typography>
-                            <Typography variant="small" className="text-gray-500 dark:text-gray-400">
-                                {filteredAssets.length} total records
-                            </Typography>
-                        </div>
+                        {hasFilters && (
+                            <button onClick={clearFilters}
+                                className="flex items-center gap-1 text-xs font-semibold text-red-500 hover:text-red-700 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 px-3 py-1.5 rounded-xl transition-colors">
+                                <XMarkIcon className="h-3.5 w-3.5" /> Clear filters
+                            </button>
+                        )}
                     </div>
-                    <div className="flex items-center gap-3 w-full sm:w-auto">
-                        <select
-                            className="text-xs font-bold border border-gray-200 dark:border-gray-700 rounded-lg p-2 bg-white dark:bg-gray-800 dark:text-white outline-none focus:border-blue-500 transition-all"
-                            value={sortBy}
-                            onChange={(e) => setSortBy(e.target.value)}
-                        >
-                            <option value="id">Sort by ID</option>
-                            <option value="name">Sort by Name</option>
-                            <option value="status">Sort by Status</option>
-                        </select>
-                        <div className="w-full sm:w-72">
-                            <Input
-                                label="Search assets..."
-                                icon={<MagnifyingGlassIcon className="h-5 w-5" />}
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                className="dark:text-white"
+
+                    {/* Activity tabs */}
+                    <div className="flex gap-2 flex-wrap mb-4">
+                        {[
+                            { value: "all",       label: `All (${stats.total})` },
+                            { value: "active",    label: `Active (${stats.active})` },
+                            { value: "inactive",  label: `Inactive (${stats.inactive})` },
+                            { value: "bitlocker", label: `BitLocker (${stats.bitlocker})` },
+                        ].map(tab => (
+                            <button key={tab.value}
+                                onClick={() => {
+                                    setSearchParams(tab.value === "all" ? {} : { filter: tab.value }, { replace: true });
+                                }}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition-all ${
+                                    filterTab === tab.value
+                                        ? "bg-[#207ba7] text-white shadow-sm"
+                                        : "bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700"
+                                }`}>
+                                {tab.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    {/* Advanced filter row */}
+                    <div className="flex flex-wrap gap-3 items-end">
+                        {/* Search */}
+                        <div className="flex-1 min-w-[180px] max-w-xs">
+                            <div className="relative">
+                                <MagnifyingGlassIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+                                <input
+                                    type="text"
+                                    placeholder="Search hostname, tag, user…"
+                                    value={searchTerm}
+                                    onChange={e => setSearchTerm(e.target.value)}
+                                    className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 outline-none focus:border-[#207ba7] transition-colors"
+                                />
+                            </div>
+                        </div>
+
+                        {/* User filter */}
+                        <div className="relative min-w-[160px]">
+                            <UserIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+                            <select
+                                value={userFilter}
+                                onChange={e => setUserFilter(e.target.value)}
+                                className="w-full pl-9 pr-8 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white outline-none focus:border-[#207ba7] transition-colors appearance-none"
+                            >
+                                <option value="">All users</option>
+                                {uniqueUsers.map(u => <option key={u} value={u}>{u}</option>)}
+                            </select>
+                        </div>
+
+                        {/* Date from */}
+                        <div className="relative min-w-[140px]">
+                            <CalendarDaysIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+                            <input
+                                type="date"
+                                value={dateFrom}
+                                onChange={e => setDateFrom(e.target.value)}
+                                title="Last sync — from"
+                                className="w-full pl-9 pr-2 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white outline-none focus:border-[#207ba7] transition-colors"
                             />
                         </div>
+
+                        {/* Date to */}
+                        <div className="relative min-w-[140px]">
+                            <CalendarDaysIcon className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400 pointer-events-none" />
+                            <input
+                                type="date"
+                                value={dateTo}
+                                onChange={e => setDateTo(e.target.value)}
+                                title="Last sync — to"
+                                className="w-full pl-9 pr-2 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white outline-none focus:border-[#207ba7] transition-colors"
+                            />
+                        </div>
+
+                        {/* Sort */}
+                        <select
+                            value={sortBy}
+                            onChange={e => setSortBy(e.target.value)}
+                            className="py-2 px-3 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white outline-none focus:border-[#207ba7] transition-colors"
+                        >
+                            <option value="id">Sort: ID</option>
+                            <option value="name">Sort: Name</option>
+                            <option value="status">Sort: Status</option>
+                            <option value="user">Sort: User</option>
+                            <option value="date">Sort: Last Sync</option>
+                        </select>
                     </div>
                 </div>
+
+                {/* Table */}
                 <div className="overflow-x-auto">
-                    <table className="w-full min-w-[800px]">
+                    <table className="w-full min-w-[820px]">
                         <thead>
-                            <tr className="bg-gray-50/50 dark:bg-gray-800/50">
-                                {["Asset ID", "Model/Name", "Assigned To", "Status", "Health", "Last Sync", "Actions"].map((el) => (
-                                    <th key={el} className="border-b border-gray-200 dark:border-white/10 py-3 px-6 text-left">
-                                        <Typography variant="small" className="text-[10px] font-bold uppercase text-gray-400 dark:text-gray-500">
-                                            {el}
-                                        </Typography>
+                            <tr className="bg-gray-50/60 dark:bg-gray-800/50">
+                                {["Asset ID", "Model / Name", "Assigned To", "Status", "Type", "Last Sync", "Actions"].map(h => (
+                                    <th key={h} className="border-b border-gray-200 dark:border-gray-800 py-3 px-5 text-left">
+                                        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">{h}</span>
                                     </th>
                                 ))}
                             </tr>
                         </thead>
                         <tbody>
                             {loading ? (
-                                <tr>
-                                    <td colSpan="7" className="py-10 text-center">
-                                        <div className="flex flex-col items-center gap-2">
-                                            <div className="h-8 w-8 border-4 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
-                                            <Typography variant="small" className="font-medium text-gray-400">Loading assets...</Typography>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ) : filteredAssets.length === 0 ? (
-                                <tr>
-                                    <td colSpan="7" className="py-10 text-center">
-                                        <Typography variant="small" className="font-medium text-gray-400">No assets found</Typography>
-                                    </td>
-                                </tr>
-                            ) : (
-                                filteredAssets.map((asset, key) => {
-                                    const { id, assetTag, hostname, manufacturer, model, assetTypeDisplayName, assignedUserName, statusDisplayName, battery, lastSyncDate } = asset;
-                                    const className = `py-4 px-6 ${key === filteredAssets.length - 1 ? "" : "border-b border-gray-200 dark:border-white/10"}`;
-                                    return (
-                                        <tr key={id} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/20 transition-colors group">
-                                            <td className={className}>
-                                                <Typography variant="small" className="font-bold text-blue-600 dark:text-blue-400">{assetTag}</Typography>
-                                            </td>
-                                            <td className={className}>
-                                                <div className="flex flex-col">
-                                                    <Typography variant="small" className="font-bold dark:text-white">{hostname || 'N/A'}</Typography>
-                                                    <Typography className="text-[10px] text-gray-400">{manufacturer || ''} {model || ''}</Typography>
+                                <tr><td colSpan="7" className="py-14 text-center">
+                                    <div className="flex flex-col items-center gap-2">
+                                        <div className="h-8 w-8 border-4 border-blue-300 border-t-blue-600 rounded-full animate-spin" />
+                                        <span className="text-sm text-gray-400">Loading assets…</span>
+                                    </div>
+                                </td></tr>
+                            ) : tableAssets.length === 0 ? (
+                                <tr><td colSpan="7" className="py-14 text-center">
+                                    <div className="flex flex-col items-center gap-3">
+                                        <ComputerDesktopIcon className="h-10 w-10 text-gray-200 dark:text-gray-700" />
+                                        <p className="text-sm text-gray-400">No assets match the current filters</p>
+                                        {hasFilters && (
+                                            <button onClick={clearFilters} className="text-xs font-semibold text-blue-500 hover:underline">Clear filters</button>
+                                        )}
+                                    </div>
+                                </td></tr>
+                            ) : tableAssets.map((asset, idx) => {
+                                const { id, assetTag, hostname, manufacturer, model, assetTypeDisplayName, assignedUserName, statusDisplayName, lastSyncDate } = asset;
+                                const isLast = idx === tableAssets.length - 1;
+                                const td = `py-3.5 px-5 ${isLast ? "" : "border-b border-gray-100 dark:border-gray-800/60"}`;
+                                const isConfirming = confirmDeleteId === id;
+                                const initials = (assignedUserName || "U").split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
+                                return (
+                                    <tr key={id} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/30 transition-colors group">
+                                        <td className={td}>
+                                            <span className="text-sm font-bold text-blue-600 dark:text-blue-400">{assetTag || "—"}</span>
+                                        </td>
+                                        <td className={td}>
+                                            <p className="text-sm font-semibold text-gray-900 dark:text-white">{hostname || "N/A"}</p>
+                                            <p className="text-[11px] text-gray-400">{[manufacturer, model].filter(Boolean).join(" ") || "—"}</p>
+                                        </td>
+                                        <td className={td}>
+                                            <div className="flex items-center gap-2">
+                                                <div className="h-7 w-7 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center text-[10px] font-bold text-gray-500 dark:text-gray-300 shrink-0">
+                                                    {initials}
                                                 </div>
-                                            </td>
-                                            <td className={className}>
-                                                <div className="flex items-center gap-2">
-                                                    <Avatar src={`https://ui-avatars.com/api/?name=${assignedUserName || 'Unassigned'}&background=random`} size="xs" variant="circular" />
-                                                    <Typography variant="small" className="font-medium dark:text-gray-300">{assignedUserName || 'Unassigned'}</Typography>
-                                                </div>
-                                            </td>
-                                            <td className={className}>
-                                                <Chip variant="ghost" size="sm" color={statusDisplayName === "Deployed" ? "blue" : statusDisplayName === "In Stock" ? "green" : "orange"} value={statusDisplayName || 'Unknown'} className="w-fit font-medium" />
-                                            </td>
-                                            <td className={className}>
+                                                <span className="text-sm text-gray-700 dark:text-gray-300">{assignedUserName || "Unassigned"}</span>
+                                            </div>
+                                        </td>
+                                        <td className={td}>
+                                            <StatusBadge status={statusDisplayName} />
+                                        </td>
+                                        <td className={td}>
+                                            <span className="text-sm text-gray-500 dark:text-gray-400">{assetTypeDisplayName || "—"}</span>
+                                        </td>
+                                        <td className={td}>
+                                            <div className="flex items-center gap-1.5">
+                                                <ClockIcon className="h-3.5 w-3.5 text-gray-300 shrink-0" />
+                                                <span className="text-xs text-gray-500">
+                                                    {lastSyncDate ? new Date(lastSyncDate).toLocaleDateString() : "Never"}
+                                                </span>
+                                            </div>
+                                        </td>
+                                        <td className={td}>
+                                            {isConfirming ? (
                                                 <div className="flex items-center gap-1.5">
-                                                    <div className={`h-2 w-2 rounded-full ${battery?.healthPercentage >= 80 ? 'bg-green-500' : 'bg-orange-500'}`} />
-                                                    <Typography variant="small" className="text-xs dark:text-gray-400">{battery ? `${battery.healthPercentage}%` : 'N/A'}</Typography>
+                                                    <span className="text-xs text-red-500 font-medium">Delete?</span>
+                                                    <button disabled={deletingId === id} onClick={() => handleDelete(id)}
+                                                        className="text-xs font-bold text-white bg-red-500 hover:bg-red-600 px-2 py-1 rounded-lg disabled:opacity-50">
+                                                        {deletingId === id ? "…" : "Yes"}
+                                                    </button>
+                                                    <button onClick={() => setConfirmDeleteId(null)}
+                                                        className="text-xs text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800 px-2 py-1 rounded-lg">
+                                                        No
+                                                    </button>
                                                 </div>
-                                            </td>
-                                            <td className={className}>
-                                                <div className="flex items-center gap-2">
-                                                    <ClockIcon className="h-3.5 w-3.5 text-gray-300" />
-                                                    <Typography variant="small" className="text-xs text-gray-500">{lastSyncDate ? new Date(lastSyncDate).toLocaleDateString() : 'Never'}</Typography>
-                                                </div>
-                                            </td>
-                                            <td className={className}>
-                                                <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                    <Tooltip content="View Details">
-                                                        <IconButton variant="text" size="sm" className="dark:text-gray-400" onClick={() => handleViewDetails(asset)}>
+                                            ) : (
+                                                <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                    <Tooltip content="View">
+                                                        <IconButton variant="text" size="sm" className="text-gray-400 hover:text-blue-600"
+                                                            onClick={() => navigate(`/dashboard/assets/${id}`)}>
                                                             <EyeIcon className="h-4 w-4" />
                                                         </IconButton>
                                                     </Tooltip>
-                                                    <IconButton variant="text" size="sm" className="dark:text-gray-400" onClick={() => handleOpenModal(asset)}>
-                                                        <PencilIcon className="h-4 w-4" />
-                                                    </IconButton>
-                                                    <IconButton variant="text" size="sm" color="red" onClick={() => handleDelete(id)}>
-                                                        <TrashIcon className="h-4 w-4" />
-                                                    </IconButton>
+                                                    <Tooltip content="Edit">
+                                                        <IconButton variant="text" size="sm" className="text-gray-400 hover:text-amber-500"
+                                                            onClick={() => navigate(`/dashboard/assets/${id}/edit`)}>
+                                                            <PencilSquareIcon className="h-4 w-4" />
+                                                        </IconButton>
+                                                    </Tooltip>
+                                                    <Tooltip content="Delete">
+                                                        <IconButton variant="text" size="sm" className="text-gray-400 hover:text-red-500"
+                                                            onClick={() => setConfirmDeleteId(id)}>
+                                                            <TrashIcon className="h-4 w-4" />
+                                                        </IconButton>
+                                                    </Tooltip>
                                                 </div>
-                                            </td>
-                                        </tr>
-                                    );
-                                })
-                            )}
+                                            )}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
                         </tbody>
                     </table>
                 </div>
+
+                {/* Footer */}
+                {!loading && tableAssets.length > 0 && (
+                    <div className="px-5 py-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between">
+                        <span className="text-xs text-gray-400">
+                            Showing <span className="font-semibold text-gray-600 dark:text-gray-300">{tableAssets.length}</span> asset{tableAssets.length !== 1 ? "s" : ""}
+                        </span>
+                        {hasFilters && (
+                            <button onClick={clearFilters} className="text-xs font-semibold text-blue-500 hover:underline">
+                                Clear all filters
+                            </button>
+                        )}
+                    </div>
+                )}
             </GlassCard>
-
-            {/* Asset Detail Modal */}
-            <Dialog open={isDetailModalOpen} handler={() => setIsDetailModalOpen(false)} size="xl" className="dark:bg-black dark:border dark:border-white/10">
-                <DialogHeader className="p-0">
-                    <div className="w-full bg-white dark:bg-gray-900 border-b border-gray-100 dark:border-white/10 px-6 py-4 flex justify-between items-center">
-                        <div className="flex items-center gap-4">
-                            <div className="p-2 bg-blue-50 dark:bg-blue-900/40 rounded-lg">
-                                <ComputerDesktopIcon className="h-6 w-6 text-blue-600 dark:text-blue-400" />
-                            </div>
-                            <div>
-                                <Typography variant="h6" className="dark:text-white">{selectedAsset?.hostname}</Typography>
-                                <Typography variant="small" className="text-gray-500">{selectedAsset?.manufacturer} &bull; {selectedAsset?.assignedUserName || "Unassigned"}</Typography>
-                            </div>
-                        </div>
-                        <IconButton variant="text" onClick={() => setIsDetailModalOpen(false)}>
-                            <XMarkIcon className="h-5 w-5 dark:text-white" />
-                        </IconButton>
-                    </div>
-                </DialogHeader>
-                <DialogBody className="p-0 max-h-[80vh] overflow-y-auto bg-gray-50 dark:bg-black">
-                    {loadingDetail ? (
-                        <div className="flex h-96 items-center justify-center">
-                            <Spinner className="h-12 w-12" />
-                        </div>
-                    ) : (
-                        <div className="p-6 space-y-6">
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <Card className="shadow-none border border-gray-200 dark:border-white/10 dark:bg-gray-900">
-                                    <CardBody className="p-4 text-center">
-                                        <Typography variant="small" className="font-bold text-gray-400 uppercase">CPU Usage</Typography>
-                                        <Typography variant="h4" className="dark:text-white mt-2">{detailAsset?.cpuUsage || 0}%</Typography>
-                                    </CardBody>
-                                </Card>
-                                <Card className="shadow-none border border-gray-200 dark:border-white/10 dark:bg-gray-900">
-                                    <CardBody className="p-4 text-center">
-                                        <Typography variant="small" className="font-bold text-gray-400 uppercase">Memory</Typography>
-                                        <Typography variant="h4" className="dark:text-white mt-2">{detailAsset?.memoryUsage || 0}%</Typography>
-                                    </CardBody>
-                                </Card>
-                                <Card className="shadow-none border border-gray-200 dark:border-white/10 dark:bg-gray-900">
-                                    <CardBody className="p-4 text-center">
-                                        <Typography variant="small" className="font-bold text-gray-400 uppercase">Disk</Typography>
-                                        <Typography variant="h4" className="dark:text-white mt-2">{detailAsset?.diskUsage || 0}%</Typography>
-                                    </CardBody>
-                                </Card>
-                            </div>
-                            <div className="flex justify-end">
-                                <Button variant="outlined" color="blue" className="flex items-center gap-2" onClick={handleRunDiagnostics} disabled={runningScript}>
-                                    {runningScript ? <Spinner className="h-4 w-4" /> : <CommandLineIcon className="h-4 w-4" />}
-                                    Run Diagnostics
-                                </Button>
-                            </div>
-                        </div>
-                    )}
-                </DialogBody>
-            </Dialog>
-
-            {/* Add/Edit Asset Modal */}
-            <Dialog open={isModalOpen} handler={() => setIsModalOpen(false)} className="dark:bg-gray-900">
-                <DialogHeader className="dark:text-white">{selectedAsset ? "Edit Asset" : "Add New Asset"}</DialogHeader>
-                <DialogBody className="flex flex-col gap-4">
-                    <Input label="Name" value={formData.name} onChange={(e) => setFormData({ ...formData, name: e.target.value })} className="dark:text-white" />
-                    <Input label="Type" value={formData.type} onChange={(e) => setFormData({ ...formData, type: e.target.value })} className="dark:text-white" />
-                    <div className="flex gap-2">
-                        <Input label="User" value={formData.user} onChange={(e) => setFormData({ ...formData, user: e.target.value })} className="dark:text-white flex-1" />
-                        <Button size="sm" onClick={handleLookupUser} disabled={searchingUser} className="bg-blue-500">
-                            {searchingUser ? <Spinner className="h-4 w-4" /> : <MagnifyingGlassIcon className="h-4 w-4" />}
-                        </Button>
-                    </div>
-                </DialogBody>
-                <DialogFooter>
-                    <Button variant="text" color="red" onClick={() => setIsModalOpen(false)} className="mr-1">Cancel</Button>
-                    <Button variant="gradient" className="bg-[#1a6386]" onClick={handleSave}>Save</Button>
-                </DialogFooter>
-            </Dialog>
         </div>
     );
 }

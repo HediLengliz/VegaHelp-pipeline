@@ -68,6 +68,16 @@ function getGaugeColor(percent) {
 function AnimatedCounter({ value, duration = 1200, suffix = "", decimals = 0 }) {
   const [count, setCount] = useState(0);
   useEffect(() => {
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (prefersReducedMotion) {
+      setCount(parseFloat(Number(value || 0).toFixed(decimals)));
+      return;
+    }
+
     let startTime;
     let frame;
     const animate = (ts) => {
@@ -223,7 +233,7 @@ export function MyDevice() {
     asset, summary, diskDetails, liveMetrics,
     software, softwareCount, lastUpdated,
     loading, error, refresh,
-  } = useAssetMonitor(assetId, 5000);
+  } = useAssetMonitor(assetId, 5000, { triggerLiveMetricsOnLoad: true });
 
   const [softwareSearch, setSoftwareSearch] = useState("");
   const [isRefreshing, setIsRefreshing] = useState(false);

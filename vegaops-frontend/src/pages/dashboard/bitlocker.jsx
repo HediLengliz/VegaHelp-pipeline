@@ -1,24 +1,24 @@
 import { useAuth } from "@/contexts/AuthContext";
+import { useCompany } from "@/contexts/CompanyContext";
 import { assetService } from "@/services/assetService";
 import { bitlockerService } from "@/services/bitlockerService";
+import { companyService } from "@/services/companyService";
 import { useEffect, useState, useCallback } from "react";
 import {
-    Spinner, Typography, Button, Card, CardHeader, CardBody,
-    Input, Chip, Tooltip, IconButton, Dialog, DialogHeader,
+    Spinner, Typography, Button, Input, Chip, Tooltip, IconButton, Dialog, DialogHeader,
     DialogBody, DialogFooter
 } from "@material-tailwind/react";
 import {
     ShieldCheckIcon, DocumentTextIcon, ComputerDesktopIcon,
     MagnifyingGlassIcon, CheckIcon, ClipboardIcon, EyeIcon,
-    XMarkIcon, LockClosedIcon, ArrowPathIcon, KeyIcon,
-    ChartPieIcon, ExclamationTriangleIcon, CheckCircleIcon,
-    ServerIcon
+    XMarkIcon, LockClosedIcon, KeyIcon,
+    ChartPieIcon, ExclamationTriangleIcon, LockOpenIcon,
+    ServerIcon, QuestionMarkCircleIcon, BuildingOfficeIcon
 } from "@heroicons/react/24/outline";
-import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "react-hot-toast";
 import {
     PieChart, Pie, Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis,
-    CartesianGrid, Tooltip as RechartsTooltip, Legend, AreaChart, Area
+    CartesianGrid, Tooltip as RechartsTooltip, Legend
 } from "recharts";
 
 // Brand Colors
@@ -37,33 +37,40 @@ const CHART_COLORS = [COLORS.success, COLORS.danger, COLORS.warning, COLORS.info
 
 // Animated Counter Component
 function AnimatedCounter({ value, duration = 1500 }) {
-    const [count, setCount] = useState(0);
-    useEffect(() => {
-        let startTime;
-        let animationFrame;
-        const animate = (timestamp) => {
-            if (!startTime) startTime = timestamp;
-            const progress = Math.min((timestamp - startTime) / duration, 1);
-            const easeOutQuart = 1 - Math.pow(1 - progress, 4);
-            setCount(Math.floor(easeOutQuart * value));
-            if (progress < 1) animationFrame = requestAnimationFrame(animate);
-        };
-        animationFrame = requestAnimationFrame(animate);
-        return () => cancelAnimationFrame(animationFrame);
-    }, [value, duration]);
-    return <span>{count}</span>;
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (prefersReducedMotion) {
+      setCount(value);
+      return;
+    }
+
+    let startTime;
+    let animationFrame;
+    const animate = (timestamp) => {
+      if (!startTime) startTime = timestamp;
+      const progress = Math.min((timestamp - startTime) / duration, 1);
+      const easeOutQuart = 1 - Math.pow(1 - progress, 4);
+      setCount(Math.floor(easeOutQuart * value));
+      if (progress < 1) animationFrame = requestAnimationFrame(animate);
+    };
+    animationFrame = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(animationFrame);
+  }, [value, duration]);
+  return <span>{count}</span>;
 }
 
-// Glass Card Component
-function GlassCard({ children, className = "", glowColor = COLORS.primary }) {
+// Lightweight Card Component (no backdrop-blur)
+function GlassCard({ children, className = "" }) {
     return (
-        <div className={`relative overflow-hidden rounded-2xl backdrop-blur-xl 
-            bg-white dark:bg-gray-900/60 
-            border border-gray-200 dark:border-white/10 
-            shadow-lg dark:shadow-2xl ${className}`}
-            style={{ boxShadow: `0 0 40px -10px ${glowColor}15, 0 4px 6px -1px rgba(0, 0, 0, 0.1)` }}>
-            <div className="absolute inset-0 opacity-10 dark:opacity-30 pointer-events-none"
-                style={{ background: `linear-gradient(135deg, ${glowColor}08 0%, transparent 50%, ${glowColor}04 100%)` }} />
+        <div className={`relative overflow-hidden rounded-2xl
+            bg-white dark:bg-gray-900
+            border border-gray-200 dark:border-gray-800
+            shadow-lg ${className}`}>
             {children}
         </div>
     );
@@ -73,7 +80,7 @@ function GlassCard({ children, className = "", glowColor = COLORS.primary }) {
 function CustomTooltip({ active, payload, label }) {
     if (active && payload && payload.length) {
         return (
-            <div className="backdrop-blur-xl bg-white dark:bg-gray-900/90 border border-gray-200 dark:border-white/10 rounded-lg p-3 shadow-xl">
+            <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg p-3 shadow-xl">
                 {label && <Typography variant="small" className="text-gray-500 dark:text-gray-400 mb-1">{label}</Typography>}
                 {payload.map((entry, index) => (
                     <div key={index} className="flex items-center gap-2">
@@ -91,16 +98,21 @@ function CustomTooltip({ active, payload, label }) {
 
 export function Bitlocker() {
     const { user } = useAuth();
+    const { selectedCompany, clearCompany } = useCompany();
     const [sortBy, setSortBy] = useState("machine");
     const [userAssets, setUserAssets] = useState([]);
     const [allAssets, setAllAssets] = useState([]);
+    const [companyUsers, setCompanyUsers] = useState([]);
+    const [loadingCompanyUsers, setLoadingCompanyUsers] = useState(false);
     const [stats, setStats] = useState(null);
     const [blStats, setBlStats] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [refreshing, setRefreshing] = useState(false);
     const [enabling, setEnabling] = useState(null);
+    const [disabling, setDisabling] = useState(null);
+    const [checkingKey, setCheckingKey] = useState(null);
     const [searchTerm, setSearchTerm] = useState("");
     const [searchResult, setSearchResult] = useState(null);
+    const [searchingStatus, setSearchingStatus] = useState(false);
     const [copied, setCopied] = useState(false);
     const [selectedDevice, setSelectedDevice] = useState(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -110,32 +122,27 @@ export function Bitlocker() {
         setMounted(true);
     }, []);
 
-    const fetchData = useCallback(async (showRefreshing = false) => {
-        if (showRefreshing) setRefreshing(true);
+    const fetchData = useCallback(async () => {
         try {
             const [statsData, blStatsData, allAssetsData] = await Promise.allSettled([
                 assetService.getStats(),
                 bitlockerService.getStats(),
-                assetService.getAllAssets(0, 50)
+                assetService.getAllAssets(0, 500)
             ]);
-            
+
             if (statsData.status === 'fulfilled') setStats(statsData.value);
             if (blStatsData.status === 'fulfilled') setBlStats(blStatsData.value);
             if (allAssetsData.status === 'fulfilled') setAllAssets(allAssetsData.value.content || []);
 
-            // Try to fetch user assets, but don't fail if 403
             if (user?.id) {
                 try {
                     const userAssetsData = await assetService.getAssetsByUser(user.id);
                     setUserAssets(userAssetsData.content || []);
                 } catch (userError) {
-                    if (userError.response?.status === 403) {
-                        console.warn("Access denied to user assets - using all assets view");
-                        setUserAssets([]);
-                    } else {
+                    if (userError.response?.status !== 403) {
                         console.warn("Could not load user assets:", userError);
-                        setUserAssets([]);
                     }
+                    setUserAssets([]);
                 }
             }
         } catch (error) {
@@ -143,13 +150,33 @@ export function Bitlocker() {
             toast.error("Failed to load dashboard data");
         } finally {
             setLoading(false);
-            if (showRefreshing) setRefreshing(false);
         }
     }, [user?.id]);
 
     useEffect(() => {
         fetchData();
     }, [fetchData]);
+
+    // Auto-refresh every 30 seconds
+    useEffect(() => {
+        const interval = setInterval(() => {
+            fetchData();
+        }, 30000);
+        return () => clearInterval(interval);
+    }, [fetchData]);
+
+    // Fetch company users when selectedCompany changes
+    useEffect(() => {
+        if (!selectedCompany?.id) {
+            setCompanyUsers([]);
+            return;
+        }
+        setLoadingCompanyUsers(true);
+        companyService.getCompanyUsers(selectedCompany.id)
+            .then(res => setCompanyUsers(res.data || []))
+            .catch(() => setCompanyUsers([]))
+            .finally(() => setLoadingCompanyUsers(false));
+    }, [selectedCompany?.id]);
 
     const handleEnableBitLocker = async (asset) => {
         if (!confirm(`Enable BitLocker on ${asset.hostname}? This will encrypt drive C:.`)) return;
@@ -170,44 +197,108 @@ export function Bitlocker() {
         }
     };
 
+    const handleDisableBitLocker = async (asset) => {
+        if (!confirm(`Disable BitLocker on ${asset.hostname}? This will decrypt drive C:.`)) return;
+        setDisabling(asset.id);
+        const tid = toast.loading(`Disabling BitLocker on ${asset.hostname}...`);
+        try {
+            const result = await bitlockerService.disableBitLocker(asset.hostname);
+            if (result.success) {
+                toast.success(result.activityId ? `BitLocker disabled. Activity ID: ${result.activityId}` : "BitLocker disable command sent successfully", { id: tid });
+                setAllAssets(prev => prev.map(a => a.id === asset.id ? { ...a, bitlockerStatus: "UNPROTECTED" } : a));
+            } else {
+                toast.error(result.error || "Failed to disable BitLocker", { id: tid });
+            }
+        } catch (error) {
+            toast.error(error.response?.data?.error || "Failed to disable BitLocker", { id: tid });
+        } finally {
+            setDisabling(null);
+        }
+    };
+
+    const handleCheckKeyExists = async (asset) => {
+        if (!asset.id) return;
+        setCheckingKey(asset.id);
+        try {
+            const result = await bitlockerService.hasKey(asset.id);
+            if (result?.hasKey || result === true) {
+                toast.success(`Recovery key exists for ${asset.hostname}`);
+            } else {
+                toast.error(`No recovery key stored for ${asset.hostname}`);
+            }
+        } catch (error) {
+            toast.error(`Could not check key for ${asset.hostname}`);
+        } finally {
+            setCheckingKey(null);
+        }
+    };
+
     const handleSearch = async (e, manualSearchTerm) => {
         if (e) e.preventDefault();
         const term = manualSearchTerm || searchTerm;
         if (!term?.trim()) return;
 
-        const toastId = toast.loading("Searching for recovery key...");
+        setSearchingStatus(true);
+        setSearchResult(null);
+
+        // Fetch both live status and recovery key in parallel
+        const toastId = toast.loading("Fetching machine status & recovery key...");
         try {
-            const result = await bitlockerService.getBitLockerKeysFromAD(term);
-            if (result.source === "NONE" || result.error) {
-                toast.dismiss(toastId);
+            const [statusResult, keyResult] = await Promise.allSettled([
+                bitlockerService.getBitLockerStatus(term),
+                bitlockerService.getBitLockerKeysFromAD(term),
+            ]);
+
+            const liveStatus = statusResult.status === 'fulfilled' ? statusResult.value : null;
+            const keyData = keyResult.status === 'fulfilled' ? keyResult.value : null;
+
+            const hasKey = keyData && keyData.source !== "NONE" && !keyData.error;
+            const hasStatus = liveStatus && !liveStatus.error;
+
+            if (!hasKey && !hasStatus) {
+                // Try asset search as fallback
                 const searchData = await assetService.searchAssets(term, 0, 1);
                 if (searchData.content?.length > 0) {
+                    const asset = searchData.content[0];
                     setSearchResult({
-                        name: searchData.content[0].assignedUserName || "Unassigned",
-                        email: searchData.content[0].assignedUserEmail || "N/A",
-                        machine: searchData.content[0].hostname,
-                        status: "Off",
-                        lastSync: "N/A",
-                        key: result.error || "No recovery key found"
+                        name: asset.assignedUserName || "Unassigned",
+                        email: asset.assignedUserEmail || "N/A",
+                        machine: asset.hostname,
+                        protectionStatus: asset.bitlockerStatus || "Unknown",
+                        encryptionPercentage: null,
+                        key: keyData?.error || "No recovery key found",
+                        source: "Local Database",
                     });
+                    toast.dismiss(toastId);
+                    toast.error("No live status or key found — showing local data");
+                } else {
+                    toast.dismiss(toastId);
+                    toast.error("Machine not found");
                 }
-                toast.error(result.error || "No recovery key found");
             } else {
                 setSearchResult({
-                    name: result.assetTag || term,
+                    name: liveStatus?.computerName || keyData?.assetTag || term,
                     email: "N/A",
-                    machine: result.computerName || term,
-                    status: "On",
-                    lastSync: result.source === "DATABASE" ? (result.backupDate ? new Date(result.backupDate).toLocaleString() : "N/A") : "Just now",
-                    key: result.recoveryKey,
-                    source: result.source
+                    machine: liveStatus?.computerName || keyData?.computerName || term,
+                    protectionStatus: liveStatus?.protectionStatus || (hasKey ? "Protected" : "Unknown"),
+                    encryptionPercentage: liveStatus?.encryptionPercentage ?? null,
+                    encryptionMethod: liveStatus?.encryptionMethod || null,
+                    volumeStatus: liveStatus?.volumeStatus || null,
+                    key: hasKey ? keyData.recoveryKey : "No recovery key found",
+                    source: hasKey ? keyData.source : (hasStatus ? "Live Status" : "N/A"),
                 });
                 toast.dismiss(toastId);
-                toast.success(`Recovery key retrieved from ${result.source === "DATABASE" ? "database" : "Active Directory"}`);
+                if (hasKey) {
+                    toast.success(`Data retrieved from ${keyData.source === "DATABASE" ? "database" : "Active Directory"}`);
+                } else {
+                    toast.success("Live status retrieved");
+                }
             }
         } catch (error) {
             toast.dismiss(toastId);
             toast.error("Search failed");
+        } finally {
+            setSearchingStatus(false);
         }
     };
 
@@ -243,21 +334,49 @@ export function Bitlocker() {
         { name: "This Week", retrieved: blStats?.keysRetrievedThisWeek || 0, stored: Math.floor(keysAccessed24h * 7) },
     ];
 
-    const filteredAssets = [...allAssets].sort((a, b) => {
-        if (sortBy === "machine") return (a.hostname || "").localeCompare(b.hostname || "");
-        if (sortBy === "name") return (a.assignedUserName || "").localeCompare(b.assignedUserName || "");
-        if (sortBy === "status") return (a.bitlockerStatus || "").localeCompare(b.bitlockerStatus || "");
-        return 0;
-    });
+    // Build a set of usernames/emails for the selected company
+    const companyUserIdentifiers = companyUsers.length > 0
+        ? new Set(companyUsers.flatMap(u => [u.username, u.email].filter(Boolean).map(s => s.toLowerCase())))
+        : null;
+
+    const filteredAssets = [...allAssets]
+        .filter(asset => {
+            if (!companyUserIdentifiers) return true;
+            const assignedName = (asset.assignedUserName || "").toLowerCase();
+            const assignedEmail = (asset.assignedUserEmail || "").toLowerCase();
+            return companyUserIdentifiers.has(assignedName) || companyUserIdentifiers.has(assignedEmail);
+        })
+        .sort((a, b) => {
+            if (sortBy === "machine") return (a.hostname || "").localeCompare(b.hostname || "");
+            if (sortBy === "name") return (a.assignedUserName || "").localeCompare(b.assignedUserName || "");
+            if (sortBy === "status") return (a.bitlockerStatus || "").localeCompare(b.bitlockerStatus || "");
+            return 0;
+        });
+
+    // IT_SUPPORT must select a company before viewing BitLocker data
+    if (user?.role === 'IT_SUPPORT' && !selectedCompany) {
+        return (
+            <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 text-center px-4">
+                <div className="w-20 h-20 rounded-full bg-cyan-50 dark:bg-cyan-900/20 flex items-center justify-center">
+                    <BuildingOfficeIcon className="h-10 w-10 text-cyan-500" />
+                </div>
+                <div>
+                    <Typography variant="h5" className="font-bold text-gray-800 dark:text-white mb-2">
+                        Select a Company First
+                    </Typography>
+                    <Typography variant="small" className="text-gray-500 dark:text-gray-400 max-w-sm">
+                        Use the company switcher in the navbar to select a client company. BitLocker data is scoped per company.
+                    </Typography>
+                </div>
+            </div>
+        );
+    }
 
     if (loading && !stats) {
         return (
             <div className="flex items-center justify-center min-h-[60vh]">
                 <div className="flex flex-col items-center gap-4">
-                    <div className="relative">
-                        <Spinner className="h-12 w-12" color="cyan" />
-                        <div className="absolute inset-0 blur-xl opacity-50" style={{ backgroundColor: COLORS.primary }} />
-                    </div>
+                    <Spinner className="h-12 w-12" color="cyan" />
                     <Typography variant="small" className="text-gray-500 dark:text-gray-400 font-medium animate-pulse">
                         Loading BitLocker Dashboard...
                     </Typography>
@@ -268,8 +387,34 @@ export function Bitlocker() {
 
     return (
         <div className="flex flex-col gap-8 pb-8 min-h-screen">
+            {/* Company Filter Banner */}
+            {selectedCompany && (
+                <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-cyan-50 dark:bg-cyan-900/20 border border-cyan-200 dark:border-cyan-800">
+                    <div className="flex items-center gap-2 text-sm text-cyan-800 dark:text-cyan-300">
+                        <BuildingOfficeIcon className="h-4 w-4 text-cyan-600 dark:text-cyan-400 shrink-0" />
+                        <span className="font-semibold">{selectedCompany.displayName}</span>
+                        {selectedCompany.domain && (
+                            <span className="text-cyan-600 dark:text-cyan-400 text-xs">({selectedCompany.domain})</span>
+                        )}
+                        {loadingCompanyUsers ? (
+                            <Spinner className="h-3 w-3 text-cyan-500" />
+                        ) : (
+                            <span className="text-xs bg-cyan-100 dark:bg-cyan-800/50 text-cyan-700 dark:text-cyan-300 px-2 py-0.5 rounded-full font-medium">
+                                {filteredAssets.length} device{filteredAssets.length !== 1 ? 's' : ''}
+                            </span>
+                        )}
+                    </div>
+                    <button
+                        onClick={clearCompany}
+                        className="text-xs text-cyan-600 dark:text-cyan-400 hover:text-red-500 font-medium transition-colors px-2 py-1 rounded hover:bg-red-50 dark:hover:bg-red-900/10"
+                    >
+                        Clear filter
+                    </button>
+                </div>
+            )}
+
             {/* Header Section */}
-            <div className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all duration-700 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
+            <div className={`flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 transition-all duration-500 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
                 <div>
                     <Typography variant="h4" className="font-bold text-gray-900 dark:text-white">
                         BitLocker Management
@@ -279,15 +424,6 @@ export function Bitlocker() {
                     </Typography>
                 </div>
                 <div className="flex gap-2">
-                    <Button
-                        variant="outlined"
-                        size="sm"
-                        className="flex items-center gap-2 border-gray-300 dark:border-white/20 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 transition-all rounded-xl"
-                        onClick={() => fetchData(true)}
-                    >
-                        <ArrowPathIcon className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
-                        Refresh
-                    </Button>
                     <Button
                         variant="filled"
                         size="sm"
@@ -303,7 +439,7 @@ export function Bitlocker() {
             {/* Statistics Cards Grid */}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 {/* Encryption Rate */}
-                <GlassCard glowColor={COLORS.success} className={`p-6 transition-all duration-700 delay-100 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
+                <GlassCard className={`p-6 transition-all duration-500 delay-100 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
                     <div className="flex items-center justify-between">
                         <div>
                             <Typography variant="small" className="font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider text-xs mb-2">
@@ -334,7 +470,7 @@ export function Bitlocker() {
                 </GlassCard>
 
                 {/* Total Keys Stored */}
-                <GlassCard glowColor={COLORS.info} className={`p-6 transition-all duration-700 delay-200 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
+                <GlassCard className={`p-6 transition-all duration-500 delay-200 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
                     <div className="flex items-center justify-between">
                         <div>
                             <Typography variant="small" className="font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider text-xs mb-2">
@@ -347,25 +483,14 @@ export function Bitlocker() {
                                 Recovery keys in database
                             </Typography>
                         </div>
-                        <div className="relative w-20 h-20">
-                            <ResponsiveContainer width="100%" height="100%">
-                                <PieChart>
-                                    <Pie data={[{ value: keysStored > 0 ? 70 : 0, fill: COLORS.info }, { value: keysStored > 0 ? 30 : 100, fill: `${COLORS.info}20` }]}
-                                        cx="50%" cy="50%" innerRadius={28} outerRadius={36} startAngle={90} endAngle={-270} dataKey="value" stroke="none">
-                                        <Cell fill={COLORS.info} />
-                                        <Cell fill={`${COLORS.info}20`} />
-                                    </Pie>
-                                </PieChart>
-                            </ResponsiveContainer>
-                            <div className="absolute inset-0 flex items-center justify-center">
-                                <KeyIcon className="w-6 h-6" style={{ color: COLORS.info }} />
-                            </div>
+                        <div className="h-14 w-14 rounded-xl flex items-center justify-center" style={{ backgroundColor: `${COLORS.info}15` }}>
+                            <KeyIcon className="h-7 w-7" style={{ color: COLORS.info }} />
                         </div>
                     </div>
                 </GlassCard>
 
                 {/* Unencrypted Devices */}
-                <GlassCard glowColor={COLORS.danger} className={`p-6 transition-all duration-700 delay-300 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
+                <GlassCard className={`p-6 transition-all duration-500 delay-300 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
                     <div className="flex items-center justify-between">
                         <div>
                             <Typography variant="small" className="font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider text-xs mb-2">
@@ -385,7 +510,7 @@ export function Bitlocker() {
                 </GlassCard>
 
                 {/* Keys Accessed Today */}
-                <GlassCard glowColor={COLORS.warning} className={`p-6 transition-all duration-700 delay-400 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
+                <GlassCard className={`p-6 transition-all duration-500 delay-400 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
                     <div className="flex items-center justify-between">
                         <div>
                             <Typography variant="small" className="font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider text-xs mb-2">
@@ -407,8 +532,7 @@ export function Bitlocker() {
 
             {/* Charts Section */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Encryption Status Distribution */}
-                <GlassCard glowColor={COLORS.primary} className={`p-6 transition-all duration-700 delay-500 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
+                <GlassCard className={`p-6 transition-all duration-500 delay-500 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
                     <div className="flex items-center gap-2 mb-6">
                         <div className="w-1 h-5 rounded-full" style={{ backgroundColor: COLORS.primary }} />
                         <Typography variant="h6" className="font-bold text-gray-900 dark:text-white">
@@ -431,8 +555,7 @@ export function Bitlocker() {
                     </div>
                 </GlassCard>
 
-                {/* Key Activity */}
-                <GlassCard glowColor={COLORS.info} className={`p-6 transition-all duration-700 delay-600 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
+                <GlassCard className={`p-6 transition-all duration-500 delay-500 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
                     <div className="flex items-center gap-2 mb-6">
                         <div className="w-1 h-5 rounded-full" style={{ backgroundColor: COLORS.info }} />
                         <Typography variant="h6" className="font-bold text-gray-900 dark:text-white">
@@ -458,18 +581,18 @@ export function Bitlocker() {
             {/* Search & Recovery Section */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 {/* Key Recovery Tool */}
-                <GlassCard glowColor={COLORS.primary} className={`lg:col-span-1 transition-all duration-700 delay-700 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
-                    <div className="p-6 border-b border-gray-200 dark:border-white/10">
+                <GlassCard className={`lg:col-span-1 transition-all duration-500 delay-500 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
+                    <div className="p-6 border-b border-gray-200 dark:border-gray-800">
                         <div className="flex items-center gap-3">
                             <div className="p-2 rounded-lg" style={{ backgroundColor: `${COLORS.primary}15` }}>
                                 <KeyIcon className="h-6 w-6" style={{ color: COLORS.primary }} />
                             </div>
                             <div>
                                 <Typography variant="h6" className="font-bold text-gray-900 dark:text-white">
-                                    Key Recovery
+                                    Machine Lookup
                                 </Typography>
                                 <Typography variant="small" className="text-gray-500 dark:text-gray-400">
-                                    Retrieve 48-digit recovery keys
+                                    Get status & recovery keys
                                 </Typography>
                             </div>
                         </div>
@@ -478,76 +601,86 @@ export function Bitlocker() {
                         <form onSubmit={handleSearch} className="flex flex-col gap-4">
                             <div className="flex gap-2">
                                 <Input
-                                    label="Computer name or user"
+                                    label="Computer name"
                                     value={searchTerm}
                                     onChange={(e) => setSearchTerm(e.target.value)}
                                     className="dark:text-white"
                                     containerProps={{ className: "min-w-0 flex-1" }}
                                 />
-                                <Button type="submit" className="flex items-center gap-2 px-4 bg-[#1a6386] hover:bg-[#1a6386]/80 transition-colors shrink-0">
-                                    <MagnifyingGlassIcon className="h-4 w-4" />
+                                <Button type="submit" disabled={searchingStatus} className="flex items-center gap-2 px-4 bg-[#1a6386] hover:bg-[#1a6386]/80 transition-colors shrink-0">
+                                    {searchingStatus ? <Spinner className="h-4 w-4" /> : <MagnifyingGlassIcon className="h-4 w-4" />}
                                 </Button>
                             </div>
 
-                            <AnimatePresence mode="wait">
-                                {searchResult && (
-                                    <motion.div
-                                        initial={{ opacity: 0, scale: 0.95 }}
-                                        animate={{ opacity: 1, scale: 1 }}
-                                        exit={{ opacity: 0, scale: 0.95 }}
-                                        className="mt-4 p-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50"
-                                    >
-                                        <div className="flex justify-between items-start mb-4">
-                                            <div>
-                                                <Typography variant="h6" className="mb-0.5 dark:text-white">
-                                                    {searchResult.name}
-                                                </Typography>
-                                                <Typography variant="small" className="text-gray-500">
-                                                    {searchResult.email}
-                                                </Typography>
-                                            </div>
-                                            <Chip
-                                                variant="ghost"
-                                                color={searchResult.status === "On" ? "green" : "red"}
-                                                value={searchResult.status === "On" ? "Encrypted" : "Unencrypted"}
-                                                size="sm"
-                                            />
-                                        </div>
-
-                                        <div className="grid grid-cols-2 gap-3 mb-4">
-                                            <div className="bg-white dark:bg-gray-700 p-3 rounded-lg">
-                                                <Typography variant="small" className="text-gray-400 font-bold uppercase text-[10px]">Machine</Typography>
-                                                <Typography variant="small" className="font-semibold dark:text-white">{searchResult.machine}</Typography>
-                                            </div>
-                                            <div className="bg-white dark:bg-gray-700 p-3 rounded-lg">
-                                                <Typography variant="small" className="text-gray-400 font-bold uppercase text-[10px]">Source</Typography>
-                                                <Typography variant="small" className="font-semibold dark:text-white">{searchResult.source || "N/A"}</Typography>
-                                            </div>
-                                        </div>
-
+                            {/* Search Result (CSS transitions, no framer-motion) */}
+                            {searchResult && (
+                                <div className="mt-4 p-4 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50/50 dark:bg-gray-800/50 transition-all duration-300">
+                                    <div className="flex justify-between items-start mb-4">
                                         <div>
-                                            <Typography variant="small" className="text-gray-400 font-bold uppercase text-[10px] mb-1">Recovery Key</Typography>
-                                            <div className="flex items-center gap-2 bg-white dark:bg-gray-700 p-3 border border-gray-200 dark:border-gray-600 rounded-lg">
-                                                <code className="flex-1 font-mono text-sm text-gray-800 dark:text-gray-200 break-all select-all">
-                                                    {searchResult.key}
-                                                </code>
+                                            <Typography variant="h6" className="mb-0.5 dark:text-white">
+                                                {searchResult.machine}
+                                            </Typography>
+                                            <Typography variant="small" className="text-gray-500">
+                                                {searchResult.name}
+                                            </Typography>
+                                        </div>
+                                        <Chip
+                                            variant="ghost"
+                                            color={searchResult.protectionStatus === "Protected" || searchResult.protectionStatus === "PROTECTED" ? "green" : "red"}
+                                            value={searchResult.protectionStatus === "Protected" || searchResult.protectionStatus === "PROTECTED" ? "Encrypted" : searchResult.protectionStatus || "Unknown"}
+                                            size="sm"
+                                        />
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3 mb-4">
+                                        <div className="bg-white dark:bg-gray-700 p-3 rounded-lg">
+                                            <Typography variant="small" className="text-gray-400 font-bold uppercase text-[10px]">Source</Typography>
+                                            <Typography variant="small" className="font-semibold dark:text-white">{searchResult.source || "N/A"}</Typography>
+                                        </div>
+                                        {searchResult.encryptionMethod && (
+                                            <div className="bg-white dark:bg-gray-700 p-3 rounded-lg">
+                                                <Typography variant="small" className="text-gray-400 font-bold uppercase text-[10px]">Encryption</Typography>
+                                                <Typography variant="small" className="font-semibold dark:text-white">{searchResult.encryptionMethod}</Typography>
+                                            </div>
+                                        )}
+                                        {searchResult.encryptionPercentage !== null && searchResult.encryptionPercentage !== undefined && (
+                                            <div className="bg-white dark:bg-gray-700 p-3 rounded-lg">
+                                                <Typography variant="small" className="text-gray-400 font-bold uppercase text-[10px]">Progress</Typography>
+                                                <Typography variant="small" className="font-semibold dark:text-white">{searchResult.encryptionPercentage}%</Typography>
+                                            </div>
+                                        )}
+                                        {searchResult.volumeStatus && (
+                                            <div className="bg-white dark:bg-gray-700 p-3 rounded-lg">
+                                                <Typography variant="small" className="text-gray-400 font-bold uppercase text-[10px]">Volume</Typography>
+                                                <Typography variant="small" className="font-semibold dark:text-white">{searchResult.volumeStatus}</Typography>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    <div>
+                                        <Typography variant="small" className="text-gray-400 font-bold uppercase text-[10px] mb-1">Recovery Key</Typography>
+                                        <div className="flex items-center gap-2 bg-white dark:bg-gray-700 p-3 border border-gray-200 dark:border-gray-600 rounded-lg">
+                                            <code className="flex-1 font-mono text-sm text-gray-800 dark:text-gray-200 break-all select-all">
+                                                {searchResult.key}
+                                            </code>
+                                            {searchResult.key && !searchResult.key.includes("No recovery") && (
                                                 <Tooltip content={copied ? "Copied!" : "Copy"}>
                                                     <IconButton variant="text" size="sm" onClick={() => copyToClipboard(searchResult.key)}>
                                                         {copied ? <CheckIcon className="h-4 w-4 text-green-500" /> : <ClipboardIcon className="h-4 w-4" />}
                                                     </IconButton>
                                                 </Tooltip>
-                                            </div>
+                                            )}
                                         </div>
-                                    </motion.div>
-                                )}
-                            </AnimatePresence>
+                                    </div>
+                                </div>
+                            )}
                         </form>
                     </div>
                 </GlassCard>
 
                 {/* Device List */}
-                <GlassCard glowColor={COLORS.primary} className={`lg:col-span-2 transition-all duration-700 delay-800 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
-                    <div className="p-6 border-b border-gray-200 dark:border-white/10 flex items-center justify-between">
+                <GlassCard className={`lg:col-span-2 transition-all duration-500 delay-500 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
+                    <div className="p-6 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
                         <div className="flex items-center gap-3">
                             <div className="p-2 rounded-lg" style={{ backgroundColor: `${COLORS.primary}15` }}>
                                 <ServerIcon className="h-6 w-6" style={{ color: COLORS.primary }} />
@@ -557,7 +690,7 @@ export function Bitlocker() {
                                     Device Status
                                 </Typography>
                                 <Typography variant="small" className="text-gray-500 dark:text-gray-400">
-                                    {filteredAssets.length} devices tracked
+                                    {filteredAssets.length} device{filteredAssets.length !== 1 ? 's' : ''}{selectedCompany ? ` — ${selectedCompany.displayName}` : ' tracked'}
                                 </Typography>
                             </div>
                         </div>
@@ -576,7 +709,7 @@ export function Bitlocker() {
                             <thead>
                                 <tr className="bg-gray-50/50 dark:bg-gray-800/50">
                                     {["Device", "User", "Status", "Actions"].map((el) => (
-                                        <th key={el} className="border-b border-gray-200 dark:border-white/10 py-3 px-5 text-left">
+                                        <th key={el} className="border-b border-gray-200 dark:border-gray-800 py-3 px-5 text-left">
                                             <Typography variant="small" className="text-[10px] font-bold uppercase text-gray-400 dark:text-gray-500">
                                                 {el}
                                             </Typography>
@@ -586,7 +719,8 @@ export function Bitlocker() {
                             </thead>
                             <tbody>
                                 {filteredAssets.slice(0, 10).map((asset, key) => {
-                                    const className = `py-3 px-5 ${key === filteredAssets.length - 1 ? "" : "border-b border-gray-200 dark:border-white/10"}`;
+                                    const className = `py-3 px-5 ${key === filteredAssets.length - 1 ? "" : "border-b border-gray-200 dark:border-gray-800"}`;
+                                    const isProtected = asset.bitlockerStatus === "PROTECTED";
                                     return (
                                         <tr key={asset.id} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/20 transition-colors group">
                                             <td className={className}>
@@ -608,8 +742,8 @@ export function Bitlocker() {
                                                 <Chip
                                                     variant="ghost"
                                                     size="sm"
-                                                    color={asset.bitlockerStatus === "PROTECTED" ? "green" : asset.bitlockerStatus === "UNPROTECTED" ? "red" : "gray"}
-                                                    value={asset.bitlockerStatus === "PROTECTED" ? "Encrypted" : asset.bitlockerStatus === "UNPROTECTED" ? "Unencrypted" : "Unknown"}
+                                                    color={isProtected ? "green" : asset.bitlockerStatus === "UNPROTECTED" ? "red" : "gray"}
+                                                    value={isProtected ? "Encrypted" : asset.bitlockerStatus === "UNPROTECTED" ? "Unencrypted" : "Unknown"}
                                                     className="w-fit font-medium capitalize"
                                                 />
                                             </td>
@@ -620,10 +754,26 @@ export function Bitlocker() {
                                                             <EyeIcon className="h-4 w-4" />
                                                         </IconButton>
                                                     </Tooltip>
-                                                    {asset.bitlockerStatus !== "PROTECTED" && (
+                                                    <Tooltip content="Retrieve Recovery Key from AD">
+                                                        <IconButton variant="text" size="sm" className="text-blue-500" onClick={() => handleSearch(null, asset.hostname)}>
+                                                            <KeyIcon className="h-4 w-4" />
+                                                        </IconButton>
+                                                    </Tooltip>
+                                                    <Tooltip content="Check if key exists">
+                                                        <IconButton variant="text" size="sm" className="text-purple-500" disabled={checkingKey === asset.id} onClick={() => handleCheckKeyExists(asset)}>
+                                                            {checkingKey === asset.id ? <Spinner className="h-4 w-4" /> : <QuestionMarkCircleIcon className="h-4 w-4" />}
+                                                        </IconButton>
+                                                    </Tooltip>
+                                                    {isProtected ? (
+                                                        <Tooltip content="Disable BitLocker">
+                                                            <IconButton variant="text" size="sm" className="text-red-500" disabled={disabling === asset.id} onClick={() => handleDisableBitLocker(asset)}>
+                                                                {disabling === asset.id ? <Spinner className="h-4 w-4" /> : <LockOpenIcon className="h-4 w-4" />}
+                                                            </IconButton>
+                                                        </Tooltip>
+                                                    ) : (
                                                         <Tooltip content="Enable BitLocker">
                                                             <IconButton variant="text" size="sm" className="text-green-500" disabled={enabling === asset.id} onClick={() => handleEnableBitLocker(asset)}>
-                                                                <LockClosedIcon className="h-4 w-4" />
+                                                                {enabling === asset.id ? <Spinner className="h-4 w-4" /> : <LockClosedIcon className="h-4 w-4" />}
                                                             </IconButton>
                                                         </Tooltip>
                                                     )}
@@ -639,14 +789,14 @@ export function Bitlocker() {
             </div>
 
             {/* Device Detail Modal */}
-            <Dialog open={isModalOpen} handler={() => setIsModalOpen(false)} className="dark:bg-black border dark:border-white/10">
+            <Dialog open={isModalOpen} handler={() => setIsModalOpen(false)} className="dark:bg-gray-900 border dark:border-gray-800">
                 <DialogHeader className="dark:text-white flex justify-between items-center">
                     <Typography variant="h5">Device: {selectedDevice?.hostname}</Typography>
                     <IconButton variant="text" onClick={() => setIsModalOpen(false)}>
                         <XMarkIcon className="h-5 w-5 dark:text-white" />
                     </IconButton>
                 </DialogHeader>
-                <DialogBody className="divide-y dark:divide-white/10">
+                <DialogBody className="divide-y dark:divide-gray-800">
                     <div className="grid grid-cols-2 gap-4 py-4">
                         <div>
                             <Typography variant="small" className="font-bold text-gray-400 uppercase mb-1">Owner</Typography>

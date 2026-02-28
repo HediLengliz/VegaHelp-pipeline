@@ -9,8 +9,6 @@ import com.vegaops.asset.entity.enums.*;
 import com.vegaops.asset.event.AssetEventPublisher;
 import com.vegaops.asset.exception.AssetNotFoundException;
 import com.vegaops.asset.repository.*;
-import com.vegaops.asset.integration.superops.dto.SuperOpsAsset;
-import com.vegaops.asset.integration.superops.dto.SuperOpsAssetListResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -35,7 +33,6 @@ public class AssetService {
     private final BitlockerKeyRepository bitlockerKeyRepository;
     private final StorageDeviceRepository storageDeviceRepository;
     private final AssetEventPublisher eventPublisher;
-    private final com.vegaops.asset.integration.superops.SuperOpsAssetClient superOpsClient;
     private final ObjectMapper objectMapper;
 
     private static final AtomicLong assetTagCounter = new AtomicLong(System.currentTimeMillis() % 100000);
@@ -104,7 +101,6 @@ public class AssetService {
                 .department(request.getDepartment())
                 .location(request.getLocation())
                 // Management
-                .superOpsAssetId(request.getSuperOpsAssetId())
                 .intuneDeviceId(request.getIntuneDeviceId())
                 .azureAdDeviceId(request.getAzureAdDeviceId())
                 // Purchase
@@ -429,125 +425,6 @@ public class AssetService {
                 .build();
     }
 
-    // SYNC WITH SUPEROPS
-    public void syncWithSuperOps(String userId, String userName) {
-        if (!superOpsClient.isEnabled()) {
-            log.warn("SuperOps sync requested but integration is disabled");
-            return;
-        }
-
-        log.info("Starting asset sync with SuperOps for user: {}", userName);
-        int page = 1;
-        int pageSize = 50;
-        int totalSynced = 0;
-
-        boolean hasMore = true;
-        while (hasMore) {
-            SuperOpsAssetListResponse response = superOpsClient.getAssetList(page, pageSize);
-            if (response.getError() != null) {
-                log.error("Error during SuperOps sync at page {}: {}", page, response.getError());
-                break;
-            }
-
-            if (response.getAssets() == null || response.getAssets().isEmpty()) {
-                break;
-            }
-
-            for (SuperOpsAsset soAsset : response.getAssets()) {
-                syncSingleAsset(soAsset, userId, userName);
-                totalSynced++;
-            }
-
-            hasMore = response.isHasMorePages();
-            page++;
-
-            // Safety break
-            if (page > 100)
-                break;
-        }
-
-        log.info("SuperOps sync completed. Total synced: {}", totalSynced);
-    }
-
-    private void syncSingleAsset(SuperOpsAsset soAsset, String userId, String userName) {
-        // Find existing asset by SuperOps ID or Serial Number
-        Optional<Asset> existing = assetRepository.findBySuperOpsAssetId(soAsset.getAssetId());
-        if (existing.isEmpty() && soAsset.getSerialNumber() != null && !soAsset.getSerialNumber().isEmpty()) {
-            existing = assetRepository.findBySerialNumber(soAsset.getSerialNumber());
-        }
-
-        Asset asset;
-        boolean isNew = existing.isEmpty();
-
-        if (isNew) {
-            asset = Asset.builder()
-                    .assetTag(generateAssetTag(mapSuperOpsType(soAsset.getAssetClassName())))
-                    .superOpsAssetId(soAsset.getAssetId())
-                    .createdAt(LocalDateTime.now())
-                    .createdBy(userId)
-                    .build();
-        } else {
-            asset = existing.get();
-            if (asset.getSuperOpsAssetId() == null) {
-                asset.setSuperOpsAssetId(soAsset.getAssetId());
-            }
-        }
-
-        // Update fields from SuperOps
-        asset.setHostname(soAsset.getHostName() != null && !soAsset.getHostName().isEmpty() ? soAsset.getHostName()
-                : soAsset.getName());
-        asset.setSerialNumber(soAsset.getSerialNumber());
-        asset.setManufacturer(soAsset.getManufacturer());
-        asset.setModel(soAsset.getModel());
-        asset.setAssetType(mapSuperOpsType(soAsset.getAssetClassName()));
-        asset.setStatus(mapSuperOpsStatus(soAsset.getStatus()));
-        asset.setIpAddress(soAsset.getPublicIp());
-        asset.setMacAddress(soAsset.getPrimaryMac());
-        asset.setOsName(soAsset.getPlatform());
-        asset.setOsVersion(soAsset.getPlatformVersion());
-        asset.setLastSyncDate(LocalDateTime.now());
-        asset.setUpdatedBy(userId);
-
-        assetRepository.save(asset);
-
-        if (isNew) {
-            recordHistory(asset, "SYNC_CREATED", "asset", null, asset.getAssetTag(), userId, userName,
-                    "Asset imported from SuperOps");
-        }
-    }
-
-    private AssetType mapSuperOpsType(String soType) {
-        if (soType == null)
-            return AssetType.OTHER;
-        String type = soType.toLowerCase();
-        if (type.contains("laptop"))
-            return AssetType.LAPTOP;
-        if (type.contains("desktop") || type.contains("workstation"))
-            return AssetType.WORKSTATION;
-        if (type.contains("server"))
-            return AssetType.SERVER;
-        if (type.contains("vm") || type.contains("virtual"))
-            return AssetType.VIRTUAL_MACHINE;
-        if (type.contains("printer"))
-            return AssetType.PRINTER;
-        if (type.contains("network") || type.contains("switch") || type.contains("router"))
-            return AssetType.NETWORK_DEVICE;
-        return AssetType.OTHER;
-    }
-
-    private AssetStatus mapSuperOpsStatus(String soStatus) {
-        if (soStatus == null)
-            return AssetStatus.IN_STOCK;
-        String status = soStatus.toLowerCase();
-        if (status.contains("active") || status.contains("online"))
-            return AssetStatus.ACTIVE;
-        if (status.contains("retired"))
-            return AssetStatus.RETIRED;
-        if (status.contains("maintenance"))
-            return AssetStatus.MAINTENANCE;
-        return AssetStatus.ACTIVE;
-    }
-
     // HISTORY
     @Transactional(readOnly = true)
     public List<AssetHistory> getAssetHistory(UUID assetId) {
@@ -726,7 +603,6 @@ public class AssetService {
                 .room(asset.getRoom())
                 .isAssigned(asset.isAssigned())
                 // Management
-                .superOpsAssetId(asset.getSuperOpsAssetId())
                 .intuneDeviceId(asset.getIntuneDeviceId())
                 .lastSyncDate(asset.getLastSyncDate())
                 .lastSeenDate(asset.getLastSeenDate())

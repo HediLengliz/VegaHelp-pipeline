@@ -17,7 +17,7 @@
 
 ## Table of Contents
 - [Overview](#overview)
-- [SuperOps Integration](#superops-integration) ⭐ **NEW**
+- [Microsoft Graph Integration](#microsoft-graph-integration)
 - [Architecture](#architecture)
   - [Use Case Diagram](#use-case-diagram)
   - [Activity Diagrams](#activity-diagram---ticket-lifecycle)
@@ -61,53 +61,88 @@ The platform is designed to be accessible via VPN, ensuring secure access to sen
 ### Key Objectives
 - **Automation**: Reduce manual IT operations through automated workflows
 - **Security**: Enforce strong security policies with comprehensive audit trails
-- **Integration**: Seamlessly integrate with Microsoft Active Directory, Azure AD, SuperOps RMM, and third-party tools
+- **Integration**: Seamlessly integrate with Microsoft Azure AD via Microsoft Graph API, and third-party tools
 - **Scalability**: Microservices architecture enables independent scaling of services
 - **Compliance**: Maintain detailed audit logs for compliance and security reviews
 - **Real-time Communication**: WebSocket-based notifications and AI chatbot for instant support
 
-## SuperOps Integration
+## Microsoft Graph Integration
 
-VegaOps is now fully integrated with **SuperOps.ai RMM platform** for advanced AD/LDAP management and BitLocker control. This integration provides:
+VegaOps uses the **Microsoft Graph API** as the primary backend for all Azure AD / Active Directory operations. SuperOps.ai and LDAP integrations have been removed in favour of a direct, token-authenticated connection to the Microsoft 365 tenant.
 
 ### ✨ Features
-- **AD Account Management**: Lock/unlock accounts, reset passwords, create users, sync attributes
-- **BitLocker Recovery**: Retrieve recovery keys from Active Directory
-- **BitLocker Control**: Enable/disable encryption on managed computers
-- **Fallback Strategy**: Try direct LDAP first, fall back to SuperOps cloud-based execution
-- **Audit Trail**: Complete logging of all operations with user, timestamp, and IP address
+- **Azure AD Account Management**: Lock/unlock accounts, reset passwords, create users, sync profile attributes
+- **MFA Reset**: Delete authentication methods (forces re-registration) with session revocation fallback
+- **Session Control**: List and revoke all active sign-in sessions via Graph `/revokeSignInSessions`
+- **Post-Operation Verification**: Every lock/unlock call re-reads `accountEnabled` from Azure AD immediately and returns `verifiedInAzureAd` + `azureAdStatus` in the response
+- **Standalone Verify Endpoint**: `GET /identity/users/{id}/verify-lock-status` — query live Azure AD state at any time without triggering an operation
+- **Multi-Tenant Company Management**: Companies mapped to Azure AD security groups; users provisioned per company
+- **BitLocker via MS Graph**: BitLocker operations routed through Microsoft Graph (Device management)
+- **Audit Trail**: All operations logged with actor, target, IP, timestamp, and Azure AD confirmation status
 
-### 📋 Quick Links
-- **[SuperOps Integration Guide](./SUPEROPS_INTEGRATION_GUIDE.md)** - Complete setup and API documentation
-- **[Frontend Components](documents/FRONTEND_SUPEROPS_COMPONENTS.md)** - React component examples
-- **[PowerShell Scripts](./scripts/)** - All PowerShell scripts for Domain Controller
-- **[Environment Variables Template](./.env.example)** - Configuration reference
+### 📋 Identity Service — Current API Endpoints (Port 8081)
 
-### 🚀 Getting Started with SuperOps
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| `GET` | `/identity/users/{id}/status` | Cached status from local DB |
+| `GET` | `/identity/users/{id}/status/live` | Live status fetched from Azure AD |
+| `GET` | `/identity/users/{id}/verify-lock-status` | **Verify** lock state directly from Azure AD (no DB) |
+| `GET` | `/identity/users/{id}/audit-logs` | User audit history |
+| `POST` | `/identity/users/unlock` | Unlock account + post-op Azure AD verification |
+| `POST` | `/identity/users/{id}/lock` | Lock account + post-op Azure AD verification |
+| `POST` | `/identity/users/password/reset` | Reset password (temp password returned) |
+| `POST` | `/identity/users/mfa/reset` | Reset MFA authentication methods |
+| `GET` | `/identity/users/{id}/sessions` | Active Azure AD sessions |
+| `POST` | `/identity/users/{id}/sessions/terminate` | Revoke all sessions |
+| `POST` | `/identity/users/{id}/link-ad` | Link VegaOps user → Azure AD UPN |
+| `DELETE` | `/identity/users/{id}/link-ad` | Unlink Azure AD from VegaOps user |
+| `GET` | `/identity/users/{id}/ad-status` | Live Azure AD status by VegaOps UUID |
+| `POST` | `/identity/users/{id}/sync-ad` | Sync profile (dept, title, displayName) from AD |
+| `GET` | `/identity/ad-users/list` | List Azure AD users merged with app users |
+| `POST` | `/identity/ad-users/create-full` | Create user in Azure AD + register in app |
+| `POST` | `/identity/companies/{companyId}/provision-user` | Provision user under a company |
+| `GET` | `/identity/users/{id}/summary` | User summary (for User Detail page) |
+| `PATCH` | `/identity/users/{id}` | Update profile fields |
+| `DELETE` | `/identity/users/{id}` | Delete identity user |
+| `POST` | `/identity/users/sync-from-users-service` | Sync users from User Service |
+| `GET` | `/identity/tenant-domain` | Azure AD tenant domain config |
+| `GET` | `/identity/health` | Service health check |
 
-1. **Set up SuperOps.ai account**: Create account at https://superops.ai
-2. **Deploy PowerShell scripts**: Upload scripts from `./scripts/` folder to SuperOps
-3. **Configure environment variables**: Copy `.env.example` to `.env` and fill in SuperOps API key
-4. **Start services**: `docker-compose up`
-5. **Test integration**: Check endpoints in API documentation
+### 🔐 Lock/Unlock Verification Flow
 
-### 📊 Supported Operations
+```
+POST /identity/users/unlock  (or /lock)
+         │
+         ▼
+   Resolve Azure AD identifier (adObjectId → UPN → email)
+         │
+         ▼
+   PATCH /users/{id}  →  accountEnabled = true/false
+         │
+         ▼
+   GET /users/{id}?$select=accountEnabled   ← immediate re-read
+         │
+         ▼
+   OperationResponse {
+     success: true,
+     verifiedInAzureAd: true,          ← matches expected state
+     azureAdStatus: "ENABLED"/"DISABLED"
+   }
+```
 
-**AD Operations** (Identity Service - Port 8081):
-- ✅ Get user status (cached or live from AD)
-- ✅ Unlock locked accounts
-- ✅ Lock accounts (disable)
-- ✅ Reset passwords with force-change-on-login
-- ✅ Create new AD users
-- ✅ Sync user attributes (department, title, display name)
-- ✅ Link/unlink users to AD accounts
+**Standalone verification** (no state change):
+```
+GET /identity/users/{userIdentifier}/verify-lock-status
+→ { username, adObjectId, linkedToAzureAd, azureAdStatus, isLocked, message }
+```
 
-**BitLocker Operations** (Asset Service - Port 8080, BitLocker Service - Port 8083):
-- ✅ Get recovery keys from Active Directory
-- ✅ Get live encryption status
-- ✅ Enable BitLocker on drives
-- ✅ Disable BitLocker on drives
-- ✅ View audit logs of BitLocker operations
+### 🚀 Getting Started with MS Graph
+
+1. **Register an app in Azure AD**: App registrations → New registration
+2. **Grant API permissions**: `User.ReadWrite.All`, `UserAuthenticationMethod.ReadWrite.All`, `Directory.ReadWrite.All`
+3. **Create a client secret** and note the `tenantId`, `clientId`, `clientSecret`
+4. **Set environment variables** (see Configuration section)
+5. **Start services**: `docker-compose up`
 
 ### 🔄 Architecture
 
@@ -115,26 +150,23 @@ VegaOps is now fully integrated with **SuperOps.ai RMM platform** for advanced A
 ┌─────────────┐
 │   Frontend  │
 └──────┬──────┘
-       │ HTTP
+       │ HTTP / WebSocket
+┌──────▼──────────────────────────────────────┐
+│  API Gateway (8080) — JWT via Keycloak       │
+└──────┬──────────────────────────────────────┘
+       │
 ┌──────▼──────────────────────────────────────┐
 │  Identity / BitLocker / Asset Services       │
-├──────────────────────────────────────────────┤
-│  Try LDAP First (optional, direct DC access)│
-│         ↓ Falls back to SuperOps             │
+│  (Spring Boot, MS Graph SDK, Kafka)          │
 └──────┬──────────────────────────────────────┘
-       │ REST API
+       │ OAuth2 client credentials (MSAL4J)
 ┌──────▼──────────────────────────────────────┐
-│   SuperOps.ai Cloud Platform                 │
-│   - Script execution management             │
-│   - Domain Controller asset management      │
-└──────┬──────────────────────────────────────┘
-       │ Secure tunnel
-┌──────▼──────────────────────────────────────┐
-│  Domain Controller (Windows Server 2022)     │
-│  - PowerShell Scripts                        │
-│  - Active Directory                          │
-│  - BitLocker Management                      │
-└───────────────────────────────────────────────┘
+│  Microsoft Graph API (graph.microsoft.com)   │
+│  - Azure Active Directory                   │
+│  - User / Group / Device management         │
+│  - Authentication methods (MFA)             │
+│  - Sign-in activity / session revocation    │
+└──────────────────────────────────────────────┘
 ```
 
 ## Architecture
@@ -799,12 +831,17 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 ## Features
 
 ### Identity Management Service (Port 8081)
-- Active Directory account unlock via Microsoft Graph API and SuperOps RMM
-- Secure password reset with configurable complexity rules
-- MFA reset for users
-- Session management and termination
-- User status queries (lockout info, session details)
-- Comprehensive audit logging of all identity operations
+- Azure AD account lock/unlock via **Microsoft Graph API** (`accountEnabled` PATCH + immediate re-read verification)
+- Post-operation verification: every lock/unlock returns `verifiedInAzureAd` (boolean) and `azureAdStatus` (`ENABLED`/`DISABLED`) confirming the state directly from Azure AD
+- Standalone `GET /identity/users/{id}/verify-lock-status` — query live Azure AD lock state at any time without triggering an operation
+- Secure password reset with temporary password generation and force-change-on-next-login
+- MFA reset: deletes authentication methods or falls back to session revocation
+- Session management: list active sessions, revoke all via Graph `/revokeSignInSessions`
+- Azure AD user creation (full flow: create in AD + register in VegaOps app)
+- Multi-tenant company management: companies mapped to Azure AD security groups
+- User sync from User Service (every 30 min, configurable cron)
+- Link / unlink VegaOps users to Azure AD accounts (adObjectId, UPN, or email)
+- Comprehensive audit logging with actor, target, IP, and Azure AD confirmation status
 
 ### Ticket Management Service (Port 8082)
 - Full ticket lifecycle management (CRUD)
@@ -813,7 +850,6 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 - Status workflow: OPEN -> IN_PROGRESS -> PENDING -> RESOLVED -> CLOSED (CANCELLED from any state)
 - Ticket assignment, comment system, and SLA tracking
 - Kafka event publishing for notifications
-- SuperOps integration for ticket-related operations
 
 ### Audit Service (Port 8083)
 - Dual storage: PostgreSQL for structured data + Elasticsearch for full-text search
@@ -827,8 +863,7 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 - IT asset inventory with full lifecycle management
 - Asset types: DESKTOP, LAPTOP, SERVER, PRINTER, NETWORK_DEVICE, and more
 - Asset statuses: ACTIVE, INACTIVE, MAINTENANCE, RETIRED, LOST, etc.
-- BitLocker key tracking and storage
-- SuperOps integration for remote asset discovery
+- BitLocker key tracking and storage via Microsoft Graph (Device management)
 - Export capabilities: PDF (iText), Excel (Apache POI), CSV (OpenCSV)
 - Kafka event publishing (ASSET_CREATED, ASSET_ASSIGNED, ASSET_UPDATED)
 - Comprehensive search, filtering, and pagination
@@ -846,7 +881,7 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 ### BitLocker Service (Port 8086)
 - Dedicated BitLocker recovery key management
 - Machine registration and status tracking
-- SuperOps PowerShell script execution for key retrieval
+- Recovery key retrieval via Microsoft Graph API (Device management)
 - BitLocker operation audit trail
 - Statistics and compliance reporting
 
@@ -1547,13 +1582,13 @@ curl -X GET "http://localhost:8080/audit/api/v1/audit/logs?startDate=2026-01-01&
 ## Integration
 
 ### Microsoft Graph API (Azure AD)
-- Account unlock, password reset, MFA management, session termination
+- Account lock/unlock with **immediate post-operation verification** (re-reads `accountEnabled` from Azure AD after PATCH)
+- Standalone `GET /identity/users/{id}/verify-lock-status` — query live Azure AD state without triggering a state change
+- Password reset, MFA reset (auth method deletion + session revocation fallback), session listing and termination
+- Azure AD user creation, group management, profile sync
 - Required permissions: `User.ReadWrite.All`, `Directory.ReadWrite.All`, `UserAuthenticationMethod.ReadWrite.All`
-
-### SuperOps RMM
-- Remote PowerShell script execution on domain controllers
-- Asset discovery and BitLocker key retrieval
-- AD user creation and management
+- Authentication: OAuth2 client credentials via MSAL4J
+- Config: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_DOMAIN`
 
 ### Twilio
 - SMS-based OTP delivery for phone verification
@@ -1786,6 +1821,20 @@ docker-compose logs zookeeper
 docker-compose restart kafka
 ```
 
+### Azure AD Lock/Unlock Verification Fails (`verifiedInAzureAd: false`)
+The post-operation verification reads `accountEnabled` from Azure AD immediately after the PATCH call. A mismatch means:
+1. Azure AD propagation delay — wait a few seconds and call `GET /identity/users/{id}/verify-lock-status` to re-check
+2. Insufficient Graph API permissions — ensure the app registration has `User.ReadWrite.All` (not just `User.Read`)
+3. MS Graph client not ready — check logs for `Graph not ready` warnings; verify `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` are set and the app secret has not expired
+
+### Microsoft Graph Client Returns Null
+```bash
+# Verify MS Graph config is loaded
+curl http://localhost:8081/identity/health
+# Check identity service logs for "Graph not ready"
+docker-compose logs vegaops-identity-service | grep -i graph
+```
+
 ### AI Service Rate Limiting (429 Errors)
 The default OpenRouter free-tier model has strict rate limits. Options:
 1. Wait and retry
@@ -1807,4 +1856,4 @@ This project is proprietary software developed for internal use only.
 
 ---
 
-*Last Updated: Monday 10 February 2026*
+*Last Updated: Saturday 21 February 2026*

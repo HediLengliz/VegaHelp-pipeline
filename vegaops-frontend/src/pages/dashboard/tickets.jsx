@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import {
     Card,
     CardHeader,
@@ -41,7 +42,6 @@ import {
     ChartBarIcon,
     ClipboardDocumentListIcon,
     ShieldExclamationIcon,
-    CloudArrowDownIcon,
     StarIcon,
     ArrowUturnLeftIcon,
     PaperAirplaneIcon,
@@ -62,6 +62,16 @@ import { slaService } from "@/services/slaService";
 import { auditService } from "@/services/auditService";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "react-toastify";
+import { useCompany } from "@/contexts/CompanyContext";
+import { companyService } from "@/services/companyService";
+import {
+    BuildingOfficeIcon,
+} from "@heroicons/react/24/solid";
+
+const dialogAnimate = {
+    mount: { opacity: 1, scale: 1 },
+    unmount: { opacity: 0, scale: 0.98 },
+};
 
 // ============ MODERN STATUS BADGE COMPONENT ============
 const StatusBadge = ({ status }) => {
@@ -147,7 +157,7 @@ const StatusBadge = ({ status }) => {
     const Icon = config.icon;
 
     return (
-        <div className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${config.bg} ${config.border} ${config.text} backdrop-blur-sm transition-all hover:shadow-lg ${config.glow}`}>
+        <div className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border ${config.bg} ${config.border} ${config.text} transition-colors`}>
             <Icon className="h-3.5 w-3.5" />
             <span className="text-xs font-semibold tracking-wide uppercase">{status?.replace(/_/g, ' ')}</span>
         </div>
@@ -194,7 +204,7 @@ const PriorityBadge = ({ priority }) => {
 
     return (
         <div className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full ${config.bg} ${config.text} border border-current border-opacity-20`}>
-            <span className={`h-2.5 w-2.5 rounded-full bg-gradient-to-br ${config.gradient} ${config.pulse ? 'animate-pulse shadow-lg shadow-red-500/50' : ''}`} />
+            <span className={`h-2.5 w-2.5 rounded-full bg-gradient-to-br ${config.gradient} ${config.pulse ? 'animate-pulse' : ''}`} />
             <span className="text-xs font-bold tracking-wide">{config.label}</span>
         </div>
     );
@@ -274,10 +284,10 @@ const CloseTicketModal = ({ isOpen, onClose, onConfirm, ticketNumber, loading })
     if (!isOpen) return null;
 
     return (
-        <Dialog open={isOpen} handler={onClose} size="md" className="dark:bg-gray-900">
+        <Dialog open={isOpen} handler={onClose} size="md" className="dark:bg-gray-900" animate={dialogAnimate}>
             <DialogHeader className="flex flex-col items-center gap-4 pt-8 pb-4 border-b dark:border-gray-800">
                 <div className="relative">
-                    <div className="absolute inset-0 bg-red-500/20 blur-2xl rounded-full animate-pulse" />
+                    <div className="absolute inset-0 bg-red-500/20 blur-lg rounded-full opacity-60" />
                     <div className="relative p-4 bg-gradient-to-br from-red-500/20 to-rose-600/20 rounded-2xl border border-red-500/30">
                         <CheckCircleIcon className="h-10 w-10 text-red-500" />
                     </div>
@@ -287,7 +297,7 @@ const CloseTicketModal = ({ isOpen, onClose, onConfirm, ticketNumber, loading })
                         Close Ticket
                     </Typography>
                     <Typography variant="small" className="text-gray-500 dark:text-gray-400 mt-1">
-                        {ticketNumber}
+                        {ticketNumber || "-"}
                     </Typography>
                 </div>
             </DialogHeader>
@@ -360,7 +370,7 @@ const CloseTicketModal = ({ isOpen, onClose, onConfirm, ticketNumber, loading })
 };
 
 // ============ MODERN COMPLIANCE MODAL ============
-const ComplianceModal = ({ isOpen, onClose, onConfirm, ticketNumber, loading, reason, setReason }) => {
+const ComplianceModal = ({ isOpen, onClose, onConfirm, ticketNumber, loading, reason, setReason, initialType, modeLabel }) => {
     const violationTypes = [
         { id: 'unresolved', label: 'Unresolved Issue', desc: 'Ticket closed but problem persists', icon: ExclamationTriangleIcon, color: 'red' },
         { id: 'sla_breach', label: 'SLA Breach', desc: 'Response/resolution time exceeded', icon: ClockIcon, color: 'orange' },
@@ -370,20 +380,26 @@ const ComplianceModal = ({ isOpen, onClose, onConfirm, ticketNumber, loading, re
     
     const [selectedType, setSelectedType] = useState('');
 
+    useEffect(() => {
+        if (isOpen) {
+            setSelectedType(initialType || '');
+        }
+    }, [isOpen, initialType]);
+
     if (!isOpen) return null;
 
     return (
-        <Dialog open={isOpen} handler={onClose} size="lg" className="dark:bg-gray-900">
+        <Dialog open={isOpen} handler={onClose} size="lg" className="dark:bg-gray-900" animate={dialogAnimate}>
             <DialogHeader className="flex items-center gap-4 border-b dark:border-gray-800 pb-6">
                 <div className="p-3 bg-gradient-to-br from-amber-500/20 to-orange-600/20 rounded-xl border border-amber-500/30">
                     <ShieldExclamationIcon className="h-7 w-7 text-amber-500" />
                 </div>
                 <div>
                     <Typography variant="h4" className="font-bold dark:text-white">
-                        File Compliance Violation
+                        {modeLabel || "File Compliance Violation"}
                     </Typography>
                     <Typography variant="small" className="text-gray-500 dark:text-gray-400">
-                        {ticketNumber}
+                        {ticketNumber || "-"}
                     </Typography>
                 </div>
             </DialogHeader>
@@ -410,9 +426,9 @@ const ComplianceModal = ({ isOpen, onClose, onConfirm, ticketNumber, loading, re
                                     <button
                                         key={type.id}
                                         onClick={() => setSelectedType(type.id)}
-                                        className={`p-4 rounded-xl border-2 transition-all text-left ${
-                                            isSelected 
-                                                ? `bg-gradient-to-br ${colorClasses[type.color]} border-current shadow-lg` 
+                                        className={`p-4 rounded-xl border-2 transition-colors text-left ${
+                                            isSelected
+                                                ? `bg-gradient-to-br ${colorClasses[type.color]} border-current`
                                                 : 'bg-gray-50 dark:bg-gray-800 border-transparent hover:border-gray-200 dark:hover:border-gray-700'
                                         }`}
                                     >
@@ -466,7 +482,7 @@ const ComplianceModal = ({ isOpen, onClose, onConfirm, ticketNumber, loading, re
                     Cancel
                 </Button>
                 <Button
-                    className="bg-gradient-to-r from-amber-500 to-orange-600 shadow-lg shadow-amber-500/30"
+                    className="bg-gradient-to-r from-amber-500 to-orange-600"
                     disabled={!selectedType || !reason.trim() || loading}
                     onClick={() => onConfirm(selectedType)}
                 >
@@ -478,7 +494,7 @@ const ComplianceModal = ({ isOpen, onClose, onConfirm, ticketNumber, loading, re
                     ) : (
                         <div className="flex items-center gap-2">
                             <ShieldExclamationIcon className="h-4 w-4" />
-                            <span>File Violation</span>
+                            <span>{modeLabel ? "Save Violation" : "File Violation"}</span>
                         </div>
                     )}
                 </Button>
@@ -487,158 +503,79 @@ const ComplianceModal = ({ isOpen, onClose, onConfirm, ticketNumber, loading, re
     );
 };
 
-// ============ MODERN SATISFACTION DIALOG ============
-const SatisfactionDialog = ({ isOpen, onClose, onSubmit, ticketNumber, loading }) => {
-    const [rating, setRating] = useState(0);
-    const [comment, setComment] = useState('');
-    const [selectedAspects, setSelectedAspects] = useState([]);
-
-    const aspects = [
-        { id: 'response', label: 'Response Time' },
-        { id: 'solution', label: 'Solution Quality' },
-        { id: 'communication', label: 'Communication' },
-        { id: 'professionalism', label: 'Professionalism' },
-    ];
-
-    const toggleAspect = (id) => {
-        setSelectedAspects(prev => 
-            prev.includes(id) ? prev.filter(a => a !== id) : [...prev, id]
-        );
-    };
-
-    const handleSubmit = () => {
-        onSubmit({ rating, comment, aspects: selectedAspects });
-        // Reset
-        setRating(0);
-        setComment('');
-        setSelectedAspects([]);
-    };
-
-    if (!isOpen) return null;
+const ComplianceDetailDialog = ({ isOpen, onClose, ticket, violationLabel, formatDate }) => {
+    if (!isOpen || !ticket) return null;
 
     return (
-        <Dialog open={isOpen} handler={onClose} size="md" className="dark:bg-gray-900">
-            <DialogHeader className="flex flex-col items-center gap-4 pt-8 pb-4 border-b dark:border-gray-800">
-                <div className="relative">
-                    <div className="absolute inset-0 bg-gradient-to-r from-amber-400/30 to-yellow-500/30 blur-2xl rounded-full animate-pulse" />
-                    <div className="relative p-4 bg-gradient-to-br from-amber-100 to-yellow-50 dark:from-amber-900/30 dark:to-yellow-900/20 rounded-2xl border border-amber-300/50">
-                        <StarIconSolid className="h-10 w-10 text-amber-500" />
-                    </div>
-                </div>
-                <div className="text-center">
-                    <Typography variant="h4" className="font-bold dark:text-white">
-                        How was your experience?
+        <Dialog open={isOpen} handler={onClose} size="md" className="dark:bg-gray-900" animate={dialogAnimate}>
+            <DialogHeader className="flex items-center gap-3 border-b dark:border-gray-800 pb-4">
+                <ShieldExclamationIcon className="h-6 w-6 text-amber-500" />
+                <div>
+                    <Typography variant="h5" className="font-bold dark:text-white">
+                        Compliance Details
                     </Typography>
-                    <Typography variant="small" className="text-gray-500 dark:text-gray-400 mt-1">
-                        Your feedback helps us improve our service
+                    <Typography variant="small" className="text-gray-500 dark:text-gray-400">
+                        {ticket.ticketNumber}
                     </Typography>
                 </div>
             </DialogHeader>
-            
-            <DialogBody className="px-8 py-6">
-                <div className="space-y-6">
-                    {/* Star Rating */}
-                    <div className="flex flex-col items-center gap-4">
-                        <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                            Rate your satisfaction
-                        </Typography>
-                        <StarRating rating={rating} setRating={setRating} size="xl" />
-                        <Typography className="text-sm text-gray-500 dark:text-gray-400">
-                            {rating === 0 ? 'Select a rating' : 
-                             rating <= 2 ? 'Needs Improvement' : 
-                             rating === 3 ? 'Average' : 
-                             'Excellent!'}
+            <DialogBody className="space-y-4">
+                <div>
+                    <Typography variant="small" className="text-gray-500 dark:text-gray-400">Subject</Typography>
+                    <Typography className="text-gray-900 dark:text-white font-semibold">
+                        {ticket.subject || "-"}
+                    </Typography>
+                </div>
+                <div>
+                    <Typography variant="small" className="text-gray-500 dark:text-gray-400">Violation Type</Typography>
+                    <Typography className="text-gray-900 dark:text-white font-semibold">
+                        {violationLabel}
+                    </Typography>
+                </div>
+                <div>
+                    <Typography variant="small" className="text-gray-500 dark:text-gray-400">Description</Typography>
+                    <Typography className="text-gray-900 dark:text-white whitespace-pre-wrap">
+                        {ticket.complianceViolationReason || "-"}
+                    </Typography>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                    <div>
+                        <Typography variant="small" className="text-gray-500 dark:text-gray-400">Filed By</Typography>
+                        <Typography className="text-gray-900 dark:text-white">
+                            {ticket.complianceFiledByName || "-"}
                         </Typography>
                     </div>
-
-                    {/* Aspects Selection */}
-                    {rating > 0 && (
-                        <div className="animate-fade-in">
-                            <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
-                                What went well? (Select all that apply)
-                            </Typography>
-                            <div className="flex flex-wrap gap-2">
-                                {aspects.map((aspect) => (
-                                    <button
-                                        key={aspect.id}
-                                        onClick={() => toggleAspect(aspect.id)}
-                                        className={`px-3 py-1.5 rounded-full text-sm font-medium transition-all ${
-                                            selectedAspects.includes(aspect.id)
-                                                ? 'bg-gradient-to-r from-amber-500 to-yellow-500 text-white shadow-md'
-                                                : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
-                                        }`}
-                                    >
-                                        {aspect.label}
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Comment */}
                     <div>
-                        <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
-                            Additional feedback (optional)
+                        <Typography variant="small" className="text-gray-500 dark:text-gray-400">Filed At</Typography>
+                        <Typography className="text-gray-900 dark:text-white">
+                            {formatDate(ticket.complianceFiledAt)}
                         </Typography>
-                        <Textarea
-                            value={comment}
-                            onChange={(e) => setComment(e.target.value)}
-                            rows={3}
-                            className="dark:text-white resize-none"
-                            labelProps={{ className: "dark:text-gray-400" }}
-                            placeholder="Tell us more about your experience..."
-                        />
                     </div>
                 </div>
             </DialogBody>
-            
-            <DialogFooter className="gap-3 px-8 pb-8 border-t dark:border-gray-800 pt-6">
-                <Button variant="text" color="gray" onClick={onClose} className="dark:text-gray-400">
-                    Skip
-                </Button>
-                <Button
-                    className="bg-gradient-to-r from-amber-500 to-yellow-500 shadow-lg shadow-amber-500/30"
-                    disabled={rating === 0 || loading}
-                    onClick={handleSubmit}
-                >
-                    {loading ? (
-                        <div className="flex items-center gap-2">
-                            <Spinner className="h-4 w-4" />
-                            <span>Submitting...</span>
-                        </div>
-                    ) : (
-                        <div className="flex items-center gap-2">
-                            <PaperAirplaneIcon className="h-4 w-4" />
-                            <span>Submit Feedback</span>
-                        </div>
-                    )}
+            <DialogFooter className="border-t dark:border-gray-800 pt-4">
+                <Button variant="text" color="gray" onClick={onClose}>
+                    Close
                 </Button>
             </DialogFooter>
         </Dialog>
     );
 };
 
-// ============ MODERN AUDIT TIMELINE COMPONENT ============
-const AuditTimeline = ({ audits, loading }) => {
+const AuditTimeline = React.memo(({ audits, loading }) => {
     if (loading) {
         return (
             <div className="flex justify-center py-20">
-                <div className="relative">
-                    <div className="absolute inset-0 bg-blue-500/20 blur-xl rounded-full animate-pulse" />
-                    <Spinner className="h-10 w-10 text-blue-500 relative" />
-                </div>
+                <Spinner className="h-8 w-8 text-blue-500" />
             </div>
         );
     }
 
-    if (audits.length === 0) {
+    if (!audits || audits.length === 0) {
         return (
             <div className="text-center py-20">
-                <div className="relative inline-block">
-                    <div className="absolute inset-0 bg-gray-500/10 blur-xl rounded-full" />
-                    <DocumentTextIcon className="h-16 w-16 text-gray-300 dark:text-gray-600 relative" />
-                </div>
-                <Typography className="text-gray-500 dark:text-gray-400 mt-4">
+                <DocumentTextIcon className="h-12 w-12 text-gray-300 dark:text-gray-600 mx-auto" />
+                <Typography className="text-gray-500 dark:text-gray-400 mt-3">
                     No audit records found
                 </Typography>
             </div>
@@ -658,7 +595,7 @@ const AuditTimeline = ({ audits, loading }) => {
         return icons[action?.split('_')[0]] || icons.UPDATED;
     };
 
-    const formatDate = (dateString) => {
+    const formatAuditDate = (dateString) => {
         const date = new Date(dateString);
         return {
             date: date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }),
@@ -668,35 +605,26 @@ const AuditTimeline = ({ audits, loading }) => {
 
     return (
         <div className="relative">
-            {/* Timeline Line */}
-            <div className="absolute left-8 top-0 bottom-0 w-px bg-gradient-to-b from-transparent via-gray-300 dark:via-gray-600 to-transparent" />
-            
+            <div className="absolute left-8 top-0 bottom-0 w-px bg-gradient-to-b from-transparent via-gray-200 dark:via-gray-700 to-transparent" />
             <div className="space-y-6">
                 {audits.map((audit, index) => {
                     const actionConfig = getActionIcon(audit.action);
                     const Icon = actionConfig.icon;
-                    const { date, time } = formatDate(audit.timestamp);
-                    const isFirst = index === 0;
+                    const { date, time } = formatAuditDate(audit.timestamp);
 
                     return (
-                        <div 
-                            key={audit.id || index} 
-                            className={`relative flex gap-6 group ${isFirst ? 'animate-fade-in' : ''}`}
-                            style={{ animationDelay: `${index * 50}ms` }}
+                        <div
+                            key={audit.id || index}
+                            className="relative flex gap-6"
                         >
-                            {/* Icon */}
-                            <div className={`relative z-10 flex-shrink-0 w-16 h-16 rounded-2xl ${actionConfig.bg} border border-current border-opacity-20 flex items-center justify-center transition-all duration-300 group-hover:scale-110 group-hover:shadow-lg`}>
+                            <div className={`relative z-10 flex-shrink-0 w-14 h-14 rounded-2xl ${actionConfig.bg} border border-current border-opacity-20 flex items-center justify-center`}>
                                 <div className={`p-2 rounded-xl bg-gradient-to-br ${actionConfig.color}`}>
                                     <Icon className="h-5 w-5 text-white" />
                                 </div>
-                                {isFirst && (
-                                    <div className="absolute -top-1 -right-1 h-3 w-3 bg-blue-500 rounded-full border-2 border-white dark:border-gray-800 animate-pulse" />
-                                )}
                             </div>
 
-                            {/* Content Card */}
-                            <div className="flex-1 pt-2">
-                                <div className="bg-white dark:bg-gray-800/50 rounded-2xl p-5 border border-gray-100 dark:border-gray-700 shadow-sm hover:shadow-md transition-all duration-300 group-hover:border-gray-200 dark:group-hover:border-gray-600">
+                            <div className="flex-1 pt-1">
+                                <div className="bg-white dark:bg-gray-800/50 rounded-2xl p-5 border border-gray-100 dark:border-gray-700">
                                     <div className="flex items-start justify-between mb-3">
                                         <div>
                                             <Typography className="font-bold text-gray-900 dark:text-white text-lg">
@@ -710,20 +638,14 @@ const AuditTimeline = ({ audits, loading }) => {
                                                 <span>{time}</span>
                                             </div>
                                         </div>
-                                        <Chip 
-                                            value={audit.action?.split('_')[0]} 
-                                            size="sm"
-                                            className="bg-gradient-to-r from-gray-100 to-gray-50 dark:from-gray-700 dark:to-gray-800 text-gray-700 dark:text-gray-300 border-0 text-xs"
-                                        />
                                     </div>
-                                    
+
                                     {audit.description && (
                                         <Typography className="text-gray-600 dark:text-gray-400 text-sm leading-relaxed mb-4">
                                             {audit.description}
                                         </Typography>
                                     )}
 
-                                    {/* User Info */}
                                     <div className="flex items-center gap-3 pt-4 border-t border-gray-100 dark:border-gray-700">
                                         <Avatar
                                             src={`https://ui-avatars.com/api/?name=${encodeURIComponent(audit.userName || 'User')}&background=random&size=32`}
@@ -739,25 +661,6 @@ const AuditTimeline = ({ audits, loading }) => {
                                             </Typography>
                                         </div>
                                     </div>
-
-                                    {/* Changes/Details if available */}
-                                    {audit.changes && audit.changes.length > 0 && (
-                                        <div className="mt-4 p-3 bg-gray-50 dark:bg-gray-900/50 rounded-xl">
-                                            <Typography className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-2">
-                                                Changes Made
-                                            </Typography>
-                                            <div className="space-y-1">
-                                                {audit.changes.map((change, idx) => (
-                                                    <div key={idx} className="flex items-center gap-2 text-sm">
-                                                        <span className="text-gray-400">{change.field}:</span>
-                                                        <span className="text-red-500 line-through">{change.old}</span>
-                                                        <ArrowRightIcon className="h-3 w-3 text-gray-400" />
-                                                        <span className="text-emerald-500">{change.new}</span>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    )}
                                 </div>
                             </div>
                         </div>
@@ -766,10 +669,116 @@ const AuditTimeline = ({ audits, loading }) => {
             </div>
         </div>
     );
+});
+
+const SatisfactionDialog = ({ isOpen, onClose, onSubmit, ticketNumber, loading }) => {
+    const [rating, setRating] = useState(0);
+    const [comment, setComment] = useState("");
+    const [aspects, setAspects] = useState([]);
+
+    const aspectOptions = [
+        { id: "response", label: "Response Time" },
+        { id: "solution", label: "Solution Quality" },
+        { id: "communication", label: "Communication" },
+        { id: "professionalism", label: "Professionalism" },
+    ];
+
+    const toggleAspect = (id) => {
+        setAspects((prev) => (prev.includes(id) ? prev.filter((a) => a !== id) : [...prev, id]));
+    };
+
+    const handleSubmit = () => {
+        onSubmit({ rating, comment, aspects });
+        setRating(0);
+        setComment("");
+        setAspects([]);
+    };
+
+    if (!isOpen) return null;
+
+    return (
+        <Dialog open={isOpen} handler={onClose} size="md" className="dark:bg-gray-900" animate={dialogAnimate}>
+            <DialogHeader className="border-b dark:border-gray-800">
+                <div>
+                    <Typography variant="h4" className="font-bold dark:text-white">
+                        Satisfaction Feedback
+                    </Typography>
+                    <Typography variant="small" className="text-gray-500 dark:text-gray-400">
+                        {ticketNumber || "-"}
+                    </Typography>
+                </div>
+            </DialogHeader>
+            <DialogBody className="space-y-5">
+                <div>
+                    <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                        Rating
+                    </Typography>
+                    <div className="flex items-center gap-2">
+                        {[1, 2, 3, 4, 5].map((value) => (
+                            <Button
+                                key={value}
+                                variant={rating === value ? "filled" : "outlined"}
+                                size="sm"
+                                onClick={() => setRating(value)}
+                                className={rating === value ? "bg-amber-500" : ""}
+                            >
+                                {value}
+                            </Button>
+                        ))}
+                    </div>
+                </div>
+                <div>
+                    <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                        What went well?
+                    </Typography>
+                    <div className="flex flex-wrap gap-2">
+                        {aspectOptions.map((option) => (
+                            <Button
+                                key={option.id}
+                                variant={aspects.includes(option.id) ? "filled" : "outlined"}
+                                size="sm"
+                                onClick={() => toggleAspect(option.id)}
+                                className={aspects.includes(option.id) ? "bg-blue-500" : ""}
+                            >
+                                {option.label}
+                            </Button>
+                        ))}
+                    </div>
+                </div>
+                <div>
+                    <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                        Comment
+                    </Typography>
+                    <Textarea
+                        value={comment}
+                        onChange={(e) => setComment(e.target.value)}
+                        rows={3}
+                        className="dark:text-white"
+                        labelProps={{ className: "dark:text-gray-400" }}
+                        placeholder="Optional feedback"
+                    />
+                </div>
+            </DialogBody>
+            <DialogFooter className="gap-2 border-t dark:border-gray-800">
+                <Button variant="text" color="gray" onClick={onClose}>
+                    Cancel
+                </Button>
+                <Button
+                    className="bg-gradient-to-r from-amber-500 to-yellow-500"
+                    disabled={rating === 0 || loading}
+                    onClick={handleSubmit}
+                >
+                    {loading ? "Submitting..." : "Submit"}
+                </Button>
+            </DialogFooter>
+        </Dialog>
+    );
 };
 
 export function Tickets() {
     const { user } = useAuth();
+    const { selectedCompany, clearCompany } = useCompany();
+    const navigate = useNavigate();
     const [tickets, setTickets] = useState([]);
     const [loading, setLoading] = useState(true);
     const [searchQuery, setSearchQuery] = useState("");
@@ -784,7 +793,6 @@ export function Tickets() {
     const [loadingDetail, setLoadingDetail] = useState(false);
     const [newComment, setNewComment] = useState("");
     const [submittingComment, setSubmittingComment] = useState(false);
-    const [syncing, setSyncing] = useState(false);
     const [formData, setFormData] = useState({
         subject: "",
         description: "",
@@ -800,17 +808,39 @@ export function Tickets() {
 
     // Enhanced Modal States
     const [isAuditModalOpen, setIsAuditModalOpen] = useState(false);
-    const [isComplianceModalOpen, setIsComplianceModalOpen] = useState(false);
     const [isCloseModalOpen, setIsCloseModalOpen] = useState(false);
     const [ticketAudits, setTicketAudits] = useState([]);
     const [loadingAudits, setLoadingAudits] = useState(false);
-    const [complianceReason, setComplianceReason] = useState("");
-    const [submittingCompliance, setSubmittingCompliance] = useState(false);
+    const [auditPage, setAuditPage] = useState(0);
+    const [auditPageSize, setAuditPageSize] = useState(20);
     const [replyTo, setReplyTo] = useState(null);
     const [showSatisfactionDialog, setShowSatisfactionDialog] = useState(false);
     const [closingTicket, setClosingTicket] = useState(false);
+    const [isComplianceDetailOpen, setIsComplianceDetailOpen] = useState(false);
+    const [complianceDetailTicket, setComplianceDetailTicket] = useState(null);
 
-    const isRegularUser = user?.role === 'USER';
+    const isRegularUser = false; // USER role removed — all users are staff (ADMIN/IT_SUPPORT/SUPERADMIN)
+    const isITSupport = user?.role === 'IT_SUPPORT';
+
+    const [companyUsers, setCompanyUsers] = useState([]);
+
+    // Load company users whenever selectedCompany changes (for ticket filtering)
+    useEffect(() => {
+        if (!selectedCompany?.id) { setCompanyUsers([]); return; }
+        companyService.getCompanyUsers(selectedCompany.id)
+            .then(res => setCompanyUsers(res.data || []))
+            .catch(() => setCompanyUsers([]));
+    }, [selectedCompany?.id]);
+
+    // Build identifier set from company users (emails + usernames)
+    const companyUserEmails = useMemo(() => {
+        const s = new Set();
+        companyUsers.forEach(u => {
+            if (u.email) s.add(u.email.toLowerCase());
+            if (u.username) s.add(u.username.toLowerCase());
+        });
+        return s;
+    }, [companyUsers]);
 
     const tabs = isRegularUser
         ? [
@@ -823,6 +853,7 @@ export function Tickets() {
             { value: "my", label: "My Tickets", icon: UserIcon },
             { value: "unassigned", label: "Unassigned", icon: UserIcon },
             { value: "overdue", label: "Overdue", icon: ClockIcon },
+            { value: "compliance", label: "Compliance", icon: ShieldExclamationIcon },
         ];
 
     const [sortBy, setSortBy] = useState("createdAt");
@@ -846,6 +877,9 @@ export function Tickets() {
                         break;
                     case "overdue":
                         response = await ticketService.getOverdueTickets(pagination.page, pagination.size);
+                        break;
+                    case "compliance":
+                        response = await ticketService.getComplianceTickets(pagination.page, pagination.size, true);
                         break;
                     default:
                         response = isRegularUser
@@ -886,25 +920,18 @@ export function Tickets() {
         return () => clearTimeout(delayDebounceFn);
     }, [fetchTickets]);
 
+    // Auto-refresh every 30 seconds
+    useEffect(() => {
+        const interval = setInterval(() => {
+            fetchTickets();
+        }, 30000);
+        return () => clearInterval(interval);
+    }, [fetchTickets]);
+
     // Handle search - triggers immediate fetch
     const handleSearch = useCallback(() => {
         fetchTickets();
     }, [fetchTickets]);
-
-    const handleSync = async () => {
-        try {
-            setSyncing(true);
-            toast.info("Starting ticket sync with SuperOps...");
-            const result = await ticketService.syncSuperOpsTickets();
-            toast.success(result.message || "Sync completed successfully");
-            fetchTickets();
-        } catch (error) {
-            console.error("Ticket sync failed:", error);
-            toast.error("SuperOps ticket synchronization failed");
-        } finally {
-            setSyncing(false);
-        }
-    };
 
     const handleDelete = async (id) => {
         if (window.confirm("Are you sure you want to delete this ticket?")) {
@@ -1041,6 +1068,7 @@ export function Tickets() {
         setSelectedTicket(ticket);
         setIsAuditModalOpen(true);
         setLoadingAudits(true);
+        setAuditPage(0);
         try {
             const audits = await auditService.getTicketAudits(ticket.id);
             setTicketAudits(audits?.content || []);
@@ -1053,59 +1081,37 @@ export function Tickets() {
     };
 
     const openComplianceModal = (ticket) => {
-        setSelectedTicket(ticket);
-        setComplianceReason("");
-        setIsComplianceModalOpen(true);
+        navigate(`/dashboard/tickets/compliance?ticketId=${ticket.id}&mode=file`);
     };
 
-    const handleFileCompliance = async (violationType) => {
-        if (!complianceReason.trim() || !selectedTicket) return;
+    const openComplianceEdit = (ticket) => {
+        navigate(`/dashboard/tickets/compliance?ticketId=${ticket.id}&mode=edit`);
+    };
 
-        setSubmittingCompliance(true);
+    const openComplianceDetail = (ticket) => {
+        setComplianceDetailTicket(ticket);
+        setIsComplianceDetailOpen(true);
+    };
+
+    const handleClearCompliance = async (ticketId) => {
+        if (!window.confirm("Clear this compliance violation?")) return;
         try {
-            await ticketService.fileComplianceViolation(selectedTicket.id, complianceReason);
-            setIsComplianceModalOpen(false);
-            setComplianceReason("");
-            toast.success("Compliance report filed successfully");
+            await ticketService.clearComplianceViolation(ticketId);
+            toast.success("Compliance cleared");
             fetchTickets();
         } catch (error) {
-            console.error("Failed to file compliance:", error);
-            toast.error("Failed to file compliance report");
-        } finally {
-            setSubmittingCompliance(false);
-        }
-    };
-
-    const canFileCompliance = (ticket) => {
-        return (ticket.status === 'CLOSED' && !ticket.resolution) ||
-               ticket.slaResponseBreached || ticket.slaResolutionBreached;
-    };
-
-    const handleCloseTicket = async () => {
-        if (!selectedTicket) return;
-        
-        setClosingTicket(true);
-        try {
-            await ticketService.closeTicket(selectedTicket.id);
-            toast.success("Ticket closed successfully");
-            setIsCloseModalOpen(false);
-            setIsDetailOpen(false);
-            setShowSatisfactionDialog(true);
-            fetchTickets();
-        } catch (error) {
-            console.error("Close failed:", error);
-            toast.error("Failed to close ticket");
-        } finally {
-            setClosingTicket(false);
+            console.error("Failed to clear compliance:", error);
+            toast.error("Failed to clear compliance");
         }
     };
 
     const handleSatisfactionSubmit = async ({ rating, comment, aspects }) => {
+        if (!selectedTicket) return;
         try {
             await ticketService.updateTicket(selectedTicket.id, {
                 satisfactionRating: rating,
                 satisfactionComment: comment,
-                satisfactionAspects: aspects
+                satisfactionAspects: aspects,
             });
             toast.success("Thank you for your feedback!");
             setShowSatisfactionDialog(false);
@@ -1116,8 +1122,78 @@ export function Tickets() {
         }
     };
 
+    const canFileCompliance = (ticket) => {
+        if (!ticket) return false;
+        return (ticket.status === "CLOSED" && !ticket.resolution) ||
+            ticket.slaResponseBreached ||
+            ticket.slaResolutionBreached;
+    };
+
+    const violationTypeLabels = {
+        unresolved: "Unresolved Issue",
+        sla_breach: "SLA Breach",
+        quality: "Quality Issue",
+        process: "Process Violation",
+    };
+
+    const getViolationLabel = (type) => {
+        return violationTypeLabels[type] || "Compliance";
+    };
+
+    const totalAuditPages = Math.max(1, Math.ceil(ticketAudits.length / auditPageSize));
+    const pagedAudits = ticketAudits.slice(
+        auditPage * auditPageSize,
+        auditPage * auditPageSize + auditPageSize
+    );
+
+    // IT_SUPPORT must select a company before viewing tickets
+    if (isITSupport && !selectedCompany) {
+        return (
+            <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 text-center px-4">
+                <div className="w-20 h-20 rounded-full bg-cyan-50 dark:bg-cyan-900/20 flex items-center justify-center">
+                    <BuildingOfficeIcon className="h-10 w-10 text-cyan-500" />
+                </div>
+                <div>
+                    <Typography variant="h5" className="font-bold text-gray-800 dark:text-white mb-2">
+                        Select a Company First
+                    </Typography>
+                    <Typography variant="small" className="text-gray-500 dark:text-gray-400 max-w-sm">
+                        Use the company switcher in the navbar to select a client company. Ticket data is scoped per company.
+                    </Typography>
+                </div>
+            </div>
+        );
+    }
+
+    // When IT_SUPPORT has a company selected, filter tickets to that company's users
+    const displayedTickets = (isITSupport && selectedCompany && companyUserEmails.size > 0)
+        ? tickets.filter(t => t.requesterEmail && companyUserEmails.has(t.requesterEmail.toLowerCase()))
+        : tickets;
+
     return (
-        <div className="mt-8 mb-8 flex flex-col gap-8 animate-fade-in">
+        <div className="mt-8 mb-8 flex flex-col gap-8">
+            {/* Company Filter Banner */}
+            {selectedCompany && (
+                <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-cyan-50 dark:bg-cyan-900/20 border border-cyan-200 dark:border-cyan-800">
+                    <div className="flex items-center gap-2 text-sm text-cyan-800 dark:text-cyan-300">
+                        <span className="font-semibold">Company:</span>
+                        <span>{selectedCompany.displayName}</span>
+                        {selectedCompany.domain && (
+                            <span className="text-cyan-600 dark:text-cyan-400 text-xs">
+                                ({selectedCompany.domain})
+                            </span>
+                        )}
+                        <span className="text-xs text-cyan-500 italic ml-2">— filtered view</span>
+                    </div>
+                    <button
+                        onClick={clearCompany}
+                        className="text-xs text-cyan-600 dark:text-cyan-400 hover:text-red-500 font-medium transition-colors px-2 py-1 rounded hover:bg-red-50 dark:hover:bg-red-900/10"
+                    >
+                        Clear
+                    </button>
+                </div>
+            )}
+
             {/* Header */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div>
@@ -1128,25 +1204,20 @@ export function Tickets() {
                         Manage and track all support tickets efficiently
                     </Typography>
                 </div>
-                <div className="flex gap-3">
+                <div className="flex gap-3 flex-wrap">
                     {!isRegularUser && (
                         <Button
                             variant="outlined"
-                            onClick={handleSync}
-                            disabled={syncing}
-                            className="flex items-center gap-2 border-gray-300 dark:border-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-all font-bold"
+                            className="flex items-center gap-2 border-amber-500 text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/10 transition-all font-bold"
+                            onClick={() => navigate("/dashboard/tickets/compliance/pick")}
                         >
-                            {syncing ? (
-                                <div className="h-4 w-4 border-2 border-blue-500/30 border-t-blue-500 rounded-full animate-spin" />
-                            ) : (
-                                <CloudArrowDownIcon className="h-5 w-5" />
-                            )}
-                            {syncing ? "Syncing..." : "Sync SuperOps"}
+                            <ShieldExclamationIcon className="h-5 w-5" />
+                            Compliance
                         </Button>
                     )}
                     <Button
                         className="flex items-center gap-2 bg-gradient-to-r from-[#1a6386] to-[#207ba7] shadow-lg shadow-[#1a6386]/30 hover:shadow-[#1a6386]/40 transition-all font-bold"
-                        onClick={openCreateModal}
+                        onClick={() => navigate("/dashboard/tickets/create")}
                     >
                         <PlusIcon className="h-5 w-5" />
                         Create Ticket
@@ -1158,7 +1229,8 @@ export function Tickets() {
             <Card className="border border-gray-100 dark:border-gray-700 shadow-soft dark:bg-gray-900 overflow-hidden">
                 <CardHeader floated={false} shadow={false} className="rounded-none bg-transparent p-6">
                     <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-                        <Tabs value={activeTab} className="w-full lg:w-auto">
+                        <div className="w-full lg:w-auto overflow-x-auto">
+                        <Tabs value={activeTab} className="w-full lg:w-auto min-w-max lg:min-w-0">
                             <TabsHeader className="bg-gray-100/80 dark:bg-gray-800/80 backdrop-blur-sm">
                                 {tabs.map(({ value, label, icon: Icon }) => (
                                     <Tab
@@ -1173,16 +1245,16 @@ export function Tickets() {
                                 ))}
                             </TabsHeader>
                         </Tabs>
+                        </div>
 
                         <div className="flex items-center gap-3 w-full lg:w-auto">
-                            <select
-                                className="text-xs font-bold border border-blue-gray-100 rounded-lg p-2.5 bg-white dark:bg-gray-800 dark:border-gray-700 dark:text-white outline-none focus:border-blue-500 transition-all"
+                            <select className="text-xs font-bold border border-blue-gray-100 rounded-lg p-2.5 bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-white outline-none focus:border-blue-500 dark:focus:border-blue-400 transition-all cursor-pointer"
                                 value={sortBy}
                                 onChange={(e) => setSortBy(e.target.value)}
                             >
-                                <option value="createdAt">Sort by Date</option>
-                                <option value="priority">Sort by Priority</option>
-                                <option value="status">Sort by Status</option>
+                                <option value="createdAt" className="dark:bg-gray-900 dark:text-white">Sort by Date</option>
+                                <option value="priority" className="dark:bg-gray-900 dark:text-white">Sort by Priority</option>
+                                <option value="status" className="dark:bg-gray-900 dark:text-white">Sort by Status</option>
                             </select>
                             <div className="relative flex-1 lg:w-80">
                                 <Input
@@ -1201,11 +1273,6 @@ export function Tickets() {
                                     }
                                 />
                             </div>
-                            <Tooltip content="Refresh">
-                                <IconButton variant="outlined" onClick={fetchTickets} className="dark:border-gray-600 dark:text-gray-300">
-                                    <ArrowPathIcon className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-                                </IconButton>
-                            </Tooltip>
                         </div>
                     </div>
                 </CardHeader>
@@ -1215,7 +1282,10 @@ export function Tickets() {
                         <table className="w-full min-w-[900px] table-auto">
                             <thead>
                                 <tr className="bg-gray-50/80 dark:bg-gray-800/80 backdrop-blur-sm">
-                                    {["Ticket", "Subject", "Status", "Priority", "Requester", "Created", "Actions"].map((el) => (
+                                    {activeTab === "compliance"
+                                        ? ["Ticket", "Subject", "Violation", "Priority", "Requester", "Filed", "Actions"]
+                                        : ["Ticket", "Subject", "Status", "Priority", "Requester", "Created", "Actions"]
+                                    .map((el) => (
                                         <th key={el} className="border-b border-gray-100 dark:border-gray-700 py-4 px-6 text-left">
                                             <Typography variant="small" className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                                                 {el}
@@ -1235,7 +1305,7 @@ export function Tickets() {
                                             <Typography className="mt-4 text-gray-500 dark:text-gray-400">Loading tickets...</Typography>
                                         </td>
                                     </tr>
-                                ) : tickets.length === 0 ? (
+                                ) : displayedTickets.length === 0 ? (
                                     <tr>
                                         <td colSpan="7" className="text-center py-16">
                                             <div className="flex flex-col items-center gap-3">
@@ -1248,11 +1318,11 @@ export function Tickets() {
                                         </td>
                                     </tr>
                                 ) : (
-                                    tickets.map((ticket, key) => (
+                                    displayedTickets.map((ticket) => (
                                         <tr
                                             key={ticket.id}
                                             className="hover:bg-gray-50/80 dark:hover:bg-gray-800/50 transition-all cursor-pointer group border-b border-gray-50 dark:border-gray-700/50 last:border-b-0"
-                                            onClick={() => openTicketDetail(ticket)}
+                                            onClick={() => activeTab === "compliance" ? openComplianceDetail(ticket) : openTicketDetail(ticket)}
                                         >
                                             <td className="py-4 px-6">
                                                 <div className="flex items-center gap-2">
@@ -1270,7 +1340,15 @@ export function Tickets() {
                                                 </Typography>
                                             </td>
                                             <td className="py-4 px-6">
-                                                <StatusBadge status={ticket.status} />
+                                                {activeTab === "compliance" ? (
+                                                    <Chip
+                                                        size="sm"
+                                                        value={getViolationLabel(ticket.complianceViolationType)}
+                                                        className="rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                                                    />
+                                                ) : (
+                                                    <StatusBadge status={ticket.status} />
+                                                )}
                                             </td>
                                             <td className="py-4 px-6">
                                                 <PriorityBadge priority={ticket.priority} />
@@ -1290,38 +1368,60 @@ export function Tickets() {
                                             </td>
                                             <td className="py-4 px-6">
                                                 <Typography variant="small" className="text-gray-600 dark:text-gray-400">
-                                                    {formatDate(ticket.createdAt)}
+                                                    {formatDate(activeTab === "compliance" ? ticket.complianceFiledAt : ticket.createdAt)}
                                                 </Typography>
                                             </td>
                                             <td className="py-4 px-6" onClick={(e) => e.stopPropagation()}>
                                                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                    <Tooltip content="View Details">
-                                                        <IconButton variant="text" size="sm" onClick={() => openTicketDetail(ticket)}>
-                                                            <EyeIcon className="h-4 w-4 text-gray-600 dark:text-gray-400" />
-                                                        </IconButton>
-                                                    </Tooltip>
-                                                    <Tooltip content="View Audits">
-                                                        <IconButton variant="text" size="sm" onClick={() => openAuditModal(ticket)}>
-                                                            <ClipboardDocumentListIcon className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-                                                        </IconButton>
-                                                    </Tooltip>
-                                                    {!isRegularUser && canFileCompliance(ticket) && (
-                                                        <Tooltip content="File Compliance">
-                                                            <IconButton variant="text" size="sm" onClick={() => openComplianceModal(ticket)}>
-                                                                <ShieldExclamationIcon className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                                                            </IconButton>
-                                                        </Tooltip>
+                                                    {activeTab === "compliance" ? (
+                                                        <>
+                                                            <Tooltip content="View Compliance">
+                                                                <IconButton variant="text" size="sm" onClick={() => openComplianceDetail(ticket)}>
+                                                                    <EyeIcon className="h-4 w-4 text-gray-600 dark:text-gray-400" />
+                                                                </IconButton>
+                                                            </Tooltip>
+                                                            <Tooltip content="Edit Compliance">
+                                                                <IconButton variant="text" size="sm" onClick={() => openComplianceEdit(ticket)}>
+                                                                    <PencilIcon className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                                                                </IconButton>
+                                                            </Tooltip>
+                                                            <Tooltip content="Delete Compliance">
+                                                                <IconButton variant="text" size="sm" onClick={() => handleClearCompliance(ticket.id)}>
+                                                                    <TrashIcon className="h-4 w-4 text-red-500" />
+                                                                </IconButton>
+                                                            </Tooltip>
+                                                        </>
+                                                    ) : (
+                                                        <>
+                                                            <Tooltip content="View Details">
+                                                                <IconButton variant="text" size="sm" onClick={() => openTicketDetail(ticket)}>
+                                                                    <EyeIcon className="h-4 w-4 text-gray-600 dark:text-gray-400" />
+                                                                </IconButton>
+                                                            </Tooltip>
+                                                            <Tooltip content="View Audits">
+                                                                <IconButton variant="text" size="sm" onClick={() => openAuditModal(ticket)}>
+                                                                    <ClipboardDocumentListIcon className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                                                                </IconButton>
+                                                            </Tooltip>
+                                                            {!isRegularUser && canFileCompliance(ticket) && (
+                                                                <Tooltip content="File Compliance">
+                                                                    <IconButton variant="text" size="sm" onClick={() => openComplianceModal(ticket)}>
+                                                                        <ShieldExclamationIcon className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                                                                    </IconButton>
+                                                                </Tooltip>
+                                                            )}
+                                                            <Tooltip content="Edit">
+                                                                <IconButton variant="text" size="sm" onClick={() => openEditModal(ticket)}>
+                                                                    <PencilIcon className="h-4 w-4 text-gray-600 dark:text-gray-400" />
+                                                                </IconButton>
+                                                            </Tooltip>
+                                                            <Tooltip content="Delete">
+                                                                <IconButton variant="text" size="sm" onClick={() => handleDelete(ticket.id)}>
+                                                                    <TrashIcon className="h-4 w-4 text-red-500" />
+                                                                </IconButton>
+                                                            </Tooltip>
+                                                        </>
                                                     )}
-                                                    <Tooltip content="Edit">
-                                                        <IconButton variant="text" size="sm" onClick={() => openEditModal(ticket)}>
-                                                            <PencilIcon className="h-4 w-4 text-gray-600 dark:text-gray-400" />
-                                                        </IconButton>
-                                                    </Tooltip>
-                                                    <Tooltip content="Delete">
-                                                        <IconButton variant="text" size="sm" onClick={() => handleDelete(ticket.id)}>
-                                                            <TrashIcon className="h-4 w-4 text-red-500" />
-                                                        </IconButton>
-                                                    </Tooltip>
                                                 </div>
                                             </td>
                                         </tr>
@@ -1359,507 +1459,333 @@ export function Tickets() {
                 </CardBody>
             </Card>
 
-            {/* Create/Edit Modal */}
-            <Dialog open={isModalOpen} handler={() => setIsModalOpen(false)} size="md" className="dark:bg-gray-900">
-                <DialogHeader className="flex items-center gap-3 dark:text-white border-b dark:border-gray-700 pb-4">
-                    <div className="p-2 bg-gradient-to-br from-blue-500/20 to-cyan-500/20 rounded-xl border border-blue-500/30">
-                        <DocumentTextIcon className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+            {/* MODALS AND DIALOGS */}
+            <Dialog open={isModalOpen} handler={() => setIsModalOpen(false)} size="md" className="dark:bg-gray-900" animate={dialogAnimate}>
+                <DialogHeader className="flex items-center gap-4 border-b dark:border-gray-800 pb-4">
+                    <div className="p-3 bg-gradient-to-br from-blue-500/20 to-teal-600/20 rounded-xl border border-blue-500/30">
+                        <PencilIcon className="h-7 w-7 text-blue-500" />
                     </div>
                     <div>
-                        <Typography variant="h5">
-                            {selectedTicket ? "Edit Ticket" : "Create New Ticket"}
+                        <Typography variant="h4" className="font-bold dark:text-white">
+                            {selectedTicket ? "Edit Ticket" : "Create Ticket"}
                         </Typography>
-                        <Typography variant="small" className="font-normal text-gray-500 dark:text-gray-400">
-                            {selectedTicket ? `Editing ${selectedTicket.ticketNumber}` : "Fill in the details below"}
+                        <Typography variant="small" className="text-gray-500 dark:text-gray-400">
+                            {selectedTicket?.ticketNumber || "-"}
                         </Typography>
                     </div>
                 </DialogHeader>
-                <DialogBody className="max-h-[60vh] overflow-y-auto">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <div className="md:col-span-2">
+
+                <DialogBody className="px-8 py-6">
+                    <div className="space-y-4">
+                        <div>
+                            <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                Subject
+                            </Typography>
                             <Input
-                                label="Subject"
+                                type="text"
                                 name="subject"
                                 value={formData.subject}
                                 onChange={handleInputChange}
-                                required
+                                placeholder="Enter ticket subject"
                                 className="dark:text-white"
-                                labelProps={{ className: "dark:text-gray-400" }}
+n                                labelProps={{ className: "dark:text-gray-400" }}
+                                required
                             />
                         </div>
 
-                        <Select
-                            label="Priority"
-                            value={formData.priority}
-                            onChange={(val) => handleSelectChange("priority", val)}
-                            className="dark:text-white"
-                            labelProps={{ className: "dark:text-gray-400" }}
-                            menuProps={{ className: "dark:bg-gray-800 dark:border-gray-700" }}
-                        >
-                            {TICKET_PRIORITIES.map((p) => (
-                                <Option key={p} value={p} className="dark:text-white dark:hover:bg-gray-700">
-                                    <PriorityBadge priority={p} />
-                                </Option>
-                            ))}
-                        </Select>
-
-                        <Select
-                            label="Category"
-                            value={formData.category}
-                            onChange={(val) => handleSelectChange("category", val)}
-                            className="dark:text-white"
-                            labelProps={{ className: "dark:text-gray-400" }}
-                            menuProps={{ className: "dark:bg-gray-800 dark:border-gray-700" }}
-                        >
-                            {TICKET_CATEGORIES.map((c) => (
-                                <Option key={c} value={c} className="dark:text-white dark:hover:bg-gray-700">
-                                    {c.replace(/_/g, ' ')}
-                                </Option>
-                            ))}
-                        </Select>
-
-                        <div className="md:col-span-2">
+                        <div>
+                            <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                Description
+                            </Typography>
                             <Textarea
-                                label="Description"
                                 name="description"
                                 value={formData.description}
                                 onChange={handleInputChange}
-                                rows={5}
-                                className="dark:text-white"
+                                rows={4}
+                                className="dark:text-white resize-none"
                                 labelProps={{ className: "dark:text-gray-400" }}
+                                placeholder="Enter detailed description"
+                                required
                             />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                    Priority
+                                </Typography>
+                                <Select
+                                    name="priority"
+                                    value={formData.priority}
+                                    onChange={(value) => handleSelectChange('priority', value)}
+                                    className="dark:text-white"
+                                    labelProps={{ className: "dark:text-gray-400" }}
+                                    menuProps={{ className: "dark:bg-gray-900 dark:border-gray-700" }}
+                                    required
+                                >
+                                    {Object.entries(TICKET_PRIORITIES).map(([key, value]) => (
+                                        <Option key={key} value={key} className="capitalize dark:text-gray-200 dark:hover:bg-gray-700 dark:focus:bg-gray-700">
+                                            {value}
+                                        </Option>
+                                    ))}
+                                </Select>
+                            </div>
+                            <div>
+                                <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                    Category
+                                </Typography>
+                                <Select
+                                    name="category"
+                                    value={formData.category}
+                                    onChange={(value) => handleSelectChange('category', value)}
+                                    className="dark:text-white"
+                                    labelProps={{ className: "dark:text-gray-400" }}
+                                    menuProps={{ className: "dark:bg-gray-900 dark:border-gray-700" }}
+                                    required
+                                >
+                                    {Object.entries(TICKET_CATEGORIES).map(([key, value]) => (
+                                        <Option key={key} value={key} className="capitalize dark:text-gray-200 dark:hover:bg-gray-700 dark:focus:bg-gray-700">
+                                            {value}
+                                        </Option>
+                                    ))}
+                                </Select>
+                            </div>
                         </div>
                     </div>
                 </DialogBody>
-                <DialogFooter className="gap-2 border-t dark:border-gray-700 pt-4">
-                    <Button variant="text" color="gray" onClick={() => setIsModalOpen(false)}>
+
+                <DialogFooter className="gap-3 px-8 pb-8 border-t dark:border-gray-800 pt-6">
+                    <Button variant="text" color="gray" onClick={() => setIsModalOpen(false)} className="dark:text-gray-400">
                         Cancel
                     </Button>
                     <Button
-                        className="bg-gradient-to-r from-[#1a6386] to-[#207ba7] shadow-lg shadow-[#1a6386]/30"
+                        className="bg-gradient-to-r from-blue-500 to-teal-600 shadow-lg shadow-blue-500/30"
                         onClick={handleSubmit}
+                        disabled={submittingComment}
                     >
-                        {selectedTicket ? "Update Ticket" : "Create Ticket"}
+                        {submittingComment ? (
+                            <div className="flex items-center gap-2">
+                                <Spinner className="h-4 w-4" />
+                                <span>Saving...</span>
+                            </div>
+                        ) : (
+                            <div className="flex items-center gap-2">
+                                <CheckCircleIcon className="h-4 w-4" />
+                                <span>{selectedTicket ? "Update Ticket" : "Create Ticket"}</span>
+                            </div>
+                        )}
                     </Button>
                 </DialogFooter>
             </Dialog>
 
-            {/* Ticket Detail Modal */}
             <Dialog
                 open={isDetailOpen}
                 handler={() => setIsDetailOpen(false)}
                 size="xl"
                 className="dark:bg-gray-900 max-h-[90vh] overflow-hidden"
+                animate={dialogAnimate}
             >
-                <DialogHeader className="flex items-center justify-between dark:text-white border-b dark:border-gray-700 pb-4">
-                    <div className="flex items-center gap-4">
-                        <Typography variant="h5" className="font-bold">
-                            {selectedTicket?.ticketNumber || "Ticket"}
-                        </Typography>
-                        {selectedTicket && <StatusBadge status={selectedTicket.status} />}
-                        {selectedTicket && <PriorityBadge priority={selectedTicket.priority} />}
+                <DialogHeader className="flex items-center gap-4 border-b dark:border-gray-800 pb-4">
+                    <div className="p-3 bg-gradient-to-br from-blue-500/20 to-teal-600/20 rounded-xl border border-blue-500/30">
+                        <EyeIcon className="h-7 w-7 text-blue-500" />
                     </div>
-                    <IconButton variant="text" onClick={() => setIsDetailOpen(false)}>
-                        <XMarkIcon className="h-5 w-5" />
-                    </IconButton>
+                    <div>
+                        <Typography variant="h4" className="font-bold dark:text-white">
+                            Ticket Details
+                        </Typography>
+                        <Typography variant="small" className="text-gray-500 dark:text-gray-400">
+                            {selectedTicket?.ticketNumber || "-"}
+                        </Typography>
+                    </div>
                 </DialogHeader>
-                <DialogBody className="max-h-[calc(90vh-180px)] overflow-y-auto p-0">
+
+                <DialogBody className="p-6">
                     {loadingDetail ? (
-                        <div className="flex items-center justify-center py-20">
-                            <div className="relative">
-                                <div className="absolute inset-0 bg-blue-500/20 blur-xl rounded-full animate-pulse" />
-                                <Spinner className="h-10 w-10 text-blue-500 relative" />
-                            </div>
+                        <div className="flex justify-center py-20">
+                            <Spinner className="h-10 w-10 text-blue-500" />
                         </div>
                     ) : (
-                        <div className="grid grid-cols-1 lg:grid-cols-3 gap-0">
-                            <div className="lg:col-span-2 p-6 border-r dark:border-gray-700">
-                                <Typography variant="h6" className="font-bold mb-2 dark:text-white text-xl">
-                                    {ticketDetail?.subject || "No Subject"}
+                        <div className="space-y-4">
+                            <div>
+                                <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                    Subject
                                 </Typography>
-                                <Typography className="text-gray-600 dark:text-gray-400 mb-6 whitespace-pre-wrap leading-relaxed">
-                                    {ticketDetail?.description || "No description available"}
+                                <Typography className="text-gray-900 dark:text-white">
+                                    {ticketDetail?.subject || "-"}
                                 </Typography>
+                            </div>
 
-                                <div className="border-t dark:border-gray-700 pt-6">
-                                    <div className="flex items-center gap-2 mb-4">
-                                        <div className="p-1.5 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-                                            <ChatBubbleLeftRightIcon className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-                                        </div>
-                                        <Typography variant="h6" className="font-bold dark:text-white">
-                                            Comments ({comments.length})
-                                        </Typography>
-                                    </div>
+                            <div>
+                                <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                    Description
+                                </Typography>
+                                <Typography className="text-gray-900 dark:text-white whitespace-pre-wrap">
+                                    {ticketDetail?.description || "-"}
+                                </Typography>
+                            </div>
 
-                                    <div className="space-y-4 mb-6 max-h-60 overflow-y-auto pr-2">
-                                        {comments.length === 0 ? (
-                                            <Typography className="text-gray-500 dark:text-gray-400 text-center py-8">
-                                                No comments yet
-                                            </Typography>
-                                        ) : (
-                                            <div className="space-y-4">
-                                                {comments
-                                                    .filter(c => !c.parentId)
-                                                    .map((comment) => (
-                                                        <div key={comment.id} className="space-y-3">
-                                                            <div className="flex gap-3 p-4 bg-gray-50 dark:bg-gray-800/50 rounded-xl border border-gray-100 dark:border-gray-700 group/comment hover:shadow-md transition-all">
-                                                                <Avatar
-                                                                    src={`https://ui-avatars.com/api/?name=${encodeURIComponent(comment.authorName || 'User')}&background=random&size=32`}
-                                                                    size="sm"
-                                                                    className="border-2 border-white dark:border-gray-700"
-                                                                />
-                                                                <div className="flex-1">
-                                                                    <div className="flex items-center justify-between mb-1">
-                                                                        <div className="flex items-center gap-2">
-                                                                            <Typography variant="small" className="font-bold dark:text-white">
-                                                                                {comment.authorName}
-                                                                            </Typography>
-                                                                            <Typography variant="small" className="text-gray-500 dark:text-gray-400 text-[10px]">
-                                                                                {formatDate(comment.createdAt)}
-                                                                            </Typography>
-                                                                            {!comment.isPublic && !comment.public && (
-                                                                                <div className="flex items-center gap-1 px-2 py-0.5 bg-amber-100 dark:bg-amber-900/30 rounded-full">
-                                                                                    <LockClosedIcon className="h-3 w-3 text-amber-600" />
-                                                                                    <span className="text-[10px] font-medium text-amber-700 dark:text-amber-300">Internal</span>
-                                                                                </div>
-                                                                            )}
-                                                                        </div>
-                                                                        <div className="flex items-center gap-1 opacity-0 group-hover/comment:opacity-100 transition-opacity">
-                                                                            <Tooltip content="Reply">
-                                                                                <IconButton variant="text" size="xs" onClick={() => setReplyTo(comment)}>
-                                                                                    <ArrowUturnLeftIcon className="h-3.5 w-3.5" />
-                                                                                </IconButton>
-                                                                            </Tooltip>
-                                                                            <div className="flex gap-1 bg-white dark:bg-gray-700 rounded-full px-2 py-0.5 shadow-sm border dark:border-gray-600">
-                                                                                {['👍', '👎', '😊', '✅'].map(emoji => (
-                                                                                    <button
-                                                                                        key={emoji}
-                                                                                        onClick={() => handleAddReaction(comment.id, emoji)}
-                                                                                        className="hover:scale-125 transition-transform px-0.5 text-sm"
-                                                                                    >
-                                                                                        {emoji}
-                                                                                    </button>
-                                                                                ))}
-                                                                            </div>
-                                                                        </div>
-                                                                    </div>
-                                                                    <Typography variant="small" className="text-gray-700 dark:text-gray-300">
-                                                                        {comment.content}
-                                                                    </Typography>
-                                                                    {comment.reactions && Object.keys(comment.reactions).length > 0 && (
-                                                                        <div className="flex gap-2 mt-3">
-                                                                            {Object.entries(comment.reactions).map(([emoji, count]) => (
-                                                                                <div key={emoji} className="flex items-center gap-1 bg-white dark:bg-gray-700 px-2 py-0.5 rounded-full text-xs border dark:border-gray-600">
-                                                                                    <span>{emoji}</span>
-                                                                                    <span className="font-bold text-gray-700 dark:text-gray-300">{count}</span>
-                                                                                </div>
-                                                                            ))}
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-                                                            </div>
-                                                            {/* Render Replies */}
-                                                            {comments.filter(r => r.parentId === comment.id).map(reply => (
-                                                                <div key={reply.id} className="flex gap-3 p-3 ml-8 bg-blue-50/50 dark:bg-blue-900/10 rounded-xl border-l-2 border-blue-300 dark:border-blue-700">
-                                                                    <Avatar
-                                                                        src={`https://ui-avatars.com/api/?name=${encodeURIComponent(reply.authorName || 'User')}&background=random&size=24`}
-                                                                        size="xs"
-                                                                        className="border-2 border-white dark:border-gray-700"
-                                                                    />
-                                                                    <div className="flex-1">
-                                                                        <div className="flex items-center gap-2 mb-1">
-                                                                            <Typography variant="small" className="font-bold text-xs dark:text-white">
-                                                                                {reply.authorName}
-                                                                            </Typography>
-                                                                            <Typography variant="small" className="text-gray-500 dark:text-gray-400 text-[10px]">
-                                                                                {formatDate(reply.createdAt)}
-                                                                            </Typography>
-                                                                        </div>
-                                                                        <Typography variant="small" className="text-gray-700 dark:text-gray-300 text-xs">
-                                                                            {reply.content}
-                                                                        </Typography>
-                                                                    </div>
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    ))}
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <div className="space-y-4 pt-6 mt-4 border-t dark:border-gray-700">
-                                        {replyTo && (
-                                            <div className="flex items-center justify-between bg-blue-50 dark:bg-blue-900/20 px-4 py-3 rounded-xl border border-blue-200 dark:border-blue-800">
-                                                <Typography variant="small" className="text-blue-600 dark:text-blue-400 flex items-center gap-2">
-                                                    <ArrowUturnLeftIcon className="h-4 w-4" />
-                                                    Replying to <strong>{replyTo.authorName}</strong>
-                                                </Typography>
-                                                <IconButton variant="text" size="sm" onClick={() => setReplyTo(null)}>
-                                                    <XMarkIcon className="h-4 w-4 text-gray-500" />
-                                                </IconButton>
-                                            </div>
-                                        )}
-                                        <div className="flex gap-2">
-                                            <Textarea
-                                                label={replyTo ? "Write a reply..." : "Add a comment..."}
-                                                value={newComment}
-                                                onChange={(e) => setNewComment(e.target.value)}
-                                                rows={2}
-                                                className="dark:text-white flex-1"
-                                                labelProps={{ className: "dark:text-gray-400" }}
-                                            />
-                                            <Button
-                                                size="sm"
-                                                className="h-fit mt-auto bg-gradient-to-r from-[#1a6386] to-[#207ba7] shadow-lg shadow-[#1a6386]/30"
-                                                onClick={handleAddComment}
-                                                disabled={submittingComment || !newComment.trim()}
-                                            >
-                                                {submittingComment ? (
-                                                    <Spinner className="h-4 w-4" />
-                                                ) : (
-                                                    <PaperAirplaneIcon className="h-4 w-4" />
-                                                )}
-                                            </Button>
-                                        </div>
-                                    </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                        Status
+                                    </Typography>
+                                    <StatusBadge status={ticketDetail?.status} />
+                                </div>
+                                <div>
+                                    <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                        Priority
+                                    </Typography>
+                                    <PriorityBadge priority={ticketDetail?.priority} />
                                 </div>
                             </div>
 
-                            <div className="p-6 bg-gray-50/50 dark:bg-gray-800/30">
-                                <Typography variant="h6" className="font-bold mb-6 dark:text-white flex items-center gap-2">
-                                    <DocumentTextIcon className="h-5 w-5 text-gray-500" />
-                                    Ticket Details
+                            <div>
+                                <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                    Requester
                                 </Typography>
-
-                                <div className="space-y-5">
-                                    <div className="p-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm">
-                                        <Typography variant="small" className="text-gray-500 dark:text-gray-400 mb-2 flex items-center gap-2">
-                                            <UserIcon className="h-4 w-4" />
-                                            Requester
-                                        </Typography>
-                                        <div className="flex items-center gap-3">
-                                            <Avatar
-                                                src={`https://ui-avatars.com/api/?name=${encodeURIComponent(ticketDetail?.requesterName || 'User')}&background=random&size=32`}
-                                                size="sm"
-                                                className="border-2 border-white dark:border-gray-700"
-                                            />
-                                            <div>
-                                                <Typography variant="small" className="font-semibold dark:text-white">
-                                                    {ticketDetail?.requesterName || "Unknown"}
-                                                </Typography>
-                                                <Typography variant="small" className="text-gray-500 dark:text-gray-400 text-xs">
-                                                    {ticketDetail?.requesterEmail || "No Email"}
-                                                </Typography>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="p-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm">
-                                        <Typography variant="small" className="text-gray-500 dark:text-gray-400 mb-2 flex items-center gap-2">
-                                            <UserIcon className="h-4 w-4" />
-                                            Assignee
-                                        </Typography>
-                                        {ticketDetail?.assigneeName ? (
-                                            <div className="flex items-center gap-3">
-                                                <Avatar
-                                                    src={`https://ui-avatars.com/api/?name=${encodeURIComponent(ticketDetail.assigneeName)}&background=random&size=32`}
-                                                    size="sm"
-                                                    className="border-2 border-white dark:border-gray-700"
-                                                />
-                                                <Typography variant="small" className="font-semibold dark:text-white">
-                                                    {ticketDetail.assigneeName}
-                                                </Typography>
-                                            </div>
-                                        ) : (
-                                            <div className="flex items-center gap-2 text-amber-600">
-                                                <ExclamationTriangleIcon className="h-4 w-4" />
-                                                <Typography variant="small">Unassigned</Typography>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <div className="p-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm">
-                                        <Typography variant="small" className="text-gray-500 dark:text-gray-400 mb-2 flex items-center gap-2">
-                                            <TagIcon className="h-4 w-4" />
-                                            Category
-                                        </Typography>
-                                        <Chip
-                                            size="sm"
-                                            value={ticketDetail?.category?.replace(/_/g, ' ') || "N/A"}
-                                            className="w-fit bg-gradient-to-r from-gray-100 to-gray-50 dark:from-gray-700 dark:to-gray-800 text-gray-700 dark:text-gray-300 border-0"
-                                        />
-                                    </div>
-
-                                    <div className="p-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm">
-                                        <Typography variant="small" className="text-gray-500 dark:text-gray-400 mb-2 flex items-center gap-2">
-                                            <CalendarIcon className="h-4 w-4" />
-                                            Timeline
-                                        </Typography>
-                                        <div className="space-y-2 text-sm">
-                                            <div className="flex justify-between">
-                                                <span className="text-gray-500 dark:text-gray-400">Created:</span>
-                                                <span className="font-medium dark:text-white">{formatDate(ticketDetail?.createdAt)}</span>
-                                            </div>
-                                            <div className="flex justify-between">
-                                                <span className="text-gray-500 dark:text-gray-400">Updated:</span>
-                                                <span className="font-medium dark:text-white">{formatDate(ticketDetail?.updatedAt)}</span>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {slaStatus && (
-                                        <div className="p-4 bg-white dark:bg-gray-800 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm">
-                                            <Typography variant="small" className="text-gray-500 dark:text-gray-400 mb-3 flex items-center gap-2">
-                                                <ClockIcon className="h-4 w-4" />
-                                                SLA Status
-                                            </Typography>
-                                            <div className={`p-3 rounded-lg ${slaStatus.breached ? 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800' :
-                                                slaStatus.atRisk ? 'bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800' :
-                                                    'bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800'
-                                                }`}>
-                                                <div className="flex items-center gap-2 mb-2">
-                                                    {slaStatus.breached ? (
-                                                        <ExclamationTriangleIcon className="h-5 w-5 text-red-500" />
-                                                    ) : slaStatus.atRisk ? (
-                                                        <ClockIcon className="h-5 w-5 text-amber-500" />
-                                                    ) : (
-                                                        <CheckCircleIcon className="h-5 w-5 text-emerald-500" />
-                                                    )}
-                                                    <Typography variant="small" className="font-bold">
-                                                        {slaStatus.breached ? 'SLA Breached' :
-                                                            slaStatus.atRisk ? 'At Risk' : 'On Track'}
-                                                    </Typography>
-                                                </div>
-                                                {slaStatus.responseDeadline && (
-                                                    <Typography variant="small" className="text-gray-600 dark:text-gray-400">
-                                                        Response: {formatDate(slaStatus.responseDeadline)}
-                                                    </Typography>
-                                                )}
-                                                {slaStatus.resolutionDeadline && (
-                                                    <Typography variant="small" className="text-gray-600 dark:text-gray-400 block mt-1">
-                                                        Resolution: {formatDate(slaStatus.resolutionDeadline)}
-                                                    </Typography>
-                                                )}
-                                            </div>
-                                        </div>
-                                    )}
-
-                                    {ticketDetail?.resolution && (
-                                        <div className="p-4 bg-emerald-50 dark:bg-emerald-900/20 rounded-xl border border-emerald-200 dark:border-emerald-800">
-                                            <Typography variant="small" className="text-emerald-700 dark:text-emerald-300 font-medium mb-1 flex items-center gap-2">
-                                                <CheckCircleIcon className="h-4 w-4" />
-                                                Resolution
-                                            </Typography>
-                                            <Typography variant="small" className="text-emerald-800 dark:text-emerald-400 text-xs">
-                                                {ticketDetail.resolution}
-                                            </Typography>
-                                        </div>
-                                    )}
+                                <div className="flex items-center gap-2">
+                                    <Avatar
+                                        src={`https://ui-avatars.com/api/?name=${encodeURIComponent(ticketDetail?.requesterName || 'User')}&background=random&size=32`}
+                                        alt={ticketDetail?.requesterName || "User"}
+                                        size="xs"
+                                        className="border-2 border-white dark:border-gray-700 shadow-sm"
+                                    />
+                                    <Typography className="text-gray-900 dark:text-white">
+                                        {ticketDetail?.requesterName || "Unknown"}
+                                    </Typography>
                                 </div>
+                            </div>
+
+                            <div>
+                                <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                    Created At
+                                </Typography>
+                                <Typography className="text-gray-900 dark:text-white">
+                                    {formatDate(ticketDetail?.createdAt)}
+                                </Typography>
+                            </div>
+
+                            <div>
+                                <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                                    Updated At
+                                </Typography>
+                                <Typography className="text-gray-900 dark:text-white">
+                                    {formatDate(ticketDetail?.updatedAt)}
+                                </Typography>
                             </div>
                         </div>
                     )}
                 </DialogBody>
-                <DialogFooter className="gap-2 border-t dark:border-gray-700 pt-4">
+
+                <DialogFooter className="border-t dark:border-gray-800 pt-4">
                     <Button variant="text" color="gray" onClick={() => setIsDetailOpen(false)}>
                         Close
-                    </Button>
-                    {selectedTicket?.status === 'CLOSED' ? (
-                        <Button
-                            variant="outlined"
-                            color="green"
-                            className="border-emerald-500 text-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-900/20"
-                            onClick={async () => {
-                                try {
-                                    await ticketService.reopenTicket(selectedTicket.id);
-                                    toast.success("Ticket reopened successfully");
-                                    setIsDetailOpen(false);
-                                    fetchTickets();
-                                } catch (error) {
-                                    console.error("Reopen failed:", error);
-                                    toast.error("Failed to reopen ticket");
-                                }
-                            }}
-                        >
-                            <ArrowUturnLeftIcon className="h-4 w-4 mr-2" />
-                            Reopen Ticket
-                        </Button>
-                    ) : (
-                        <Button
-                            variant="outlined"
-                            color="red"
-                            className="border-red-500 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
-                            onClick={() => setIsCloseModalOpen(true)}
-                        >
-                            <CheckCircleIcon className="h-4 w-4 mr-2" />
-                            Close Ticket
-                        </Button>
-                    )}
-                    <Button
-                        className="bg-gradient-to-r from-[#1a6386] to-[#207ba7] shadow-lg shadow-[#1a6386]/30"
-                        onClick={() => {
-                            setIsDetailOpen(false);
-                            openEditModal(selectedTicket);
-                        }}
-                    >
-                        <PencilIcon className="h-4 w-4 mr-2" />
-                        Edit Ticket
                     </Button>
                 </DialogFooter>
             </Dialog>
 
-            {/* Audit Modal */}
             <Dialog
                 open={isAuditModalOpen}
                 handler={() => setIsAuditModalOpen(false)}
                 size="lg"
                 className="dark:bg-gray-900 scrollbar-none"
+                animate={dialogAnimate}
             >
-                <DialogHeader className="flex items-center gap-4 dark:text-white border-b dark:border-gray-700 pb-6">
-                    <div className="p-3 bg-gradient-to-br from-blue-500/20 to-cyan-500/20 rounded-xl border border-blue-500/30">
-                        <ClipboardDocumentListIcon className="h-7 w-7 text-blue-600 dark:text-blue-400" />
+                <DialogHeader className="flex items-center gap-4 border-b dark:border-gray-800 pb-4">
+                    <div className="p-3 bg-gradient-to-br from-green-500/20 to-teal-600/20 rounded-xl border border-green-500/30">
+                        <ClipboardDocumentListIcon className="h-7 w-7 text-green-500" />
                     </div>
                     <div>
-                        <Typography variant="h4" className="font-bold">Audit Trail</Typography>
+                        <Typography variant="h4" className="font-bold dark:text-white">
+                            Ticket Audit Trail
+                        </Typography>
                         <Typography variant="small" className="text-gray-500 dark:text-gray-400">
-                            {selectedTicket?.ticketNumber} - Complete history
+                            {selectedTicket?.ticketNumber || "-"}
                         </Typography>
                     </div>
                 </DialogHeader>
-                <DialogBody className="max-h-[60vh] overflow-y-auto px-8 py-6">
-                    <AuditTimeline audits={ticketAudits} loading={loadingAudits} />
+
+                <DialogBody className="px-6 py-4">
+                    {loadingAudits ? (
+                        <div className="flex justify-center py-20">
+                            <Spinner className="h-10 w-10 text-blue-500" />
+                        </div>
+                    ) : (
+                        <div className="space-y-4">
+                            {ticketAudits.length === 0 ? (
+                                <div className="text-center py-10">
+                                    <DocumentTextIcon className="h-16 w-16 text-gray-300 dark:text-gray-600 mx-auto" />
+                                    <Typography className="text-gray-500 dark:text-gray-400 mt-4">
+                                        No audit records found for this ticket
+                                    </Typography>
+                                </div>
+                            ) : (
+                                <AuditTimeline audits={pagedAudits} loading={loadingAudits} />
+                            )}
+                        </div>
+                    )}
                 </DialogBody>
-                <DialogFooter className="border-t dark:border-gray-700 pt-4">
-                    <Button variant="gradient" color="blue" onClick={() => setIsAuditModalOpen(false)}>
-                        Close
-                    </Button>
+
+                <DialogFooter className="border-t dark:border-gray-800 pt-4 flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                        <Typography variant="small" className="text-gray-500 dark:text-gray-400">
+                            Page {auditPage + 1} of {totalAuditPages}
+                        </Typography>
+                        <div className="flex items-center gap-2">
+                            <Typography variant="small" className="text-gray-500 dark:text-gray-400">
+                                Page size
+                            </Typography>
+                            <select
+                                className="text-xs font-bold border border-blue-gray-100 rounded-lg px-2 py-1 bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-white outline-none focus:border-blue-500 dark:focus:border-blue-400 transition-colors cursor-pointer"
+                                value={auditPageSize}
+                                onChange={(e) => {
+                                    setAuditPage(0);
+                                    setAuditPageSize(Number(e.target.value));
+                                }}
+                            >
+                                {[10, 20, 50, 100].map((size) => (
+                                    <option key={size} value={size} className="dark:bg-gray-900 dark:text-white">{size}</option>
+                                ))}
+                            </select>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <Button
+                            variant="outlined"
+                            size="sm"
+                            disabled={auditPage === 0}
+                            onClick={() => setAuditPage((prev) => Math.max(0, prev - 1))}
+                        >
+                            Previous
+                        </Button>
+                        <Button
+                            variant="outlined"
+                            size="sm"
+                            disabled={auditPage >= totalAuditPages - 1}
+                            onClick={() => setAuditPage((prev) => Math.min(totalAuditPages - 1, prev + 1))}
+                        >
+                            Next
+                        </Button>
+                        <Button variant="text" color="gray" onClick={() => setIsAuditModalOpen(false)}>
+                            Close
+                        </Button>
+                    </div>
                 </DialogFooter>
             </Dialog>
 
-            {/* Enhanced Modals */}
-            <ComplianceModal
-                isOpen={isComplianceModalOpen}
-                onClose={() => setIsComplianceModalOpen(false)}
-                onConfirm={handleFileCompliance}
-                ticketNumber={selectedTicket?.ticketNumber}
-                loading={submittingCompliance}
-                reason={complianceReason}
-                setReason={setComplianceReason}
-            />
-
-            <CloseTicketModal
-                isOpen={isCloseModalOpen}
-                onClose={() => setIsCloseModalOpen(false)}
-                onConfirm={handleCloseTicket}
-                ticketNumber={selectedTicket?.ticketNumber}
-                loading={closingTicket}
+            <ComplianceDetailDialog
+                isOpen={isComplianceDetailOpen}
+                onClose={() => setIsComplianceDetailOpen(false)}
+                ticket={complianceDetailTicket}
+                violationLabel={getViolationLabel(complianceDetailTicket?.complianceViolationType)}
+                formatDate={formatDate}
             />
 
             <SatisfactionDialog
                 isOpen={showSatisfactionDialog}
                 onClose={() => setShowSatisfactionDialog(false)}
                 onSubmit={handleSatisfactionSubmit}
-                ticketNumber={selectedTicket?.ticketNumber}
+                ticketNumber={selectedTicket?.ticketNumber || "-"}
                 loading={false}
             />
         </div>

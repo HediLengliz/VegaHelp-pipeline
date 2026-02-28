@@ -106,6 +106,21 @@ const AnimatedBackground = () => (
 
 const DEFAULT_GREETING = { role: "assistant", content: "Hello! I'm VegaBot, your IT operations assistant. How can I help you today?" };
 
+const USER_GREETING = {
+    role: "assistant",
+    content: "Hi! I'm VegaBot, your personal IT helper 👋\n\nI can help you with:\n• **Tickets** — submit, check status, or follow up on a support request\n• **My Device** — questions about your assigned computer\n• **VPN** — connection issues, setup help\n• **Passwords** — how to reset or change your password\n• **MFA** — setting up or troubleshooting multi-factor authentication\n• **General IT questions** — anything else work-related\n\nWhat can I help you with today?"
+};
+
+// Quick suggestions shown in the USER role empty state
+const USER_SUGGESTIONS = [
+    "How do I connect to VPN?",
+    "I can't log in to my account",
+    "My computer is running slow",
+    "How do I reset my password?",
+    "Set up MFA on my phone",
+    "Create a new support ticket",
+];
+
 // Allowed file types for upload
 const ALLOWED_FILE_TYPES = {
     'image/png': { icon: PhotoIcon, label: 'PNG Image' },
@@ -298,6 +313,8 @@ function ChatHistorySidebar({
 export function AiChatWidget() {
     const { user } = useAuth();
     const userId = user?.id || user?.sub || 'anonymous';
+    const isEndUser = user?.role === 'USER';
+    const activeGreeting = isEndUser ? USER_GREETING : DEFAULT_GREETING;
     const [isOpen, setIsOpen] = useState(false);
     const [isMaximized, setIsMaximized] = useState(false);
     const [showHistory, setShowHistory] = useState(false);
@@ -311,7 +328,7 @@ export function AiChatWidget() {
     // Chat history management
     const [chats, setChats] = useState([]);
     const [currentChatId, setCurrentChatId] = useState(null);
-    const [chatHistory, setChatHistory] = useState([DEFAULT_GREETING]);
+    const [chatHistory, setChatHistory] = useState([activeGreeting]);
 
     // Track auth errors
     const [authError, setAuthError] = useState(false);
@@ -347,14 +364,14 @@ export function AiChatWidget() {
                         id: session.sessionId || session.id,
                         title: session.title || 'New Chat',
                         timestamp: session.updatedAt || session.createdAt || new Date().toISOString(),
-                        messages: session.messages || [DEFAULT_GREETING]
+                        messages: session.messages || [activeGreeting]
                     }));
                     setChats(transformedChats);
                     
                     // Set the most recent chat as current
                     const mostRecent = transformedChats[0];
                     setCurrentChatId(mostRecent.id);
-                    setChatHistory(mostRecent.messages || [DEFAULT_GREETING]);
+                    setChatHistory(mostRecent.messages || [activeGreeting]);
                 } else {
                     // API returned empty - check localStorage for existing chats
                     const saved = localStorage.getItem(`vegaops_chat_sessions_${userId}`);
@@ -371,12 +388,12 @@ export function AiChatWidget() {
                                     id: session.sessionId || session.id,
                                     title: session.title || 'New Chat',
                                     timestamp: session.updatedAt || session.createdAt || new Date().toISOString(),
-                                    messages: session.messages || [DEFAULT_GREETING]
+                                    messages: session.messages || [activeGreeting]
                                 }));
                                 setChats(transformedChats);
                                 const mostRecent = transformedChats[0];
                                 setCurrentChatId(mostRecent.id);
-                                setChatHistory(mostRecent.messages || [DEFAULT_GREETING]);
+                                setChatHistory(mostRecent.messages || [activeGreeting]);
                             } else {
                                 // Sync didn't work, use local chats
                                 setChats(localChats);
@@ -385,14 +402,14 @@ export function AiChatWidget() {
                                     const chat = localChats.find(c => c.id === savedChatId);
                                     if (chat) {
                                         setCurrentChatId(savedChatId);
-                                        setChatHistory(chat.messages || [DEFAULT_GREETING]);
+                                        setChatHistory(chat.messages || [activeGreeting]);
                                     } else {
                                         setCurrentChatId(localChats[0].id);
-                                        setChatHistory(localChats[0].messages || [DEFAULT_GREETING]);
+                                        setChatHistory(localChats[0].messages || [activeGreeting]);
                                     }
                                 } else {
                                     setCurrentChatId(localChats[0].id);
-                                    setChatHistory(localChats[0].messages || [DEFAULT_GREETING]);
+                                    setChatHistory(localChats[0].messages || [activeGreeting]);
                                 }
                             }
                         } catch (syncError) {
@@ -404,21 +421,21 @@ export function AiChatWidget() {
                                 const chat = localChats.find(c => c.id === savedChatId);
                                 if (chat) {
                                     setCurrentChatId(savedChatId);
-                                    setChatHistory(chat.messages || [DEFAULT_GREETING]);
+                                    setChatHistory(chat.messages || [activeGreeting]);
                                 } else {
                                     setCurrentChatId(localChats[0].id);
-                                    setChatHistory(localChats[0].messages || [DEFAULT_GREETING]);
+                                    setChatHistory(localChats[0].messages || [activeGreeting]);
                                 }
                             } else {
                                 setCurrentChatId(localChats[0].id);
-                                setChatHistory(localChats[0].messages || [DEFAULT_GREETING]);
+                                setChatHistory(localChats[0].messages || [activeGreeting]);
                             }
                         }
                     } else {
                         // No chats anywhere - start fresh
                         setChats([]);
                         setCurrentChatId(null);
-                        setChatHistory([DEFAULT_GREETING]);
+                        setChatHistory([activeGreeting]);
                     }
                 }
             } catch (error) {
@@ -438,19 +455,19 @@ export function AiChatWidget() {
                         const chat = localChats.find(c => c.id === savedChatId);
                         if (chat) {
                             setCurrentChatId(savedChatId);
-                            setChatHistory(chat.messages || [DEFAULT_GREETING]);
+                            setChatHistory(chat.messages || [activeGreeting]);
                         } else {
                             setCurrentChatId(localChats[0].id);
-                            setChatHistory(localChats[0].messages || [DEFAULT_GREETING]);
+                            setChatHistory(localChats[0].messages || [activeGreeting]);
                         }
                     } else {
                         setCurrentChatId(localChats[0].id);
-                        setChatHistory(localChats[0].messages || [DEFAULT_GREETING]);
+                        setChatHistory(localChats[0].messages || [activeGreeting]);
                     }
                 } else {
                     setChats([]);
                     setCurrentChatId(null);
-                    setChatHistory([DEFAULT_GREETING]);
+                    setChatHistory([activeGreeting]);
                 }
             } finally {
                 setIsHistoryLoading(false);
@@ -486,11 +503,11 @@ export function AiChatWidget() {
             id: Date.now().toString(),
             title: 'New Chat',
             timestamp: new Date().toISOString(),
-            messages: [DEFAULT_GREETING]
+            messages: [activeGreeting]
         };
         setChats(prev => [newChat, ...prev]);
         setCurrentChatId(newChat.id);
-        setChatHistory([DEFAULT_GREETING]);
+        setChatHistory([activeGreeting]);
         setShowHistory(false);
     }, []);
 
@@ -509,7 +526,7 @@ export function AiChatWidget() {
             setChats(prev => prev.filter(c => c.id !== chatId));
             if (currentChatId === chatId) {
                 setCurrentChatId(null);
-                setChatHistory([DEFAULT_GREETING]);
+                setChatHistory([activeGreeting]);
             }
         }
     }, [currentChatId]);
@@ -697,22 +714,23 @@ export function AiChatWidget() {
         setAttachments(prev => prev.filter((_, i) => i !== index));
     };
 
-    const handleSend = async () => {
-        if ((!message.trim() && attachments.length === 0) || isLoading) return;
+    const handleSend = async (overrideText) => {
+        const textToSend = overrideText !== undefined ? overrideText : message;
+        if ((!textToSend.trim() && attachments.length === 0) || isLoading) return;
 
         // Check if user is asking to export the chat
-        const exportFormat = checkExportCommand(message);
+        const exportFormat = checkExportCommand(textToSend);
         if (exportFormat && currentChatId) {
             // Show confirmation and export
             toast.success(`Exporting chat as ${exportFormat.toUpperCase()}...`);
             await performExport(exportFormat);
-            
+
             // Add a system message about the export
-            const exportMessage = { 
-                role: "assistant", 
-                content: `I've exported the current chat as ${exportFormat.toUpperCase()}. The file should download automatically.` 
+            const exportMessage = {
+                role: "assistant",
+                content: `I've exported the current chat as ${exportFormat.toUpperCase()}. The file should download automatically.`
             };
-            const newHistory = [...chatHistory, { role: "user", content: message }, exportMessage];
+            const newHistory = [...chatHistory, { role: "user", content: textToSend }, exportMessage];
             setChatHistory(newHistory);
             updateCurrentChat(newHistory);
             setMessage("");
@@ -728,10 +746,10 @@ export function AiChatWidget() {
         }
 
         // Build message content with attachment names for display
-        let displayMessage = message;
+        let displayMessage = textToSend;
         if (attachments.length > 0) {
             const attachmentNames = attachments.map(a => `[${a.name}]`).join(' ');
-            displayMessage = message ? `${message}\n\nAttachments: ${attachmentNames}` : `Attachments: ${attachmentNames}`;
+            displayMessage = textToSend ? `${textToSend}\n\nAttachments: ${attachmentNames}` : `Attachments: ${attachmentNames}`;
         }
 
         const userMessage = { role: "user", content: displayMessage, attachments };
@@ -746,12 +764,12 @@ export function AiChatWidget() {
         try {
             const sessionId = aiChatService.getSessionId();
             let response;
-            
+
             // Use attachment upload endpoint if files are present
             if (currentAttachments.length > 0) {
                 response = await aiChatService.sendMessageWithAttachments(
-                    message, 
-                    sessionId, 
+                    textToSend,
+                    sessionId,
                     currentAttachments
                 );
             } else {
@@ -794,7 +812,7 @@ export function AiChatWidget() {
 
     const handleClearChat = () => {
         if (confirm('Are you sure you want to clear this chat?')) {
-            const cleared = [DEFAULT_GREETING];
+            const cleared = [activeGreeting];
             setChatHistory(cleared);
             updateCurrentChat(cleared);
         }
@@ -1165,7 +1183,7 @@ export function AiChatWidget() {
     }, []);
 
     return (
-        <div className="fixed bottom-6 right-6 z-[9999]">
+        <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-[9999]">
             {/* Floating Button with VegaNext Logo and Animated Background */}
             <button
                 className={`group relative flex items-center justify-center w-16 h-16 rounded-2xl shadow-2xl transition-all duration-300 hover:scale-110 overflow-hidden border-2 ${
@@ -1197,8 +1215,8 @@ export function AiChatWidget() {
             {/* Chat Window */}
             {isOpen && (
                 <div className={`${isMaximized
-                    ? "fixed inset-4 z-[10000]"
-                    : "absolute bottom-20 right-0 w-[400px] md:w-[480px] h-[650px]"
+                    ? "fixed inset-2 sm:inset-4 z-[10000]"
+                    : "fixed bottom-20 right-2 left-2 sm:absolute sm:bottom-20 sm:right-0 sm:left-auto sm:w-[400px] md:w-[480px] h-[70vh] sm:h-[650px] max-h-[700px]"
                     } flex flex-col overflow-hidden rounded-2xl shadow-2xl border
                     bg-white dark:bg-[#0d1117] border-gray-200 dark:border-gray-800
                     animate-scale-in`}
@@ -1412,6 +1430,27 @@ export function AiChatWidget() {
                                 </div>
                             </div>
                         ))}
+                        {/* Quick suggestion chips for end users (shown only on empty chat) */}
+                        {isEndUser && chatHistory.length === 1 && !isLoading && (
+                            <div className="flex flex-wrap gap-2 mt-1">
+                                {USER_SUGGESTIONS.map((suggestion) => (
+                                    <button
+                                        key={suggestion}
+                                        onClick={() => handleSend(suggestion)}
+                                        className="px-3 py-1.5 text-xs font-medium rounded-full
+                                                   bg-white dark:bg-gray-800
+                                                   border border-gray-200 dark:border-gray-700
+                                                   text-gray-600 dark:text-gray-300
+                                                   hover:bg-[#1a6386]/10 hover:border-[#1a6386]/40 hover:text-[#1a6386]
+                                                   dark:hover:bg-blue-900/20 dark:hover:text-blue-400
+                                                   transition-all duration-150 shadow-sm"
+                                    >
+                                        {suggestion}
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+
                         {isLoading && (
                             <div className="flex justify-start animate-fade-in">
                                 <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#1a6386] to-[#207ba7] flex items-center justify-center mr-3 mt-0.5 shrink-0">

@@ -78,7 +78,6 @@ public class CreateAssetRequest {
     private String location;
 
     // Management IDs
-    private String superOpsAssetId;
     private String intuneDeviceId;
     private String azureAdDeviceId;
 

@@ -14,6 +14,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     Optional<User> findByEmail(String email);
 
+    Optional<User> findByKeycloakId(String keycloakId);
+
     Optional<User> findByAdObjectId(String adObjectId);
 
     Optional<User> findByUserPrincipalName(String upn);
@@ -25,4 +27,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     boolean existsByUsername(String username);
 
     boolean existsByEmail(String email);
+
+    List<User> findByCompanyId(UUID companyId);
+
+    long countByCompanyId(UUID companyId);
+
+    List<User> findByCompanyIdIsNull();
 }

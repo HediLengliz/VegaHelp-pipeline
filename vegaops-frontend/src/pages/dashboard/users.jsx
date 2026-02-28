@@ -55,6 +55,16 @@ const COLORS = {
 function AnimatedCounter({ value, duration = 1500 }) {
     const [count, setCount] = useState(0);
     useEffect(() => {
+        const prefersReducedMotion =
+            typeof window !== "undefined" &&
+            window.matchMedia &&
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+        if (prefersReducedMotion) {
+            setCount(value);
+            return;
+        }
+
         let startTime;
         let animationFrame;
         const animate = (timestamp) => {

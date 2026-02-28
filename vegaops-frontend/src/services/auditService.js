@@ -38,6 +38,11 @@ export const deleteAudit = async (id) => {
   await api.delete(`${AUDIT_API}/deleteaudit/${id}`);
 };
 
+// Bulk delete multiple audit entries
+export const deleteAudits = async (ids) => {
+  await api.delete(`${AUDIT_API}/deleteaudits`, { data: ids });
+};
+
 // Get audits by entity type and ID
 export const getAuditsByEntity = async (entityType, entityId, page = 0, size = 20) => {
   const response = await api.get(`${AUDIT_API}/getauditsbyentity/${entityType}/${entityId}`, {
@@ -99,7 +104,8 @@ export const auditService = {
   getComplianceViolations,
   fileCompliance,
   searchAudits,
-  deleteAudit
+  deleteAudit,
+  deleteAudits,
 };
 
 export default auditService;

@@ -2,7 +2,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { assetService } from '../services/assetService';
 
 // Custom hook for real-time asset monitoring with auto-refresh
-export const useAssetMonitor = (assetId, refreshInterval = 5000) => {
+export const useAssetMonitor = (assetId, refreshInterval = 5000, options = {}) => {
+    const { triggerLiveMetricsOnLoad = false } = options;
     const [data, setData] = useState({
         dashboard: null,
         software: null,
@@ -37,6 +38,24 @@ export const useAssetMonitor = (assetId, refreshInterval = 5000) => {
         }
     }, [assetId]);
 
+    const fetchLiveMetrics = useCallback(async () => {
+        if (!assetId) return;
+        try {
+            const metrics = await assetService.getAssetLiveMetrics(assetId);
+            if (!mountedRef.current) return;
+            setData(prev => ({
+                ...prev,
+                dashboard: {
+                    ...(prev.dashboard || {}),
+                    liveMetrics: metrics,
+                },
+            }));
+        } catch (error) {
+            if (!mountedRef.current) return;
+            console.warn('Failed to fetch live metrics:', error);
+        }
+    }, [assetId]);
+
     const fetchSoftware = useCallback(async () => {
         if (!assetId || softwareFetchedRef.current) return;
 
@@ -59,7 +78,8 @@ export const useAssetMonitor = (assetId, refreshInterval = 5000) => {
         softwareFetchedRef.current = false;
         fetchDashboard();
         fetchSoftware();
-    }, [fetchDashboard, fetchSoftware]);
+        fetchLiveMetrics();
+    }, [fetchDashboard, fetchSoftware, fetchLiveMetrics]);
 
     useEffect(() => {
         mountedRef.current = true;
@@ -73,6 +93,9 @@ export const useAssetMonitor = (assetId, refreshInterval = 5000) => {
         // Initial fetch
         fetchDashboard();
         fetchSoftware();
+        if (triggerLiveMetricsOnLoad) {
+            fetchLiveMetrics();
+        }
 
         // Auto-refresh dashboard data
         let intervalId;
@@ -84,7 +107,7 @@ export const useAssetMonitor = (assetId, refreshInterval = 5000) => {
             mountedRef.current = false;
             if (intervalId) clearInterval(intervalId);
         };
-    }, [assetId, refreshInterval, fetchDashboard, fetchSoftware]);
+    }, [assetId, refreshInterval, fetchDashboard, fetchSoftware, fetchLiveMetrics, triggerLiveMetricsOnLoad]);
 
     const { dashboard, software, loading, error } = data;
 

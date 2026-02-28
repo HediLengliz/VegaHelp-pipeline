@@ -2,7 +2,9 @@
 vegaops-frontend/node_modules
 vegaops-frontend/dist
 vegaops-frontend/.vite
-
+/documents
+/k8s
+/scripts
 # Git
 .git
 .gitignore

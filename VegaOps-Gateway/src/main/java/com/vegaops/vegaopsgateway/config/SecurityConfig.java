@@ -18,6 +18,9 @@ import org.springframework.security.oauth2.server.resource.authentication.Reacti
 import org.springframework.security.web.server.SecurityWebFilterChain;
 import org.springframework.security.web.server.ServerAuthenticationEntryPoint;
 import org.springframework.security.web.server.authorization.ServerAccessDeniedHandler;
+import org.springframework.security.web.server.util.matcher.NegatedServerWebExchangeMatcher;
+import org.springframework.security.web.server.util.matcher.OrServerWebExchangeMatcher;
+import org.springframework.security.web.server.util.matcher.ServerWebExchangeMatchers;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
@@ -46,6 +49,8 @@ public class SecurityConfig {
                 http
                                 .cors(Customizer.withDefaults())
                                 .csrf(csrf -> csrf.disable())
+                                // Disable OAuth2 resource server for all requests
+                                // Authentication will be handled at service level
                                 .authorizeExchange(exchanges -> exchanges
                                                 // OPTIONS requests for CORS preflight
                                                 .pathMatchers(HttpMethod.OPTIONS, "/**").permitAll()
@@ -53,8 +58,12 @@ public class SecurityConfig {
                                                 // WebSocket endpoints
                                                 .pathMatchers("/ws/**").permitAll()
 
-                                                // Public auth endpoints
-                                                .pathMatchers("/auth/**", "/users/register", "/users/login").permitAll()
+                                                // Public auth endpoints - NO JWT validation required
+                                                .pathMatchers("/auth/login", "/auth/register", "/auth/mfa/verify",
+                                                              "/auth/refresh", "/auth/social/**").permitAll()
+
+                                                // User registration/login
+                                                .pathMatchers("/users/register", "/users/login").permitAll()
 
                                                 // Health & Actuator
                                                 .pathMatchers("/actuator/**", "/health/**", "/fallback/**").permitAll()
@@ -70,13 +79,8 @@ public class SecurityConfig {
                                                 // Root and misc
                                                 .pathMatchers("/", "/error", "/favicon.ico").permitAll()
 
-                                                // Everything else requires authentication
-                                                .anyExchange().authenticated())
-                                .oauth2ResourceServer(oauth2 -> oauth2
-                                                .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
-                                .exceptionHandling(exceptions -> exceptions
-                                                .authenticationEntryPoint(jwtAuthenticationEntryPoint())
-                                                .accessDeniedHandler(accessDeniedHandler()));
+                                                // Everything else passes through (services will validate)
+                                                .anyExchange().permitAll());
 
                 return http.build();
         }

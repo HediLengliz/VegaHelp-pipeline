@@ -22,4 +22,9 @@ public class OperationResponse {
     private LocalDateTime timestamp;
     private String auditId;
 
+    // Post-operation Azure AD verification (lock/unlock only)
+    // null = verification not performed, true = Azure AD state matches expected, false = mismatch detected
+    private Boolean verifiedInAzureAd;
+    // "ENABLED", "DISABLED", or "UNKNOWN" — live accountEnabled state read back from Azure AD after the operation
+    private String azureAdStatus;
 }

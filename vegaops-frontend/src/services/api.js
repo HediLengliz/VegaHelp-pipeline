@@ -42,12 +42,34 @@ const clearTokens = () => {
 };
 
 
+// Decode JWT payload (no signature verification — gateway already verified)
+const decodeJwtPayload = (token) => {
+  try {
+    return JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+  } catch {
+    return null;
+  }
+};
+
 // Request interceptor - add token to requests
 api.interceptors.request.use(
   async (config) => {
     const token = getToken();
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+
+      // Inject X-User-Id and X-User-Role so downstream services can apply
+      // role-based filtering without parsing the JWT themselves.
+      const payload = decodeJwtPayload(token);
+      if (payload) {
+        config.headers['X-User-Id'] = payload.sub || 'system';
+
+        const roles = payload.realm_access?.roles || [];
+        const ROLE_PRIORITY = ['SUPERADMIN', 'ADMIN', 'IT_ADMIN', 'IT_SUPPORT', 'HELPDESK_ADMIN', 'ASSET_MANAGER', 'USER'];
+        const role = ROLE_PRIORITY.find(r => roles.map(x => x.toUpperCase()).includes(r)) || roles[0] || 'USER';
+        config.headers['X-User-Role'] = role;
+        config.headers['X-User-Name'] = payload.name || payload.preferred_username || 'Unknown';
+      }
     }
     return config;
   },

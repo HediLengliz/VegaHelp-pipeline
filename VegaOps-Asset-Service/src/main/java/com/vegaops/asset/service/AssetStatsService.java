@@ -1,5 +1,6 @@
 package com.vegaops.asset.service;
 
+import com.vegaops.asset.entity.enums.AssetStatus;
 import com.vegaops.asset.repository.AssetRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,39 +23,28 @@ public class AssetStatsService {
     }
 
     public Map<String, Long> getAssetsByPlatform() {
-        // Use osName as platform (e.g., "Windows 11", "macOS", "Ubuntu")
-        return assetRepository.findAll()
-                .stream()
-                .filter(asset -> asset.getOsName() != null)
-                .collect(Collectors.groupingBy(
-                        asset -> asset.getOsName(),
-                        Collectors.counting()));
+        return assetRepository.countByOsNameGrouped().stream()
+                .collect(Collectors.toMap(
+                        row -> (String) row[0],
+                        row -> (Long) row[1]));
     }
 
     public Map<String, Long> getAssetsByStatus() {
-        return assetRepository.findAll()
-                .stream()
-                .filter(asset -> asset.getStatus() != null)
-                .collect(Collectors.groupingBy(
-                        asset -> asset.getStatus().name(),
-                        Collectors.counting()));
+        return assetRepository.countByStatusGrouped().stream()
+                .collect(Collectors.toMap(
+                        row -> ((AssetStatus) row[0]).name(),
+                        row -> (Long) row[1]));
     }
 
     public Map<String, Long> getAssetsByClient() {
-        // Use department as a proxy for "client" grouping
-        return assetRepository.findAll()
-                .stream()
-                .filter(asset -> asset.getDepartment() != null)
-                .collect(Collectors.groupingBy(
-                        asset -> asset.getDepartment(),
-                        Collectors.counting()));
+        return assetRepository.countByDepartmentGrouped().stream()
+                .collect(Collectors.toMap(
+                        row -> (String) row[0],
+                        row -> (Long) row[1]));
     }
 
     public Long getAssetsAddedThisMonth() {
         LocalDateTime startOfMonth = LocalDate.now().withDayOfMonth(1).atStartOfDay();
-        return assetRepository.findAll()
-                .stream()
-                .filter(asset -> asset.getCreatedAt() != null && asset.getCreatedAt().isAfter(startOfMonth))
-                .count();
+        return assetRepository.countCreatedAfter(startOfMonth);
     }
 }

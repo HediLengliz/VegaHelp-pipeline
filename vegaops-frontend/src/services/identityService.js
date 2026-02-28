@@ -77,11 +77,72 @@ export const identityService = {
     return response.data;
   },
 
+  // Verify the current lock/unlock state of an account directly from Azure AD
+  // Returns: { username, adObjectId, linkedToAzureAd, azureAdStatus, isLocked, message }
+  verifyLockStatus: async (userIdentifier) => {
+    const response = await api.get(`${BASE_PATH}/users/${userIdentifier}/verify-lock-status`);
+    return response.data;
+  },
+
   // Sync AD info (department, title, display name) from AD
   syncAdInfo: async (userId) => {
     const response = await api.post(`${BASE_PATH}/users/${userId}/sync-ad`);
     return response.data;
-  }
+  },
+
+  syncUsersFromUserService: async () => {
+    const response = await api.post(`${BASE_PATH}/users/sync-from-users-service`);
+    return response.data;
+  },
+
+  // Sync users from Active Directory
+  syncUsersFromAD: async () => {
+    const response = await api.post(`${BASE_PATH}/users/sync-from-ad`);
+    return response.data;
+  },
+
+  // Create user (delegates to User Service)
+  createUser: async (userData) => {
+    // This calls the User Service to create a user in VegaOps
+    const response = await api.post('/users', userData);
+    return response.data;
+  },
+
+  // Create user with AD account
+  createUserWithAD: async (userData) => {
+    // This creates user in both VegaOps and Active Directory
+    const response = await api.post(`${BASE_PATH}/users/create-ad`, userData);
+    return response.data;
+  },
+
+  // Provision a new user into Azure AD and register them under a specific company
+  provisionCompanyUser: async (companyId, data) => {
+    const response = await api.post(`${BASE_PATH}/companies/${companyId}/provision-user`, data);
+    return response.data;
+  },
+
+  // Create user in Azure AD only (full flow: AD + VegaOps app)
+  createFullAzureAdUser: async (data) => {
+    const response = await api.post(`${BASE_PATH}/ad-users/create-full`, data);
+    return response.data;
+  },
+
+  // Get the Azure AD tenant domain configured on the backend (used for UPN construction)
+  getTenantDomain: async () => {
+    const response = await api.get(`${BASE_PATH}/tenant-domain`);
+    return response.data?.tenantDomain;
+  },
+
+  // Update identity user profile fields (displayName, department, jobTitle)
+  updateIdentityUser: async (userId, data) => {
+    const response = await api.patch(`${BASE_PATH}/users/${userId}`, data);
+    return response.data;
+  },
+
+  // Delete a user from the identity service store
+  deleteIdentityUser: async (userId) => {
+    await api.delete(`${BASE_PATH}/users/${userId}`);
+  },
 };
 
 export default identityService;

@@ -46,7 +46,7 @@
 		<java.version>17</java.version>
 		<spring-cloud.version>2024.0.0</spring-cloud.version>
 		<springdoc.version>2.3.0</springdoc.version>
-		<lombok.version>1.18.28</lombok.version>
+		<lombok.version>1.18.34</lombok.version>
 		<itext.version>7.2.5</itext.version>
 		<poi.version>5.2.3</poi.version>
 		<opencsv.version>5.7.1</opencsv.version>
@@ -80,6 +80,7 @@
 				<configuration>
 					<source>17</source>
 					<target>17</target>
+				<release>17</release>
 					<annotationProcessorPaths>
 						<path>
 							<groupId>org.projectlombok</groupId>

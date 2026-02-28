@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useTheme } from "@/contexts/ThemeContext";
 import { useLocation, Link } from "react-router-dom";
 import {
   Navbar,
@@ -33,6 +34,7 @@ import {
 } from "@/context";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { CompanySwitcher } from "@/components/CompanySwitcher";
 
 const NOTIFICATION_ICONS = {
   TICKET: TicketIcon,
@@ -65,36 +67,7 @@ export function DashboardNavbar() {
 
   const { notifications, unreadCount, markAsRead, markAllAsRead, deleteNotification } = useNotifications();
   const [showNotifications, setShowNotifications] = useState(false);
-  const [isDarkMode, setIsDarkMode] = useState(false);
-
-  // Initialize dark mode from localStorage
-  useEffect(() => {
-    const savedMode = localStorage.getItem('darkMode');
-    const isDark = savedMode === 'true' || 
-      (!savedMode && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    setIsDarkMode(isDark);
-    if (isDark) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, []);
-
-  // Toggle dark mode with improved performance
-  const toggleDarkMode = () => {
-    const newMode = !isDarkMode;
-    setIsDarkMode(newMode);
-    localStorage.setItem('darkMode', newMode);
-    
-    // Use requestAnimationFrame for smoother transition
-    requestAnimationFrame(() => {
-      if (newMode) {
-        document.documentElement.classList.add('dark');
-      } else {
-        document.documentElement.classList.remove('dark');
-      }
-    });
-  };
+  const { isDarkMode, toggleDarkMode } = useTheme();
 
   const handleMarkAllRead = () => {
     markAllAsRead();
@@ -134,66 +107,72 @@ export function DashboardNavbar() {
 
   return (
     <Navbar
-      color={fixedNavbar ? "white" : "transparent"}
+      color="transparent"
       className={`transition-all duration-300 ${fixedNavbar
-        ? "sticky top-0 z-40 py-4 px-8 border-b border-gray-100 bg-white/90 backdrop-blur-xl dark:bg-gray-900/90 dark:border-gray-800"
-        : "px-8 py-4 dark:text-gray-100"
+        ? "sticky top-0 z-40 py-3 px-4 md:px-6 border-b border-gray-100 dark:border-gray-800 bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl shadow-sm"
+        : "px-4 md:px-6 py-3"
         }`}
       fullWidth
-      blurred={fixedNavbar}
+      blurred={false}
     >
-      <div className="flex flex-col-reverse justify-between gap-6 md:flex-row md:items-center">
-        <div className="capitalize flex items-center gap-4">
+      <div className="flex flex-row items-center justify-between gap-2">
+        <div className="capitalize flex items-center gap-2 min-w-0">
+          {/* Mobile menu toggle */}
+          <IconButton
+            variant="text"
+            color="blue-gray"
+            className="xl:hidden rounded-xl dark:text-gray-300 dark:hover:bg-white/5 h-10 w-10 shrink-0"
+            onClick={() => setOpenSidenav(dispatch, !openSidenav)}
+          >
+            <Bars3Icon strokeWidth={2.5} className="h-5 w-5" />
+          </IconButton>
           <Breadcrumbs
-            className={`bg-transparent p-0 transition-all ${fixedNavbar ? "mt-1" : ""}`}
+            className={`bg-transparent p-0 transition-all ${fixedNavbar ? "mt-0" : ""}`}
           >
             <Link to={`/${layout}`}>
               <Typography
                 variant="small"
-                className="font-medium text-gray-500 transition-all hover:text-[#1a6386] hover:opacity-100 dark:text-gray-400 dark:hover:text-blue-400"
+                className="font-medium text-gray-500 transition-all hover:text-[#1a6386] hover:opacity-100 dark:text-gray-400 dark:hover:text-blue-400 text-xs md:text-sm"
               >
                 {layout}
               </Typography>
             </Link>
             <Typography
               variant="small"
-              className="font-bold text-gray-800 dark:text-gray-200 text-lg"
+              className="font-bold text-gray-800 dark:text-gray-200 text-sm md:text-base truncate max-w-[120px] sm:max-w-none"
             >
               {page}
             </Typography>
           </Breadcrumbs>
         </div>
-        <div className="flex items-center gap-3">
-          {/* Mobile Menu Button */}
-          <IconButton
-            variant="text"
-            color="blue-gray"
-            className="grid xl:hidden rounded-xl dark:text-gray-300 dark:hover:bg-white/5 h-12 w-12"
-            onClick={() => setOpenSidenav(dispatch, !openSidenav)}
-          >
-            <Bars3Icon strokeWidth={2.5} className="h-6 w-6" />
-          </IconButton>
-
+        <div className="flex items-center gap-1.5 md:gap-3 shrink-0">
           {/* Dark mode toggle */}
           <IconButton
             variant="text"
-            className="rounded-xl text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-white/5 h-12 w-12 transition-all duration-200"
+            className="rounded-xl hover:bg-gray-100 dark:hover:bg-white/5 h-9 w-9 md:h-11 md:w-11 transition-all duration-200"
             onClick={toggleDarkMode}
+            title={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
           >
-            <MoonIcon className="h-6 w-6 hidden dark:block text-yellow-400" />
-            <SunIcon className="h-6 w-6 dark:hidden text-orange-500" />
+            {isDarkMode ? (
+              <MoonIcon className="h-5 w-5 text-yellow-400" />
+            ) : (
+              <SunIcon className="h-5 w-5 text-orange-500" />
+            )}
           </IconButton>
+
+          {/* Company Switcher — visible for Admin / IT Support roles */}
+          <CompanySwitcher />
 
           {/* Notifications */}
           <div className="notifications-container relative">
-            <IconButton 
-              variant="text" 
-              className="rounded-xl text-gray-500 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5 h-12 w-12 relative transition-all duration-200"
+            <IconButton
+              variant="text"
+              className="rounded-xl text-gray-500 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-white/5 h-9 w-9 md:h-11 md:w-11 relative transition-all duration-200"
               onClick={() => setShowNotifications(!showNotifications)}
             >
-              <BellIcon className="h-6 w-6" />
+              <BellIcon className="h-5 w-5" />
               {unreadCount > 0 && (
-                <span className="absolute top-1 right-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white shadow-lg ring-2 ring-white dark:ring-gray-900 animate-pulse">
+                <span className="absolute top-0.5 right-0.5 flex h-4 w-4 md:h-5 md:w-5 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white shadow-lg ring-1 ring-white dark:ring-gray-900 animate-pulse">
                   {unreadCount > 9 ? "9+" : unreadCount}
                 </span>
               )}
@@ -201,7 +180,7 @@ export function DashboardNavbar() {
 
             {/* Notifications Dropdown */}
             {showNotifications && (
-              <div className="absolute right-0 mt-3 w-96 max-h-[500px] overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-2xl z-50">
+              <div className="absolute right-0 mt-3 w-80 sm:w-96 max-h-[500px] overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-2xl z-50" style={{ maxWidth: 'calc(100vw - 1rem)' }}>
                 {/* Header */}
                 <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/50">
                   <div>
@@ -299,15 +278,15 @@ export function DashboardNavbar() {
 
                 {/* Footer */}
                 {notifications.length > 0 && (
-                  <div className="px-5 py-3 border-t border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/50">
+                  <div className="px-5 py-3 border-t border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/50 flex items-center justify-between">
+                    <Typography variant="small" className="text-xs text-gray-400 dark:text-gray-500">
+                      {notifications.length} notification{notifications.length !== 1 ? 's' : ''}
+                    </Typography>
                     <button
-                      className="text-sm text-[#1a6386] hover:text-[#165370] dark:text-blue-400 dark:hover:text-blue-300 font-medium w-full text-center py-2 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
-                      onClick={() => {
-                        window.location.href = '/dashboard/notifications';
-                        setShowNotifications(false);
-                      }}
+                      className="text-xs text-[#1a6386] hover:text-red-500 dark:text-blue-400 dark:hover:text-red-400 font-medium py-1 px-2 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                      onClick={() => { markAllAsRead(); setShowNotifications(false); }}
                     >
-                      View all notifications
+                      Clear all
                     </button>
                   </div>
                 )}
@@ -319,14 +298,14 @@ export function DashboardNavbar() {
           <Link to="/dashboard/profile">
             <Button
               variant="text"
-              className="hidden items-center gap-3 px-4 py-2.5 xl:flex normal-case text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 rounded-xl transition-all h-14"
+              className="hidden items-center gap-2.5 px-3 py-2 xl:flex normal-case text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 rounded-xl transition-all h-11"
             >
               <Avatar
                 src={user?.profilePictureUrl || user?.avatar || `https://ui-avatars.com/api/?name=${user?.firstName || 'System'}+${user?.lastName || ''}&background=1a6386&color=fff`}
                 alt="user-avatar"
                 size="sm"
                 variant="circular"
-                className="border-2 border-gray-200 dark:border-gray-700 h-10 w-10"
+                className="border-2 border-gray-200 dark:border-gray-700 h-8 w-8"
               />
               <div className="text-left">
                 <Typography variant="small" className="font-semibold text-sm leading-tight dark:text-white">
@@ -337,12 +316,13 @@ export function DashboardNavbar() {
                 </Typography>
               </div>
             </Button>
-            <IconButton
-              variant="text"
-              className="grid xl:hidden rounded-xl dark:text-gray-300 dark:hover:bg-white/5 h-12 w-12"
-            >
-              <UserCircleIcon className="h-6 w-6" />
-            </IconButton>
+            <Avatar
+              src={user?.profilePictureUrl || user?.avatar || `https://ui-avatars.com/api/?name=${user?.firstName || 'System'}+${user?.lastName || ''}&background=1a6386&color=fff`}
+              alt="user-avatar"
+              size="sm"
+              variant="circular"
+              className="xl:hidden h-9 w-9 border-2 border-gray-200 dark:border-gray-700 cursor-pointer"
+            />
           </Link>
         </div>
       </div>

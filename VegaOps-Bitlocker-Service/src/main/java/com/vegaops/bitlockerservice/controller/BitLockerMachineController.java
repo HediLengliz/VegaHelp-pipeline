@@ -96,7 +96,7 @@ public class BitLockerMachineController {
     }
 
     @GetMapping("/{computerName}/live-status")
-    @Operation(summary = "Get live BitLocker status from machine via SuperOps")
+    @Operation(summary = "Get BitLocker status from VegaOps database")
     public ResponseEntity<Map<String, Object>> getLiveStatus(@PathVariable String computerName) {
         return ResponseEntity.ok(machineService.getLiveStatus(computerName));
     }

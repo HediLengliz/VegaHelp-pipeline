@@ -13,7 +13,6 @@ spring:
       connection-timeout: 30000
       idle-timeout: 600000
       max-lifetime: 1800000
-      pool-name: IdentityServicePool
 
 eureka:
   client:
@@ -59,44 +58,24 @@ eureka:
       audit-events: audit-events
 
 integration:
-  # SuperOps RMM Configuration
-  superops:
-    enabled: true
-    api-url: ${SUPEROPS_API_URL:https://api.superops.ai/msp}
-    api-key: ${SUPEROPS_API_KEY:}
-    timeout: 120
-    poll-interval-ms: 2000
-    max-poll-attempts: 30
-    subdomain: ${SUPEROPS_SUBDOMAIN:vegaops}
-    dc-asset-id: ${SUPEROPS_DC_ASSET_ID:6046864717111779328}
-    scripts:
-      get-user-status: ${SUPEROPS_GET_USER_STATUS_SCRIPT_ID:3652383948723445760}
-      unlock-account: ${SUPEROPS_UNLOCK_ACCOUNT_SCRIPT_ID:3652397954917982208}
-      lock-account: ${SUPEROPS_LOCK_ACCOUNT_SCRIPT_ID:3652397699694583808}
-      reset-password: ${SUPEROPS_RESET_PASSWORD_SCRIPT_ID:3652397235020226560}
-      create-user-ad: ${SUPEROPS_CREATE_USER_SCRIPT_ID:3652390399038709760}
-      sync-user-ad: ${SUPEROPS_SYNC_USER_SCRIPT_ID:3652397037921492992}
-
-  # Microsoft Graph API Configuration
   msgraph:
-    enabled: ${MSGRAPH_ENABLED:false}
+    enabled: ${MSGRAPH_ENABLED:true}
     base-url: https://graph.microsoft.com/v1.0
-    tenant-id: ${AZURE_TENANT_ID:}
-    client-id: ${AZURE_CLIENT_ID:}
-    client-secret: ${AZURE_CLIENT_SECRET:}
+    tenant-id: ${AZURE_TENANT_ID:1b87de2a-bf6b-495c-94a4-0a3291bad360}
+    client-id: ${AZURE_CLIENT_ID:0ee83c98-b733-4d73-89b6-aafec24843d3}
+    client-secret: ${AZURE_CLIENT_SECRET:PiZ8Q~UUfGR-AADET6AwsOElHmFFWGNWNMNs6cj_}
+    tenant-domain: ${AZURE_TENANT_DOMAIN:veganext.com}
     scope: https://graph.microsoft.com/.default
     timeout: 30000
     retry-attempts: 3
 
-  # Active Directory (Direct LDAP - requires LDAP on DC)
-  ldap:
-    enabled: ${LDAP_ENABLED:false}
-    url: ${LDAP_URL:ldap://dc01.vegaops.local:389}
-    base-dn: ${LDAP_BASE_DN:DC=vegaops,DC=local}
-    user-search-base: ${LDAP_USER_SEARCH_BASE:}
-    service-account:
-      username: ${LDAP_SERVICE_USER:VEGANEXT\\superops}
-      password: ${LDAP_SERVICE_PASSWORD:}
+  user-service:
+    base-url: ${USERS_SERVICE_URL:http://user-service:8085}
+    api-token: ${USERS_SERVICE_TOKEN:}
+
+  user-sync:
+    enabled: ${USERS_SYNC_ENABLED:false}
+    cron: ${USERS_SYNC_CRON:0 */30 * * * *}
 
 identity:
   password:
@@ -107,15 +86,12 @@ identity:
     require-special: true
     temp-password-length: 14
     history-count: 5
-
   lockout:
     max-attempts: 5
     duration-minutes: 30
-
   session:
     max-concurrent: 5
     idle-timeout-minutes: 30
-
   audit:
     retention-days: 365
     high-risk-actions:

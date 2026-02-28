@@ -48,6 +48,7 @@ import { mfaService } from "@/services/mfaService";
 import { MfaSetupModal } from "@/components/mfa/MfaSetupModal";
 import { toast } from "react-hot-toast";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { resolveMediaUrl } from "@/utils/media";
 
 // Delete Account Confirmation Modal
 function DeleteAccountModal({ isOpen, onClose, onConfirm, userEmail }) {
@@ -362,6 +363,9 @@ export function Profile() {
   const [isMfaModalOpen, setIsMfaModalOpen] = useState(false);
   const [mfaStatus, setMfaStatus] = useState(null);
   const [isLoadingMfa, setIsLoadingMfa] = useState(false);
+  const [showDisableMfaDialog, setShowDisableMfaDialog] = useState(false);
+  const [disableMfaPassword, setDisableMfaPassword] = useState('');
+  const [disablingMfa, setDisablingMfa] = useState(false);
   const [activities, setActivities] = useState([]);
   const [notificationSettings, setNotificationSettings] = useState(() => {
     const saved = localStorage.getItem('notification_settings');
@@ -394,13 +398,32 @@ export function Profile() {
     }
   }, [user]);
 
+  const handleDisableMfa = async () => {
+    if (!disableMfaPassword.trim()) {
+      toast.error('Please enter your password to confirm');
+      return;
+    }
+    setDisablingMfa(true);
+    try {
+      await mfaService.disableMfa(disableMfaPassword);
+      setMfaStatus(prev => ({ ...prev, enabled: false, remainingBackupCodes: 0 }));
+      toast.success('Two-factor authentication has been disabled');
+      setShowDisableMfaDialog(false);
+      setDisableMfaPassword('');
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to disable 2FA. Check your password and try again.');
+    } finally {
+      setDisablingMfa(false);
+    }
+  };
+
   // Load profile picture from localStorage if available
   const [avatarUrl, setAvatarUrl] = useState(() => {
     if (user?.id) {
       const saved = localStorage.getItem(`profile_picture_${user.id}`);
       if (saved) return saved;
     }
-    return user?.profilePictureUrl || user?.avatar || "https://images.unsplash.com/photo-1633332755192-727a05c4013d?ixlib=rb-1.2.1&auto=format&fit=crop&w=1480&q=80";
+    return resolveMediaUrl(user?.profilePictureUrl || user?.avatar) || "https://images.unsplash.com/photo-1633332755192-727a05c4013d?ixlib=rb-1.2.1&auto=format&fit=crop&w=1480&q=80";
   });
 
   // Update avatar when user changes
@@ -410,7 +433,7 @@ export function Profile() {
       if (saved) {
         setAvatarUrl(saved);
       } else if (user?.profilePictureUrl || user?.avatar) {
-        setAvatarUrl(user.profilePictureUrl || user.avatar);
+        setAvatarUrl(resolveMediaUrl(user.profilePictureUrl || user.avatar));
       }
     }
   }, [user]);
@@ -521,6 +544,13 @@ export function Profile() {
       // Also upload to server
       const result = await uploadProfilePicture(file);
       if (result.success) {
+        const uploadedUser = result.data;
+        const serverAvatar = resolveMediaUrl(uploadedUser?.profilePictureUrl || uploadedUser?.avatar);
+        if (serverAvatar && user?.id) {
+          localStorage.setItem(`profile_picture_${user.id}`, serverAvatar);
+          setAvatarUrl(serverAvatar);
+        }
+
         toast.success("Profile picture updated successfully", { id: loadingToast });
         
         // Log activity
@@ -846,13 +876,7 @@ export function Profile() {
                                 variant="text"
                                 color="red"
                                 size="sm"
-                                onClick={() => {
-                                  // Show disable confirmation
-                                  if (window.confirm('Are you sure you want to disable 2FA? This will make your account less secure.')) {
-                                    // Disable MFA
-                                    toast.success('Contact your administrator to disable 2FA');
-                                  }
-                                }}
+                                onClick={() => setShowDisableMfaDialog(true)}
                               >
                                 Disable 2FA
                               </Button>
@@ -902,18 +926,28 @@ export function Profile() {
             </TabsBody>
           </Tabs>
           
-          <div className="flex justify-center mt-6">
-            <Button
-              variant="gradient"
-              className="flex items-center gap-2 bg-[#ef4444] shadow-lg shadow-red-500/30"
+          {/* Sign Out */}
+          <div className="flex justify-center mt-8 pt-6 border-t border-gray-100 dark:border-gray-700/60">
+            <button
               onClick={async () => {
                 addActivity('logout', 'Logged Out', 'You have been logged out');
                 await logout();
               }}
+              className="group relative flex items-center gap-3 px-10 py-3 rounded-2xl font-semibold text-sm overflow-hidden
+                bg-gradient-to-r from-blue-900 to-rose-600
+                hover:from-blue-900hover:to-rose-700
+                dark:from-blue-900 dark:to-rose-700
+                dark:hover:from-blue-900 dark:hover:to-rose-600
+                text-white
+                shadow-lg shadow-blue-700/30 hover:shadow-xl hover:shadow-blue-700/40
+                dark:shadow-blue-700/40 dark:hover:shadow-blue-700/60
+                transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 active:shadow-md"
             >
-              <ArrowRightOnRectangleIcon className="h-4 w-4" />
+              {/* Shimmer sweep on hover */}
+              <span className="absolute inset-0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700 bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
+              <ArrowRightOnRectangleIcon className="h-5 w-5 transition-transform duration-200 group-hover:translate-x-0.5" />
               Sign Out
-            </Button>
+            </button>
           </div>
         </CardBody>
       </Card>
@@ -933,6 +967,48 @@ export function Profile() {
         user={user}
         onSave={handleUpdateProfile}
       />
+
+      {/* Disable MFA Confirmation Dialog */}
+      <Dialog open={showDisableMfaDialog} handler={() => { setShowDisableMfaDialog(false); setDisableMfaPassword(''); }} size="sm">
+        <DialogHeader className="flex items-center gap-3 pb-2">
+          <div className="p-2 rounded-lg bg-red-50 dark:bg-red-900/20">
+            <ShieldCheckIcon className="w-5 h-5 text-red-600 dark:text-red-400" />
+          </div>
+          <Typography variant="h6" className="font-bold text-gray-900 dark:text-white">
+            Disable Two-Factor Authentication
+          </Typography>
+        </DialogHeader>
+        <DialogBody className="flex flex-col gap-4 pt-0">
+          <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800">
+            <Typography variant="small" className="text-amber-800 dark:text-amber-400 text-xs">
+              Disabling 2FA will make your account less secure. Confirm your current password to proceed.
+            </Typography>
+          </div>
+          <Input
+            type="password"
+            label="Current password"
+            value={disableMfaPassword}
+            onChange={(e) => setDisableMfaPassword(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && handleDisableMfa()}
+            className="dark:text-white"
+          />
+        </DialogBody>
+        <DialogFooter className="gap-2 pt-2">
+          <Button variant="text" size="sm" onClick={() => { setShowDisableMfaDialog(false); setDisableMfaPassword(''); }} className="normal-case text-gray-600 dark:text-gray-400">
+            Cancel
+          </Button>
+          <Button
+            size="sm"
+            color="red"
+            onClick={handleDisableMfa}
+            disabled={disablingMfa || !disableMfaPassword.trim()}
+            className="normal-case flex items-center gap-2"
+          >
+            {disablingMfa && <span className="h-3 w-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
+            Disable 2FA
+          </Button>
+        </DialogFooter>
+      </Dialog>
 
       {/* MFA Setup Modal */}
       <MfaSetupModal

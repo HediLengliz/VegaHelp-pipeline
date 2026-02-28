@@ -28,9 +28,17 @@ export function useUsers() {
 
   const deleteUser = useCallback(async (userId) => {
     try {
+      // Delete from User Service DB
       await userService.deleteUser(userId);
+      // Cascade: delete from Identity Service DB + Azure AD (if linked)
+      try {
+        await identityService.deleteIdentityUser(userId);
+      } catch (identityErr) {
+        // User may not exist in Identity Service — not a blocker
+        console.warn('Identity/AD cleanup skipped (user may not be synced):', identityErr.message);
+      }
       setUsers(prev => prev.filter(u => u.id !== userId));
-      toast.success('User deleted successfully');
+      toast.success('User permanently deleted');
       return true;
     } catch (err) {
       console.error('Failed to delete user:', err);
@@ -314,6 +322,35 @@ export function useUsers() {
     }
   }, [fetchUsers]);
 
+  // Sync users from user-service into identity-service
+  const syncUsersFromUserService = useCallback(async () => {
+    try {
+      const result = await identityService.syncUsersFromUserService();
+      toast.success('User sync completed');
+      await fetchUsers();
+      return result;
+    } catch (err) {
+      console.error('Failed to sync users:', err);
+      toast.error(err.message || 'Failed to sync users');
+      throw err;
+    }
+  }, [fetchUsers]);
+
+  // Sync users from Active Directory
+  const syncUsersFromAD = useCallback(async () => {
+    try {
+      const result = await identityService.syncUsersFromAD();
+      const { created = 0, updated = 0, errors = 0 } = result;
+      toast.success(`AD sync complete: ${created} created, ${updated} updated${errors > 0 ? `, ${errors} errors` : ''}`);
+      await fetchUsers();
+      return result;
+    } catch (err) {
+      console.error('Failed to sync users from AD:', err);
+      toast.error(err.message || 'Failed to sync users from AD');
+      throw err;
+    }
+  }, [fetchUsers]);
+
   const refreshUsers = useCallback(() => {
     return fetchUsers();
   }, [fetchUsers]);
@@ -341,6 +378,8 @@ export function useUsers() {
     toggleUserStatus,
     createUser,
     updateUser,
+    syncUsersFromUserService,
+    syncUsersFromAD,
   };
 }
 

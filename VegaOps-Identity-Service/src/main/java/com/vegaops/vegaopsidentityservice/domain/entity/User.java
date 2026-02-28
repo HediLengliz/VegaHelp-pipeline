@@ -28,6 +28,9 @@ public class User {
     @Column(nullable = false, unique = true)
     private String email;
 
+    @Column(name = "keycloak_id", unique = true)
+    private String keycloakId;
+
     @Column(name = "display_name")
     private String displayName;
 
@@ -56,6 +59,9 @@ public class User {
 
     @Column(name = "lockout_time")
     private LocalDateTime lockoutTime;
+
+    @Column(name = "company_id")
+    private UUID companyId;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

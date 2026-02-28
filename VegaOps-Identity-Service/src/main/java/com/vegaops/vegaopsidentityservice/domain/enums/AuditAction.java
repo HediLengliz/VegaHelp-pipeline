@@ -11,5 +11,7 @@ public enum AuditAction {
     AD_USER_CREATE,
     AD_LINK,
     AD_UNLINK,
-    AD_SYNC
+    AD_SYNC,
+    AD_USER_UPDATE,
+    AD_USER_DELETE
 }

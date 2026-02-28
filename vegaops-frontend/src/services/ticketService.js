@@ -87,10 +87,29 @@ export const reopenTicket = async (ticketId) => {
   return response.data;
 };
 
-export const fileComplianceViolation = async (ticketId, reason) => {
+export const fileComplianceViolation = async (ticketId, reason, violationType) => {
   const response = await api.post(`${TICKETS_API}/${ticketId}/compliance`, null, {
-    params: { reason }
+    params: { reason, violationType }
   });
+  return response.data;
+};
+
+export const getComplianceTickets = async (page = 0, size = 20, mine = false) => {
+  const response = await api.get(`${TICKETS_API}/compliance`, {
+    params: { page, size, mine }
+  });
+  return response.data;
+};
+
+export const updateComplianceViolation = async (ticketId, reason, violationType) => {
+  const response = await api.put(`${TICKETS_API}/${ticketId}/compliance`, null, {
+    params: { reason, violationType }
+  });
+  return response.data;
+};
+
+export const clearComplianceViolation = async (ticketId) => {
+  const response = await api.delete(`${TICKETS_API}/${ticketId}/compliance`);
   return response.data;
 };
 
@@ -160,6 +179,9 @@ export const ticketService = {
   closeTicket,
   reopenTicket,
   fileComplianceViolation,
+  getComplianceTickets,
+  updateComplianceViolation,
+  clearComplianceViolation,
   deleteTicket,
   getTicketsByStatus,
   getUnassignedTickets,

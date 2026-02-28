@@ -127,7 +127,7 @@ integration:
     enabled: ${SUPEROPS_ENABLED:false}
     api-url: ${SUPEROPS_API_URL:https://api.superops.ai/msp}
     api-key: ${SUPEROPS_API_KEY:}
-    subdomain: ${SUPEROPS_SUBDOMAIN:vegaops}
+    subdomain: ${SUPEROPS_SUBDOMAIN:venganextt}
     timeout: ${SUPEROPS_TIMEOUT:60}
     dc-asset-id: ${SUPEROPS_DC_ASSET_ID:6046864717111779328}
     scripts:

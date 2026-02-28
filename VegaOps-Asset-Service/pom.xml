@@ -97,6 +97,18 @@
             <scope>test</scope>
         </dependency>
 
+        <!-- Azure Identity + Microsoft Graph (BitLocker recovery keys from Azure AD) -->
+        <dependency>
+            <groupId>com.azure</groupId>
+            <artifactId>azure-identity</artifactId>
+            <version>1.11.1</version>
+        </dependency>
+        <dependency>
+            <groupId>com.microsoft.graph</groupId>
+            <artifactId>microsoft-graph</artifactId>
+            <version>5.77.0</version>
+        </dependency>
+
         <!-- Export Dependencies -->
         <dependency>
             <groupId>com.itextpdf</groupId>

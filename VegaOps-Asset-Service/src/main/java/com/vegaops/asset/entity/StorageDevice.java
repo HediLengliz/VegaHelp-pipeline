@@ -29,6 +29,7 @@ public class StorageDevice {
     @Column(length = 20)
     private String deviceType; // SSD, HDD, NVMe
 
+    @Column(name = "capacity_gb")
     private Long capacityGB;
 
     @Column(length = 100)

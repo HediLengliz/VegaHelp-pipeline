@@ -6,18 +6,15 @@ import com.vegaops.asset.entity.Asset;
 import com.vegaops.asset.entity.BitlockerKey;
 import com.vegaops.asset.event.AssetEventPublisher;
 import com.vegaops.asset.exception.AssetNotFoundException;
-import com.vegaops.asset.entity.enums.BitlockerStatus;
 import com.vegaops.asset.exception.BitlockerKeyNotFoundException;
+import com.vegaops.asset.integration.msgraph.MsGraphBitlockerClient;
+import com.vegaops.asset.integration.msgraph.MsGraphBitlockerKey;
 import com.vegaops.asset.repository.AssetRepository;
 import com.vegaops.asset.repository.BitlockerKeyRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.vegaops.asset.integration.superops.SuperOpsAssetClient;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -29,21 +26,22 @@ import java.util.stream.Collectors;
 @Transactional
 public class BitlockerService {
 
+    private static final String BACKUP_SOURCE_AZURE_AD = "AzureAD";
+    private static final String BACKUP_SOURCE_MANUAL   = "Manual";
+
     private final BitlockerKeyRepository bitlockerKeyRepository;
     private final AssetRepository assetRepository;
     private final AssetEventPublisher eventPublisher;
-    private final SuperOpsAssetClient superOpsClient;
-    private final ObjectMapper objectMapper;
+    private final MsGraphBitlockerClient msGraphBitlockerClient;
 
-    // Store a new BitLocker recovery key
+    // ─── Store ────────────────────────────────────────────────────────────────────
+
     public BitlockerKeyResponse storeKey(BitlockerKeyRequest request, String userId, String userName) {
-        log.info("Storing BitLocker key for asset: {} by user: {}", request.getAssetId(), userName);
+        log.info("Storing BitLocker key for asset={} by user={}", request.getAssetId(), userName);
 
-        // Validate asset exists
         Asset asset = assetRepository.findById(request.getAssetId())
                 .orElseThrow(() -> new AssetNotFoundException("Asset not found: " + request.getAssetId()));
 
-        // Check if key already exists for this recovery key ID
         if (bitlockerKeyRepository.findByRecoveryKeyId(request.getRecoveryKeyId()).isPresent()) {
             throw new IllegalArgumentException("Recovery key ID already exists: " + request.getRecoveryKeyId());
         }
@@ -53,82 +51,79 @@ public class BitlockerService {
                 .assetTag(asset.getAssetTag())
                 .hostname(asset.getHostname())
                 .recoveryKeyId(request.getRecoveryKeyId())
-                .recoveryKey(request.getRecoveryKey()) // TODO: Encrypt before storing
+                .recoveryKey(request.getRecoveryKey())
                 .volumeId(request.getVolumeId())
                 .volumeLetter(request.getVolumeLetter())
                 .encryptionMethod(request.getEncryptionMethod())
                 .keyCreatedDate(LocalDateTime.now())
                 .keyBackupDate(LocalDateTime.now())
                 .backedUpBy(userName)
-                .backupSource(request.getBackupSource() != null ? request.getBackupSource() : "Manual")
+                .backupSource(request.getBackupSource() != null ? request.getBackupSource() : BACKUP_SOURCE_MANUAL)
                 .accessCount(0)
                 .build();
 
         key = bitlockerKeyRepository.save(key);
-
-        // Publish event
         eventPublisher.publishBitlockerKeyStored(key, userName);
 
-        log.info("BitLocker key stored successfully for asset: {}", asset.getAssetTag());
+        log.info("BitLocker key stored for asset={}", asset.getAssetTag());
         return mapToResponse(key, false);
     }
 
-    // Retrieve BitLocker recovery key by asset ID
+    // ─── Retrieve ─────────────────────────────────────────────────────────────────
+
     @Transactional
     public BitlockerKeyResponse getKeyByAssetId(UUID assetId, String userId, String userName, String reason) {
-        log.info("Retrieving BitLocker key for asset: {} by user: {} - Reason: {}", assetId, userName, reason);
+        log.info("Retrieving BitLocker key for asset={} by user={}", assetId, userName);
 
         List<BitlockerKey> keys = bitlockerKeyRepository.findByAssetId(assetId);
-        if (keys.isEmpty()) {
-            throw new BitlockerKeyNotFoundException("No BitLocker key found for asset: " + assetId);
+        if (!keys.isEmpty()) {
+            return accessAndReturn(keys.get(0), userId, userName, reason);
         }
 
-        BitlockerKey key = keys.get(0); // Get the first (most recent) key
-        recordKeyAccess(key, userId, userName, reason);
+        // Fallback: try Azure AD via MS Graph using the asset's Azure AD device ID
+        Asset asset = assetRepository.findById(assetId)
+                .orElseThrow(() -> new AssetNotFoundException("Asset not found: " + assetId));
 
-        return mapToResponse(key, true);
+        if (asset.getAzureAdDeviceId() != null && msGraphBitlockerClient.isEnabled()) {
+            BitlockerKeyResponse fromGraph = fetchFromMsGraph(asset, userId, userName, reason);
+            if (fromGraph != null) return fromGraph;
+        }
+
+        throw new BitlockerKeyNotFoundException("No BitLocker key found for asset: " + assetId);
     }
 
-    // Retrieve BitLocker recovery key by asset tag
     @Transactional
     public BitlockerKeyResponse getKeyByAssetTag(String assetTag, String userId, String userName, String reason) {
-        log.info("Retrieving BitLocker key for asset tag: {} by user: {} - Reason: {}", assetTag, userName, reason);
+        log.info("Retrieving BitLocker key for assetTag={} by user={}", assetTag, userName);
 
         BitlockerKey key = bitlockerKeyRepository.findByAssetTag(assetTag)
-                .orElseThrow(() -> new BitlockerKeyNotFoundException("No BitLocker key found for asset tag: " + assetTag));
+                .orElseThrow(() -> new BitlockerKeyNotFoundException("No BitLocker key found for assetTag: " + assetTag));
 
-        recordKeyAccess(key, userId, userName, reason);
-
-        return mapToResponse(key, true);
+        return accessAndReturn(key, userId, userName, reason);
     }
 
-    // Retrieve BitLocker recovery key by hostname
     @Transactional
     public BitlockerKeyResponse getKeyByHostname(String hostname, String userId, String userName, String reason) {
-        log.info("Retrieving BitLocker key for hostname: {} by user: {} - Reason: {}", hostname, userName, reason);
+        log.info("Retrieving BitLocker key for hostname={} by user={}", hostname, userName);
 
         BitlockerKey key = bitlockerKeyRepository.findByHostname(hostname)
                 .orElseThrow(() -> new BitlockerKeyNotFoundException("No BitLocker key found for hostname: " + hostname));
 
-        recordKeyAccess(key, userId, userName, reason);
-
-        return mapToResponse(key, true);
+        return accessAndReturn(key, userId, userName, reason);
     }
 
-    // Retrieve BitLocker recovery key by recovery key ID
     @Transactional
     public BitlockerKeyResponse getKeyByRecoveryKeyId(String recoveryKeyId, String userId, String userName, String reason) {
-        log.info("Retrieving BitLocker key by recovery key ID: {} by user: {}", recoveryKeyId, userName);
+        log.info("Retrieving BitLocker key by recoveryKeyId={} by user={}", recoveryKeyId, userName);
 
         BitlockerKey key = bitlockerKeyRepository.findByRecoveryKeyId(recoveryKeyId)
                 .orElseThrow(() -> new BitlockerKeyNotFoundException("BitLocker key not found: " + recoveryKeyId));
 
-        recordKeyAccess(key, userId, userName, reason);
-
-        return mapToResponse(key, true);
+        return accessAndReturn(key, userId, userName, reason);
     }
 
-    // List all keys for an asset (without revealing the actual recovery key)
+    // ─── List / Exists ────────────────────────────────────────────────────────────
+
     @Transactional(readOnly = true)
     public List<BitlockerKeyResponse> listKeysByAssetId(UUID assetId) {
         return bitlockerKeyRepository.findByAssetId(assetId).stream()
@@ -136,202 +131,49 @@ public class BitlockerService {
                 .collect(Collectors.toList());
     }
 
-    // Check if asset has BitLocker key
     @Transactional(readOnly = true)
     public boolean hasKey(UUID assetId) {
         return bitlockerKeyRepository.existsByAssetId(assetId);
     }
 
-    // Delete BitLocker key by ID
-    public void deleteKey(UUID keyId, String userId, String userName) {
-        log.info("Deleting BitLocker key: {} by user: {}", keyId, userName);
+    // ─── Delete ───────────────────────────────────────────────────────────────────
 
+    public void deleteKey(UUID keyId, String userId, String userName) {
+        log.info("Deleting BitLocker key={} by user={}", keyId, userName);
         BitlockerKey key = bitlockerKeyRepository.findById(keyId)
                 .orElseThrow(() -> new BitlockerKeyNotFoundException("BitLocker key not found: " + keyId));
-
         bitlockerKeyRepository.delete(key);
-        log.info("BitLocker key deleted for asset: {}", key.getAssetTag());
+        log.info("BitLocker key deleted for asset={}", key.getAssetTag());
     }
 
-    // Delete all BitLocker keys for an asset
     public void deleteKeysByAssetId(UUID assetId, String userId, String userName) {
-        log.info("Deleting all BitLocker keys for asset: {} by user: {}", assetId, userName);
+        log.info("Deleting all BitLocker keys for asset={} by user={}", assetId, userName);
         bitlockerKeyRepository.deleteByAssetId(assetId);
     }
 
-    // Dual-source BitLocker key retrieval: DB first, then Active Directory via SuperOps
-    @Transactional
-    public Map<String, Object> getKeyFromDBOrAD(String computerName, String userId, String userName, String reason) {
-        log.info("Retrieving BitLocker key for computer: {} - checking DB first, then AD", computerName);
+    // ─── Audit / Stats ────────────────────────────────────────────────────────────
 
-        // Try local database first
-        Optional<BitlockerKey> dbKey = bitlockerKeyRepository.findByHostname(computerName);
-        if (dbKey.isPresent()) {
-            BitlockerKey key = dbKey.get();
-            recordKeyAccess(key, userId, userName, reason);
-            Map<String, Object> result = new HashMap<>();
-            result.put("source", "DATABASE");
-            result.put("computerName", computerName);
-            result.put("recoveryKey", key.getRecoveryKey());
-            result.put("recoveryKeyId", key.getRecoveryKeyId());
-            result.put("volumeLetter", key.getVolumeLetter());
-            result.put("encryptionMethod", key.getEncryptionMethod());
-            result.put("backupDate", key.getKeyBackupDate());
-            result.put("assetTag", key.getAssetTag());
-            log.info("BitLocker key found in local database for: {}", computerName);
-            return result;
-        }
-
-        // Fall back to Active Directory via SuperOps PowerShell script
-        log.info("No BitLocker key in DB for: {}, querying AD via SuperOps", computerName);
-        return getKeyFromAD(computerName, userId, userName, reason);
-    }
-
-    // Retrieve BitLocker key from Active Directory via SuperOps PowerShell execution
-    private Map<String, Object> getKeyFromAD(String computerName, String userId, String userName, String reason) {
-        if (!superOpsClient.isEnabled()) {
-            log.warn("SuperOps integration is disabled, cannot query AD for BitLocker key");
-            Map<String, Object> result = new HashMap<>();
-            result.put("source", "NONE");
-            result.put("computerName", computerName);
-            result.put("error", "SuperOps integration is disabled. No BitLocker key found in local database.");
-            return result;
-        }
-
-        try {
-            // Find asset by hostname to get SuperOps asset ID
-            List<Asset> assets = assetRepository.findByHostname(computerName);
-            if (assets.isEmpty()) {
-                Map<String, Object> result = new HashMap<>();
-                result.put("source", "NONE");
-                result.put("computerName", computerName);
-                result.put("error", "Asset not found for hostname: " + computerName);
-                return result;
-            }
-
-            Asset asset = assets.get(0);
-            String superOpsAssetId = asset.getSuperOpsAssetId();
-
-            if (superOpsAssetId == null || superOpsAssetId.isEmpty()) {
-                Map<String, Object> result = new HashMap<>();
-                result.put("source", "NONE");
-                result.put("computerName", computerName);
-                result.put("error", "Asset exists but has no SuperOps ID. Cannot query AD.");
-                return result;
-            }
-
-            // Execute PowerShell script on the Win Server 2022 VM via SuperOps
-            // Script queries AD for msFVE-RecoveryInformation
-            String scriptId = "bitlocker-recovery-key"; // SuperOps script ID
-            Map<String, String> args = new HashMap<>();
-            args.put("ComputerName", computerName);
-
-            String rawResponse = superOpsClient.executeScript(superOpsAssetId, scriptId, args);
-
-            if (rawResponse != null) {
-                // Parse the raw JSON response from SuperOps
-                JsonNode responseNode = objectMapper.readTree(rawResponse);
-                JsonNode dataNode = responseNode.path("data").path("runScriptOnAsset");
-
-                String status = dataNode.path("status").asText("");
-                if ("Success".equalsIgnoreCase(status) || "SUCCESS".equalsIgnoreCase(status)) {
-                    String output = dataNode.path("output").asText(rawResponse);
-                    Map<String, Object> result = new HashMap<>();
-                    result.put("source", "ACTIVE_DIRECTORY");
-                    result.put("computerName", computerName);
-                    result.put("recoveryKey", output);
-                    result.put("assetTag", asset.getAssetTag());
-                    result.put("retrievedAt", LocalDateTime.now());
-                    result.put("retrievedBy", userName);
-                    log.info("BitLocker key retrieved from AD for: {}", computerName);
-
-                    // Publish audit event
-                    eventPublisher.publishBitlockerADKeyAccessed(computerName, userId, userName, reason);
-                    return result;
-                } else {
-                    String error = dataNode.path("error").asText("Script execution did not return success");
-                    Map<String, Object> result = new HashMap<>();
-                    result.put("source", "NONE");
-                    result.put("computerName", computerName);
-                    result.put("error", "Failed to retrieve BitLocker key from AD: " + error);
-                    return result;
-                }
-            } else {
-                Map<String, Object> result = new HashMap<>();
-                result.put("source", "NONE");
-                result.put("computerName", computerName);
-                result.put("error", "No response from SuperOps script execution");
-                return result;
-            }
-        } catch (Exception e) {
-            log.error("Error retrieving BitLocker key from AD for: {}", computerName, e);
-            Map<String, Object> result = new HashMap<>();
-            result.put("source", "NONE");
-            result.put("computerName", computerName);
-            result.put("error", "Error querying AD: " + e.getMessage());
-            return result;
-        }
-    }
-
-    // Get audit logs for a specific computer's BitLocker key access
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getAuditLogsByComputer(String computerName) {
-        Optional<BitlockerKey> key = bitlockerKeyRepository.findByHostname(computerName);
-        if (key.isEmpty()) {
-            return List.of();
-        }
-
-        Map<String, Object> entry = new HashMap<>();
-        entry.put("computerName", computerName);
-        entry.put("lastAccessedAt", key.get().getLastAccessedAt());
-        entry.put("lastAccessedBy", key.get().getLastAccessedBy());
-        entry.put("lastAccessReason", key.get().getLastAccessReason());
-        entry.put("accessCount", key.get().getAccessCount());
-        return List.of(entry);
+        return bitlockerKeyRepository.findByHostname(computerName)
+                .map(key -> List.of(buildAuditEntry(key)))
+                .orElse(List.of());
     }
 
-    // Get recent BitLocker key access audit logs
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getRecentAuditLogs() {
         return bitlockerKeyRepository.findAll().stream()
                 .filter(k -> k.getLastAccessedAt() != null)
-                .sorted((a, b) -> b.getLastAccessedAt().compareTo(a.getLastAccessedAt()))
+                .sorted(Comparator.comparing(BitlockerKey::getLastAccessedAt).reversed())
                 .limit(50)
-                .map(k -> {
-                    Map<String, Object> entry = new HashMap<>();
-                    entry.put("computerName", k.getHostname());
-                    entry.put("assetTag", k.getAssetTag());
-                    entry.put("lastAccessedAt", k.getLastAccessedAt());
-                    entry.put("lastAccessedBy", k.getLastAccessedBy());
-                    entry.put("lastAccessReason", k.getLastAccessReason());
-                    entry.put("accessCount", k.getAccessCount());
-                    return entry;
-                })
+                .map(this::buildAuditEntry)
                 .collect(Collectors.toList());
     }
 
-    // Get BitLocker statistics: total keys, by encryption method, access counts
     @Transactional(readOnly = true)
     public Map<String, Object> getStats() {
         List<BitlockerKey> allKeys = bitlockerKeyRepository.findAll();
-        long totalKeys = allKeys.size();
 
-        // Keys by encryption method
-        Map<String, Long> byEncryptionMethod = allKeys.stream()
-                .filter(k -> k.getEncryptionMethod() != null)
-                .collect(Collectors.groupingBy(BitlockerKey::getEncryptionMethod, Collectors.counting()));
-
-        // Keys by backup source
-        Map<String, Long> bySource = allKeys.stream()
-                .filter(k -> k.getBackupSource() != null)
-                .collect(Collectors.groupingBy(BitlockerKey::getBackupSource, Collectors.counting()));
-
-        // Total access count
-        int totalAccessCount = allKeys.stream()
-                .mapToInt(BitlockerKey::getAccessCount)
-                .sum();
-
-        // Recent accesses (last 24h and last 7d)
         LocalDateTime now = LocalDateTime.now();
         long accesses24h = allKeys.stream()
                 .filter(k -> k.getLastAccessedAt() != null && k.getLastAccessedAt().isAfter(now.minusDays(1)))
@@ -340,108 +182,25 @@ public class BitlockerService {
                 .filter(k -> k.getLastAccessedAt() != null && k.getLastAccessedAt().isAfter(now.minusDays(7)))
                 .count();
 
-        // Asset stats from asset repository
-        long totalAssets = assetRepository.count();
-        long assetsWithBitlocker = assetRepository.countWithBitlocker();
-
         Map<String, Object> stats = new HashMap<>();
-        stats.put("totalKeys", totalKeys);
-        stats.put("byEncryptionMethod", byEncryptionMethod);
-        stats.put("bySource", bySource);
-        stats.put("totalAccessCount", totalAccessCount);
+        stats.put("totalKeys", (long) allKeys.size());
+        stats.put("byEncryptionMethod", groupByField(allKeys, BitlockerKey::getEncryptionMethod));
+        stats.put("bySource", groupByField(allKeys, BitlockerKey::getBackupSource));
+        stats.put("totalAccessCount", allKeys.stream().mapToInt(BitlockerKey::getAccessCount).sum());
         stats.put("recentAccesses24h", accesses24h);
         stats.put("recentAccesses7d", accesses7d);
-        stats.put("totalAssets", totalAssets);
-        stats.put("assetsWithBitlocker", assetsWithBitlocker);
-        stats.put("assetsWithoutBitlocker", totalAssets - assetsWithBitlocker);
+        stats.put("totalAssets", assetRepository.count());
+        stats.put("assetsWithBitlocker", assetRepository.countWithBitlocker());
+        stats.put("assetsWithoutBitlocker", assetRepository.count() - assetRepository.countWithBitlocker());
         return stats;
     }
 
-    // Enable BitLocker on a remote computer via SuperOps PowerShell script execution
-    public Map<String, Object> enableBitLocker(String computerName, String driveLetter, String userId, String userName) {
-        log.info("Enabling BitLocker on {} drive {} by user {}", computerName, driveLetter, userName);
+    // ─── Private helpers ──────────────────────────────────────────────────────────
 
-        if (!superOpsClient.isEnabled()) {
-            Map<String, Object> result = new HashMap<>();
-            result.put("success", false);
-            result.put("error", "SuperOps integration is disabled");
-            return result;
-        }
-
-        try {
-            // Find asset by hostname to get SuperOps asset ID
-            List<Asset> assets = assetRepository.findByHostname(computerName);
-            if (assets.isEmpty()) {
-                Map<String, Object> result = new HashMap<>();
-                result.put("success", false);
-                result.put("error", "Asset not found for hostname: " + computerName);
-                return result;
-            }
-
-            Asset asset = assets.get(0);
-            String superOpsAssetId = asset.getSuperOpsAssetId();
-
-            if (superOpsAssetId == null || superOpsAssetId.isEmpty()) {
-                Map<String, Object> result = new HashMap<>();
-                result.put("success", false);
-                result.put("error", "Asset has no SuperOps ID. Cannot execute remote script.");
-                return result;
-            }
-
-            // Execute enable-BitLocker PowerShell script via SuperOps
-            String scriptId = "enable-bitlocker";
-            Map<String, String> args = new HashMap<>();
-            args.put("DriveLetter", driveLetter != null ? driveLetter : "C:");
-
-            String rawResponse = superOpsClient.executeScript(superOpsAssetId, scriptId, args);
-
-            if (rawResponse != null) {
-                JsonNode responseNode = objectMapper.readTree(rawResponse);
-                JsonNode dataNode = responseNode.path("data").path("runScriptOnAsset");
-                String status = dataNode.path("status").asText("");
-                String activityId = dataNode.path("activityId").asText(null);
-
-                if ("Success".equalsIgnoreCase(status) || "SUCCESS".equalsIgnoreCase(status)) {
-                    // Update asset BitLocker status
-                    asset.setBitlockerStatus(BitlockerStatus.ENABLED);
-                    asset.setUpdatedBy(userId);
-                    assetRepository.save(asset);
-
-                    // Publish audit event
-                    eventPublisher.publishBitlockerADKeyAccessed(computerName, userId, userName, "BitLocker enabled on " + driveLetter);
-
-                    Map<String, Object> result = new HashMap<>();
-                    result.put("success", true);
-                    result.put("computerName", computerName);
-                    result.put("message", "BitLocker enable command sent successfully");
-                    result.put("activityId", activityId);
-                    return result;
-                } else {
-                    String error = dataNode.path("error").asText("Script execution did not return success");
-                    Map<String, Object> result = new HashMap<>();
-                    result.put("success", false);
-                    result.put("error", error);
-                    result.put("activityId", activityId);
-                    return result;
-                }
-            } else {
-                Map<String, Object> result = new HashMap<>();
-                result.put("success", false);
-                result.put("error", "No response from SuperOps script execution");
-                return result;
-            }
-        } catch (Exception e) {
-            log.error("Error enabling BitLocker on {}: {}", computerName, e.getMessage(), e);
-            Map<String, Object> result = new HashMap<>();
-            result.put("success", false);
-            result.put("error", "Error: " + e.getMessage());
-            return result;
-        }
+    private BitlockerKeyResponse accessAndReturn(BitlockerKey key, String userId, String userName, String reason) {
+        recordKeyAccess(key, userId, userName, reason);
+        return mapToResponse(key, true);
     }
-
-    // ═══════════════════════════════════════════════════════════════════
-    // HELPER METHODS
-    // ═══════════════════════════════════════════════════════════════════
 
     private void recordKeyAccess(BitlockerKey key, String userId, String userName, String reason) {
         key.setAccessCount(key.getAccessCount() + 1);
@@ -449,9 +208,44 @@ public class BitlockerService {
         key.setLastAccessedBy(userName);
         key.setLastAccessReason(reason);
         bitlockerKeyRepository.save(key);
-
-        // Publish audit event for sensitive data access
         eventPublisher.publishBitlockerKeyAccessed(key, userId, userName, reason);
+    }
+
+    /**
+     * Attempts to pull BitLocker recovery key from Azure AD via MS Graph,
+     * stores a local copy, and returns the response.
+     */
+    private BitlockerKeyResponse fetchFromMsGraph(Asset asset, String userId, String userName, String reason) {
+        log.info("Trying MS Graph for BitLocker key: azureAdDeviceId={}", asset.getAzureAdDeviceId());
+
+        List<MsGraphBitlockerKey> msKeys = msGraphBitlockerClient.findRecoveryKeysByDeviceId(asset.getAzureAdDeviceId());
+        if (msKeys.isEmpty()) {
+            log.debug("No BitLocker keys found in Azure AD for device={}", asset.getAzureAdDeviceId());
+            return null;
+        }
+
+        MsGraphBitlockerKey msKey = msKeys.get(0);
+        String recoveryKeyValue = msGraphBitlockerClient.getRecoveryKey(msKey.getId());
+
+        // Persist locally so future lookups skip the Graph call
+        BitlockerKey localKey = BitlockerKey.builder()
+                .assetId(asset.getId())
+                .assetTag(asset.getAssetTag())
+                .hostname(asset.getHostname())
+                .recoveryKeyId(msKey.getId())
+                .recoveryKey(recoveryKeyValue)
+                .keyCreatedDate(LocalDateTime.now())
+                .keyBackupDate(LocalDateTime.now())
+                .backedUpBy("AzureAD-Sync")
+                .backupSource(BACKUP_SOURCE_AZURE_AD)
+                .accessCount(0)
+                .build();
+
+        localKey = bitlockerKeyRepository.save(localKey);
+        recordKeyAccess(localKey, userId, userName, reason);
+
+        log.info("BitLocker key pulled from Azure AD and cached locally for asset={}", asset.getAssetTag());
+        return mapToResponse(localKey, true);
     }
 
     private BitlockerKeyResponse mapToResponse(BitlockerKey key, boolean includeRecoveryKey) {
@@ -470,5 +264,24 @@ public class BitlockerService {
                 .lastAccessedAt(key.getLastAccessedAt())
                 .build();
     }
-}
 
+    private Map<String, Object> buildAuditEntry(BitlockerKey key) {
+        Map<String, Object> entry = new HashMap<>();
+        entry.put("computerName", key.getHostname());
+        entry.put("assetTag", key.getAssetTag());
+        entry.put("lastAccessedAt", key.getLastAccessedAt());
+        entry.put("lastAccessedBy", key.getLastAccessedBy());
+        entry.put("lastAccessReason", key.getLastAccessReason());
+        entry.put("accessCount", key.getAccessCount());
+        return entry;
+    }
+
+    private <T> Map<String, Long> groupByField(List<BitlockerKey> keys,
+            java.util.function.Function<BitlockerKey, T> classifier) {
+        return keys.stream()
+                .filter(k -> classifier.apply(k) != null)
+                .collect(Collectors.groupingBy(
+                        k -> String.valueOf(classifier.apply(k)),
+                        Collectors.counting()));
+    }
+}

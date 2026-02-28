@@ -1,9 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Dialog,
-  DialogHeader,
-  DialogBody,
-  DialogFooter,
   Input,
   Button,
   Card,
@@ -18,6 +14,26 @@ import { CheckCircleIcon, XCircleIcon, ExclamationTriangleIcon } from '@heroicon
 import { useUsers } from '@/hooks/useUsers';
 import { useAssets } from '@/hooks/useAssets';
 
+// ─── Lightweight Modal (no Framer Motion / no animation lag) ──────────────────
+function Modal({ open, onClose, size = 'sm', children }) {
+  if (!open) return null;
+  const widths = { xs: 'max-w-sm', sm: 'max-w-md', md: 'max-w-lg', xl: 'max-w-4xl' };
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      style={{ background: 'rgba(0,0,0,0.50)' }}
+      onClick={onClose}
+    >
+      <div
+        className={`bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full ${widths[size] || widths.sm} max-h-[90vh] flex flex-col overflow-hidden`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
 /**
  * LinkAdDialog - Dialog for linking a user to an AD account
  */
@@ -28,11 +44,7 @@ export function LinkAdDialog({ open, onClose, userId, username, onSuccess }) {
   const { linkAdAccount } = useUsers();
 
   const handleLink = async () => {
-    if (!adUsername.trim()) {
-      setError('Please enter the AD username');
-      return;
-    }
-
+    if (!adUsername.trim()) { setError('Please enter the AD username'); return; }
     setLoading(true);
     setError('');
     try {
@@ -52,21 +64,19 @@ export function LinkAdDialog({ open, onClose, userId, username, onSuccess }) {
   };
 
   return (
-    <Dialog open={open} handler={onClose} size="sm">
-      <DialogHeader className="flex items-center justify-between">
-        <span>Link AD Account</span>
-      </DialogHeader>
-      <DialogBody className="space-y-4">
+    <Modal open={open} onClose={onClose} size="sm">
+      <div className="px-6 pt-5 pb-4 border-b border-gray-100 dark:border-gray-800 shrink-0">
+        <span className="font-bold text-gray-900 dark:text-white text-base">Link AD Account</span>
+      </div>
+      <div className="px-6 py-4 flex flex-col gap-4 overflow-y-auto">
         {error && (
-          <Alert color="red" className="flex items-start gap-3">
-            <ExclamationTriangleIcon className="w-5 h-5 flex-shrink-0 mt-0.5" />
-            <span>{error}</span>
-          </Alert>
+          <div className="flex items-start gap-3 p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
+            <ExclamationTriangleIcon className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+            <span className="text-sm text-red-700 dark:text-red-400">{error}</span>
+          </div>
         )}
-        <div className="space-y-2">
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-            AD Username
-          </label>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">AD Username</label>
           <Input
             type="text"
             placeholder="e.g., john.doe or john.doe@company.com"
@@ -75,35 +85,26 @@ export function LinkAdDialog({ open, onClose, userId, username, onSuccess }) {
             disabled={loading}
             crossOrigin
           />
-          <p className="text-xs text-gray-500 dark:text-gray-400">
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
             VegaOps User: <strong>{username}</strong>
           </p>
         </div>
-      </DialogBody>
-      <DialogFooter className="flex gap-3">
-        <Button variant="text" color="gray" onClick={onClose} disabled={loading}>
+      </div>
+      <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-gray-100 dark:border-gray-800 shrink-0">
+        <button onClick={onClose} disabled={loading}
+          className="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors disabled:opacity-50">
           Cancel
-        </Button>
-        <Button
-          color="cyan"
+        </button>
+        <button
           onClick={handleLink}
           disabled={loading || !adUsername.trim()}
-          className="flex items-center gap-2"
+          className="flex items-center gap-2 px-4 py-2 text-sm font-medium bg-cyan-600 hover:bg-cyan-700 disabled:opacity-60 text-white rounded-lg transition-colors"
         >
-          {loading ? (
-            <>
-              <Spinner className="h-4 w-4" />
-              Linking...
-            </>
-          ) : (
-            <>
-              <CheckCircleIcon className="w-4 h-4" />
-              Link Account
-            </>
-          )}
-        </Button>
-      </DialogFooter>
-    </Dialog>
+          {loading ? <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <CheckCircleIcon className="w-4 h-4" />}
+          {loading ? 'Linking...' : 'Link Account'}
+        </button>
+      </div>
+    </Modal>
   );
 }
 
@@ -120,12 +121,8 @@ export function UnlinkAdDialog({ open, onClose, userId, username, adUsername, on
     setError('');
     try {
       const result = await unlinkAdAccount(userId, username);
-      if (result.success) {
-        onSuccess?.();
-        onClose();
-      } else {
-        setError(result.error || 'Failed to unlink AD account');
-      }
+      if (result.success) { onSuccess?.(); onClose(); }
+      else setError(result.error || 'Failed to unlink AD account');
     } catch (err) {
       setError(err.message || 'Error unlinking AD account');
     } finally {
@@ -134,54 +131,43 @@ export function UnlinkAdDialog({ open, onClose, userId, username, adUsername, on
   };
 
   return (
-    <Dialog open={open} handler={onClose} size="sm">
-      <DialogHeader className="flex items-center justify-between">
-        <span className="text-orange-600">Unlink AD Account</span>
-      </DialogHeader>
-      <DialogBody className="space-y-4">
+    <Modal open={open} onClose={onClose} size="sm">
+      <div className="px-6 pt-5 pb-4 border-b border-gray-100 dark:border-gray-800 shrink-0">
+        <span className="font-bold text-orange-600 text-base">Unlink AD Account</span>
+      </div>
+      <div className="px-6 py-4 flex flex-col gap-4 overflow-y-auto">
         {error && (
-          <Alert color="red" className="flex items-start gap-3">
-            <ExclamationTriangleIcon className="w-5 h-5 flex-shrink-0 mt-0.5" />
-            <span>{error}</span>
-          </Alert>
+          <div className="flex items-start gap-3 p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
+            <ExclamationTriangleIcon className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+            <span className="text-sm text-red-700 dark:text-red-400">{error}</span>
+          </div>
         )}
-        <Alert color="orange" className="flex items-start gap-3">
-          <ExclamationTriangleIcon className="w-5 h-5 flex-shrink-0 mt-0.5" />
-          <span>
+        <div className="flex items-start gap-3 p-3 rounded-lg bg-orange-50 dark:bg-orange-900/10 border border-orange-200 dark:border-orange-800">
+          <ExclamationTriangleIcon className="w-4 h-4 text-orange-500 shrink-0 mt-0.5" />
+          <span className="text-sm text-orange-700 dark:text-orange-400">
             This will remove the link between this user and their Active Directory account.
             The user will no longer be able to perform AD operations.
           </span>
-        </Alert>
-        <div>
-          <Typography variant="small">
-            Are you sure you want to unlink <strong>{username}</strong> from AD account <strong>{adUsername}</strong>?
-          </Typography>
         </div>
-      </DialogBody>
-      <DialogFooter className="flex gap-3">
-        <Button variant="text" color="gray" onClick={onClose} disabled={loading}>
+        <Typography variant="small">
+          Are you sure you want to unlink <strong>{username}</strong> from AD account <strong>{adUsername}</strong>?
+        </Typography>
+      </div>
+      <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-gray-100 dark:border-gray-800 shrink-0">
+        <button onClick={onClose} disabled={loading}
+          className="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors disabled:opacity-50">
           Cancel
-        </Button>
-        <Button
-          color="red"
+        </button>
+        <button
           onClick={handleUnlink}
           disabled={loading}
-          className="flex items-center gap-2"
+          className="flex items-center gap-2 px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white rounded-lg transition-colors"
         >
-          {loading ? (
-            <>
-              <Spinner className="h-4 w-4" />
-              Unlinking...
-            </>
-          ) : (
-            <>
-              <XCircleIcon className="w-4 h-4" />
-              Unlink Account
-            </>
-          )}
-        </Button>
-      </DialogFooter>
-    </Dialog>
+          {loading ? <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <XCircleIcon className="w-4 h-4" />}
+          {loading ? 'Unlinking...' : 'Unlink Account'}
+        </button>
+      </div>
+    </Modal>
   );
 }
 
@@ -196,11 +182,7 @@ export function AssignAssetDialog({ open, onClose, userId, username, onSuccess }
   const { assignAsset } = useAssets();
 
   const handleAssign = async () => {
-    if (!assetId.trim() && !deviceName.trim()) {
-      setError('Please enter either Asset ID or Device Name');
-      return;
-    }
-
+    if (!assetId.trim() && !deviceName.trim()) { setError('Please enter either Asset ID or Device Name'); return; }
     setLoading(true);
     setError('');
     try {
@@ -221,86 +203,122 @@ export function AssignAssetDialog({ open, onClose, userId, username, onSuccess }
   };
 
   return (
-    <Dialog open={open} handler={onClose} size="sm">
-      <DialogHeader className="flex items-center justify-between">
-        <span>Assign Device to User</span>
-      </DialogHeader>
-      <DialogBody className="space-y-4">
+    <Modal open={open} onClose={onClose} size="sm">
+      <div className="px-6 pt-5 pb-4 border-b border-gray-100 dark:border-gray-800 shrink-0">
+        <span className="font-bold text-gray-900 dark:text-white text-base">Assign Device to User</span>
+      </div>
+      <div className="px-6 py-4 flex flex-col gap-4 overflow-y-auto">
         {error && (
-          <Alert color="red" className="flex items-start gap-3">
-            <ExclamationTriangleIcon className="w-5 h-5 flex-shrink-0 mt-0.5" />
-            <span>{error}</span>
-          </Alert>
+          <div className="flex items-start gap-3 p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
+            <ExclamationTriangleIcon className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+            <span className="text-sm text-red-700 dark:text-red-400">{error}</span>
+          </div>
         )}
         <Typography variant="small" color="gray">
           Link a device or asset to user: <strong>{username}</strong>
         </Typography>
-        <div className="space-y-2">
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-            Asset ID
-          </label>
-          <Input
-            type="text"
-            placeholder="e.g., ASSET-12345"
-            value={assetId}
-            onChange={(e) => setAssetId(e.target.value)}
-            disabled={loading}
-            crossOrigin
-          />
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Asset ID</label>
+          <Input type="text" placeholder="e.g., ASSET-12345" value={assetId}
+            onChange={(e) => setAssetId(e.target.value)} disabled={loading} crossOrigin />
         </div>
         <div className="flex items-center gap-3">
-          <div className="flex-1 border-t border-gray-300 dark:border-gray-600"></div>
+          <div className="flex-1 border-t border-gray-300 dark:border-gray-600" />
           <span className="text-sm text-gray-500 dark:text-gray-400">OR</span>
-          <div className="flex-1 border-t border-gray-300 dark:border-gray-600"></div>
+          <div className="flex-1 border-t border-gray-300 dark:border-gray-600" />
         </div>
-        <div className="space-y-2">
-          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-            Device Name / Computer Name
-          </label>
-          <Input
-            type="text"
-            placeholder="e.g., WORKSTATION-01 or LAPTOP-ABC123"
-            value={deviceName}
-            onChange={(e) => setDeviceName(e.target.value)}
-            disabled={loading}
-            crossOrigin
-          />
-          <p className="text-xs text-gray-500 dark:text-gray-400">
-            Device name will be looked up in Active Directory
-          </p>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">Device Name / Computer Name</label>
+          <Input type="text" placeholder="e.g., WORKSTATION-01 or LAPTOP-ABC123" value={deviceName}
+            onChange={(e) => setDeviceName(e.target.value)} disabled={loading} crossOrigin />
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">Device name will be looked up in Active Directory</p>
         </div>
-      </DialogBody>
-      <DialogFooter className="flex gap-3">
-        <Button variant="text" color="gray" onClick={onClose} disabled={loading}>
+      </div>
+      <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-gray-100 dark:border-gray-800 shrink-0">
+        <button onClick={onClose} disabled={loading}
+          className="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors disabled:opacity-50">
           Cancel
-        </Button>
-        <Button
-          color="cyan"
+        </button>
+        <button
           onClick={handleAssign}
           disabled={loading || (!assetId.trim() && !deviceName.trim())}
-          className="flex items-center gap-2"
+          className="flex items-center gap-2 px-4 py-2 text-sm font-medium bg-cyan-600 hover:bg-cyan-700 disabled:opacity-60 text-white rounded-lg transition-colors"
         >
-          {loading ? (
-            <>
-              <Spinner className="h-4 w-4" />
-              Assigning...
-            </>
-          ) : (
-            <>
-              <CheckCircleIcon className="w-4 h-4" />
-              Assign Device
-            </>
-          )}
-        </Button>
-      </DialogFooter>
-    </Dialog>
+          {loading ? <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <CheckCircleIcon className="w-4 h-4" />}
+          {loading ? 'Assigning...' : 'Assign Device'}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * RemoveAssetDialog - Dialog for removing an asset from a user
+ */
+export function RemoveAssetDialog({ open, onClose, userId, assetId, assetName, onSuccess }) {
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const { removeAsset } = useAssets();
+
+  const handleRemove = async () => {
+    if (!assetId) { setError('Asset ID is required'); return; }
+    setLoading(true);
+    setError('');
+    try {
+      const result = await removeAsset(assetId);
+      if (result.success) { onSuccess?.(); onClose(); }
+      else setError(result.error || 'Failed to remove asset');
+    } catch (err) {
+      setError(err.message || 'Error removing asset');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Modal open={open} onClose={onClose} size="sm">
+      <div className="px-6 pt-5 pb-4 border-b border-gray-100 dark:border-gray-800 shrink-0">
+        <span className="font-bold text-orange-600 text-base">Remove Assigned Asset</span>
+      </div>
+      <div className="px-6 py-4 flex flex-col gap-4 overflow-y-auto">
+        {error && (
+          <div className="flex items-start gap-3 p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
+            <ExclamationTriangleIcon className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+            <span className="text-sm text-red-700 dark:text-red-400">{error}</span>
+          </div>
+        )}
+        <div className="flex items-start gap-3 p-3 rounded-lg bg-orange-50 dark:bg-orange-900/10 border border-orange-200 dark:border-orange-800">
+          <ExclamationTriangleIcon className="w-4 h-4 text-orange-500 shrink-0 mt-0.5" />
+          <span className="text-sm text-orange-700 dark:text-orange-400">
+            This will unassign the device from the user. The asset will remain in inventory.
+          </span>
+        </div>
+        <Typography variant="small">
+          Remove asset <strong>{assetName || assetId}</strong> from user <strong>{userId}</strong>?
+        </Typography>
+      </div>
+      <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-gray-100 dark:border-gray-800 shrink-0">
+        <button onClick={onClose} disabled={loading}
+          className="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors disabled:opacity-50">
+          Cancel
+        </button>
+        <button
+          onClick={handleRemove}
+          disabled={loading}
+          className="flex items-center gap-2 px-4 py-2 text-sm font-medium bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white rounded-lg transition-colors"
+        >
+          {loading ? <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <XCircleIcon className="w-4 h-4" />}
+          {loading ? 'Removing...' : 'Remove Asset'}
+        </button>
+      </div>
+    </Modal>
   );
 }
 
 /**
  * UserAdStatusCard - Card component displaying user's AD status and linked asset
  */
-export function UserAdStatusCard({ userId, username, adUsername, asset, onRefresh }) {
+export function UserAdStatusCard({ userId, username, adUsername, asset }) {
   const [loading, setLoading] = useState(false);
   const [adStatus, setAdStatus] = useState(null);
   const [statusError, setStatusError] = useState('');
@@ -311,11 +329,8 @@ export function UserAdStatusCard({ userId, username, adUsername, asset, onRefres
     setStatusError('');
     try {
       const result = await getAdStatus(userId, username);
-      if (result.success) {
-        setAdStatus(result.data);
-      } else {
-        setStatusError(result.error || 'Failed to fetch status');
-      }
+      if (result.success) setAdStatus(result.data);
+      else setStatusError(result.error || 'Failed to fetch status');
     } catch (err) {
       setStatusError(err.message || 'Error fetching AD status');
     } finally {
@@ -327,16 +342,8 @@ export function UserAdStatusCard({ userId, username, adUsername, asset, onRefres
     <Card>
       <CardHeader floated={false} shadow={false} className="rounded-none bg-transparent p-0 m-0">
         <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
-          <Typography variant="h6">
-            {username} - AD Status
-          </Typography>
-          <Button
-            size="sm"
-            variant="text"
-            onClick={handleRefresh}
-            disabled={loading}
-            className="flex items-center gap-2"
-          >
+          <Typography variant="h6">{username} - AD Status</Typography>
+          <Button size="sm" variant="text" onClick={handleRefresh} disabled={loading} className="flex items-center gap-2">
             {loading ? <Spinner className="h-4 w-4" /> : null}
             Refresh
           </Button>
@@ -345,80 +352,47 @@ export function UserAdStatusCard({ userId, username, adUsername, asset, onRefres
       <CardBody className="space-y-4">
         {adUsername && (
           <div className="flex items-center gap-2">
-            <Typography variant="small" color="gray">
-              AD Username:
-            </Typography>
+            <Typography variant="small" color="gray">AD Username:</Typography>
             <Chip value={adUsername} variant="outlined" />
           </div>
         )}
-
-        {statusError && (
-          <Alert color="red">
-            {statusError}
-          </Alert>
-        )}
-
+        {statusError && <Alert color="red">{statusError}</Alert>}
         {adStatus && (
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <Typography variant="small" color="gray" className="font-normal">
-                  Account Status
-                </Typography>
-                <Chip
-                  value={adStatus.enabled ? 'Active' : 'Disabled'}
-                  variant="outlined"
-                  color={adStatus.enabled ? 'green' : 'red'}
-                  size="sm"
-                />
+                <Typography variant="small" color="gray" className="font-normal">Account Status</Typography>
+                <Chip value={adStatus.enabled ? 'Active' : 'Disabled'} variant="outlined"
+                  color={adStatus.enabled ? 'green' : 'red'} size="sm" />
               </div>
               <div>
-                <Typography variant="small" color="gray" className="font-normal">
-                  Last Login
-                </Typography>
+                <Typography variant="small" color="gray" className="font-normal">Last Login</Typography>
                 <Typography variant="small">
                   {adStatus.lastLogin ? new Date(adStatus.lastLogin).toLocaleString() : 'Never'}
                 </Typography>
               </div>
               {adStatus.passwordExpiry && (
                 <div>
-                  <Typography variant="small" color="gray" className="font-normal">
-                    Password Expiry
-                  </Typography>
-                  <Typography variant="small">
-                    {new Date(adStatus.passwordExpiry).toLocaleDateString()}
-                  </Typography>
+                  <Typography variant="small" color="gray" className="font-normal">Password Expiry</Typography>
+                  <Typography variant="small">{new Date(adStatus.passwordExpiry).toLocaleDateString()}</Typography>
                 </div>
               )}
             </div>
           </div>
         )}
-
         {asset && (
           <div className="mt-4 p-3 bg-gray-100 dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
-            <Typography variant="small" className="font-semibold mb-2">
-              Assigned Device
-            </Typography>
+            <Typography variant="small" className="font-semibold mb-2">Assigned Device</Typography>
             <div className="space-y-2">
               <div>
-                <Typography variant="small" color="gray" className="font-normal">
-                  Device Name
-                </Typography>
-                <Typography variant="small">
-                  {asset.computerName}
-                </Typography>
+                <Typography variant="small" color="gray" className="font-normal">Device Name</Typography>
+                <Typography variant="small">{asset.computerName}</Typography>
               </div>
               {asset.bitLockerStatus && (
                 <div>
-                  <Typography variant="small" color="gray" className="font-normal">
-                    BitLocker Status
-                  </Typography>
-                  <Chip
-                    value={asset.bitLockerStatus.enabled ? 'Enabled' : 'Disabled'}
-                    color={asset.bitLockerStatus.enabled ? 'green' : 'orange'}
-                    size="sm"
-                    variant="outlined"
-                  />
+                  <Typography variant="small" color="gray" className="font-normal">BitLocker Status</Typography>
+                  <Chip value={asset.bitLockerStatus.enabled ? 'Enabled' : 'Disabled'}
+                    color={asset.bitLockerStatus.enabled ? 'green' : 'orange'} size="sm" variant="outlined" />
                 </div>
               )}
             </div>
@@ -429,9 +403,328 @@ export function UserAdStatusCard({ userId, username, adUsername, asset, onRefres
   );
 }
 
-export default {
-  LinkAdDialog,
-  UnlinkAdDialog,
-  AssignAssetDialog,
-  UserAdStatusCard,
-};
+/**
+ * AdStatusDialog - Full user detail dialog with live Azure AD status
+ */
+export function AdStatusDialog({ open, onClose, userIdentifier, username }) {
+  const [loading, setLoading] = useState(false);
+  const [status, setStatus] = useState(null);
+  const [error, setError] = useState('');
+  const [copied, setCopied] = useState('');
+  const { getUserStatus } = useUsers();
+
+  const fetchStatus = async () => {
+    if (!userIdentifier) { setError('Missing user identifier'); return; }
+    setLoading(true);
+    setError('');
+    try {
+      const result = await getUserStatus(userIdentifier);
+      setStatus(result);
+    } catch (err) {
+      setError(err.message || 'Failed to fetch AD status');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  React.useEffect(() => {
+    if (open) { setStatus(null); setError(''); fetchStatus(); }
+  }, [open, userIdentifier]);
+
+  const fmt = (val) => {
+    if (!val) return '—';
+    const d = new Date(val);
+    return isNaN(d) ? val : d.toLocaleString();
+  };
+
+  const copyToClipboard = (value, key) => {
+    if (!value || value === '—') return;
+    navigator.clipboard.writeText(value).then(() => {
+      setCopied(key);
+      setTimeout(() => setCopied(''), 2000);
+    });
+  };
+
+  const accountBadge = () => {
+    if (!status) return null;
+    if (status.found === false) return <Chip value="Not Linked to AD" color="blue-gray" size="sm" />;
+    if (status.locked || status.isLocked) return <Chip value="Locked" color="red" size="sm" />;
+    if (status.isDisabled || status.enabled === false) return <Chip value="Disabled" color="orange" size="sm" />;
+    return <Chip value="Active" color="green" size="sm" />;
+  };
+
+  const initials = (status?.displayName || username || userIdentifier || '?')
+    .split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+
+  return (
+    <Modal open={open} onClose={onClose} size="xl">
+      {/* Header */}
+      <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200 dark:border-gray-700 shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-md shrink-0">
+            <span className="text-white font-bold text-sm">{initials}</span>
+          </div>
+          <div>
+            <Typography variant="h6" className="font-bold text-gray-900 dark:text-white">
+              {status?.displayName || username || userIdentifier}
+            </Typography>
+            <Typography variant="small" color="gray">
+              {status?.userPrincipalName || status?.email || userIdentifier}
+            </Typography>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          {accountBadge()}
+        </div>
+      </div>
+
+      {/* Body */}
+      <div className="overflow-y-auto flex-1 space-y-5 py-4 px-6">
+        {loading && (
+          <div className="flex flex-col items-center justify-center py-14 gap-3">
+            <Spinner className="h-10 w-10 text-cyan-500" />
+            <Typography variant="small" color="gray" className="animate-pulse">
+              Fetching user details from Azure AD...
+            </Typography>
+          </div>
+        )}
+
+        {error && !loading && (
+          <div className="flex items-start gap-3 p-3 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
+            <ExclamationTriangleIcon className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+            <div>
+              <p className="text-sm font-semibold text-red-700 dark:text-red-400">Failed to load AD status</p>
+              <p className="text-sm text-red-600 dark:text-red-300">{error}</p>
+            </div>
+          </div>
+        )}
+
+        {status && !loading && (
+          <>
+            {status.found === false ? (
+              /* ── Not linked to Azure AD ── */
+              <div className="space-y-3">
+                <div className="flex items-start gap-3 p-4 rounded-xl bg-blue-50 dark:bg-blue-900/10 border border-blue-200 dark:border-blue-800">
+                  <ExclamationTriangleIcon className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-sm font-semibold text-blue-700 dark:text-blue-400">Not linked to Azure AD</p>
+                    <p className="text-sm text-blue-600 dark:text-blue-300 mt-0.5">
+                      This user has no Azure AD link. Use <strong>Link AD Account</strong> from the Actions menu
+                      to connect their Azure AD identity. Once linked, all status details will be available here.
+                    </p>
+                  </div>
+                </div>
+                {status.username && (
+                  <div className="p-3 rounded-lg bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-sm">
+                    <span className="text-gray-500 dark:text-gray-400 text-xs">Local username: </span>
+                    <span className="font-mono text-gray-800 dark:text-gray-200">{status.username}</span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              /* ── AD data found ── */
+              <>
+            {/* Account Status Badges */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <StatusBadge label="Account" ok={!status.locked && !status.isLocked && status.enabled !== false && !status.isDisabled}
+                trueLabel="Active" falseLabel={status.locked || status.isLocked ? 'Locked' : 'Disabled'} />
+              <StatusBadge label="Locked Out" ok={!(status.locked || status.isLocked)} trueLabel="No" falseLabel="Yes" invertColors />
+              <StatusBadge label="Pwd Expired" ok={!status.passwordExpired} trueLabel="No" falseLabel="Yes" invertColors />
+              {status.mfaEnabled !== undefined && (
+                <StatusBadge label="MFA" ok={status.mfaEnabled} trueLabel="Enabled" falseLabel="Disabled" />
+              )}
+            </div>
+
+            <div className="border-t border-gray-100 dark:border-gray-700" />
+
+            {/* Identity */}
+            <SectionHeader label="Identity" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
+              <CopyableRow label="Username / SAM" value={status.username || status.onPremisesSamAccountName || username} copyKey="username" copied={copied} onCopy={copyToClipboard} />
+              <CopyableRow label="Display Name" value={status.displayName} copyKey="displayName" copied={copied} onCopy={copyToClipboard} />
+              <CopyableRow label="Email / UPN" value={status.userPrincipalName || status.email} copyKey="email" copied={copied} onCopy={copyToClipboard} />
+              <InfoRow label="Mail (Primary)" value={status.mail || status.email} />
+              <InfoRow label="First Name" value={status.givenName || status.firstName} />
+              <InfoRow label="Last Name" value={status.surname || status.lastName} />
+              <InfoRow label="Department" value={status.department} />
+              <InfoRow label="Job Title" value={status.title || status.jobTitle} />
+              <InfoRow label="Company" value={status.companyName || status.company} />
+              <InfoRow label="Employee ID" value={status.employeeId} />
+              <InfoRow label="User Type" value={status.userType} />
+              <InfoRow label="Usage Location" value={status.usageLocation} />
+            </div>
+
+            <div className="border-t border-gray-100 dark:border-gray-700" />
+
+            {/* Contact */}
+            {(status.phone || status.telephoneNumber || status.mobile || status.mobilePhone ||
+              status.officeLocation || status.streetAddress || status.city || status.state || status.country || status.postalCode) && (
+              <>
+                <SectionHeader label="Contact & Location" />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
+                  <InfoRow label="Phone" value={status.telephoneNumber || status.phone} />
+                  <InfoRow label="Mobile" value={status.mobilePhone || status.mobile} />
+                  <InfoRow label="Office Location" value={status.officeLocation || status.physicalDeliveryOfficeName} />
+                  <InfoRow label="Street Address" value={status.streetAddress} />
+                  <InfoRow label="City" value={status.city} />
+                  <InfoRow label="State / Province" value={status.state} />
+                  <InfoRow label="Postal Code" value={status.postalCode} />
+                  <InfoRow label="Country" value={status.country} />
+                </div>
+                <div className="border-t border-gray-100 dark:border-gray-700" />
+              </>
+            )}
+
+            {/* On-Premises */}
+            <SectionHeader label="On-Premises / AD Sync" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
+              <StatusBadge label="On-Premises Sync" ok={!!status.onPremisesSyncEnabled} trueLabel="Synced" falseLabel="Cloud Only" />
+              <InfoRow label="SAM Account Name" value={status.onPremisesSamAccountName} />
+              <InfoRow label="Last Sync Time" value={fmt(status.onPremisesLastSyncDateTime)} />
+              <InfoRow label="UPN Suffix" value={status.onPremisesUserPrincipalName} />
+              {status.distinguishedName && (
+                <div className="sm:col-span-2">
+                  <CopyableRow label="Distinguished Name" value={status.distinguishedName} copyKey="dn" copied={copied} onCopy={copyToClipboard} mono />
+                </div>
+              )}
+            </div>
+
+            <div className="border-t border-gray-100 dark:border-gray-700" />
+
+            {/* Azure AD Identifiers */}
+            <SectionHeader label="Azure AD Identifiers" />
+            <div className="grid grid-cols-1 gap-y-3">
+              <CopyableRow label="Object ID (Azure AD)" value={status.objectId || status.id} copyKey="objectId" copied={copied} onCopy={copyToClipboard} mono />
+              <CopyableRow label="Object GUID (On-Prem)" value={status.objectGuid} copyKey="objectGuid" copied={copied} onCopy={copyToClipboard} mono />
+              <CopyableRow label="Immutable ID" value={status.onPremisesImmutableId} copyKey="immutableId" copied={copied} onCopy={copyToClipboard} mono />
+              {status.proxyAddresses?.length > 0 && (
+                <div>
+                  <Typography variant="small" color="gray" className="text-xs mb-1">Proxy Addresses</Typography>
+                  <div className="flex flex-wrap gap-1">
+                    {(Array.isArray(status.proxyAddresses) ? status.proxyAddresses : [status.proxyAddresses]).map((addr, i) => (
+                      <Chip key={i} value={addr} size="sm" variant="outlined" className="font-mono text-xs" />
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="border-t border-gray-100 dark:border-gray-700" />
+
+            {/* Activity */}
+            <SectionHeader label="Activity & Timestamps" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3">
+              <InfoRow label="Last Sign-In" value={fmt(status.lastSignInDateTime || status.lastLogon || status.lastLogin)} />
+              <InfoRow label="Password Last Set" value={fmt(status.lastPasswordChangeDateTime || status.passwordLastSet || status.lastPasswordReset)} />
+              <InfoRow label="Account Created" value={fmt(status.createdDateTime || status.accountCreated)} />
+              <InfoRow label="Refresh Token Valid From" value={fmt(status.refreshTokensValidFromDateTime)} />
+              {(status.lockoutTime || status.isLocked) && <InfoRow label="Lockout Time" value={fmt(status.lockoutTime)} />}
+              {status.preferredLanguage && <InfoRow label="Preferred Language" value={status.preferredLanguage} />}
+            </div>
+
+            {/* Licenses */}
+            {status.assignedLicenses?.length > 0 && (
+              <>
+                <div className="border-t border-gray-100 dark:border-gray-700" />
+                <SectionHeader label="Assigned Licenses" />
+                <div className="flex flex-wrap gap-2">
+                  {status.assignedLicenses.map((lic, i) => (
+                    <Chip key={i} value={lic.skuId || lic.skuPartNumber || `License ${i + 1}`} size="sm" color="blue" variant="ghost" />
+                  ))}
+                </div>
+              </>
+            )}
+
+            {/* Groups */}
+            {status.groups?.length > 0 && (
+              <>
+                <div className="border-t border-gray-100 dark:border-gray-700" />
+                <SectionHeader label="Group Memberships" />
+                <div className="flex flex-wrap gap-2">
+                  {status.groups.map((g, i) => (
+                    <Chip key={i} value={g.displayName || g.name || g} size="sm" color="cyan" variant="ghost" />
+                  ))}
+                </div>
+              </>
+            )}
+              </>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Footer */}
+      <div className="flex items-center justify-end gap-2 px-6 py-4 border-t border-gray-200 dark:border-gray-700 shrink-0">
+        <button onClick={onClose} disabled={loading}
+          className="px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors disabled:opacity-50">
+          Close
+        </button>
+        <button
+          onClick={fetchStatus}
+          disabled={loading}
+          className="flex items-center gap-2 px-4 py-2 text-sm font-medium bg-cyan-600 hover:bg-cyan-700 disabled:opacity-60 text-white rounded-lg transition-colors"
+        >
+          {loading ? <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> : <CheckCircleIcon className="w-4 h-4" />}
+          Refresh
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
+// ── Small helper sub-components ─────────────────────────────────────────────
+
+function SectionHeader({ label }) {
+  return (
+    <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1">{label}</p>
+  );
+}
+
+function InfoRow({ label, value, mono = false }) {
+  return (
+    <div>
+      <p className="text-xs text-gray-500 mb-0.5">{label}</p>
+      <p className={`text-sm font-medium break-all text-gray-900 dark:text-white ${mono ? 'font-mono text-xs' : ''}`}>
+        {value || '—'}
+      </p>
+    </div>
+  );
+}
+
+function CopyableRow({ label, value, copyKey, copied, onCopy, mono = false }) {
+  const displayValue = value || '—';
+  const isCopied = copied === copyKey;
+  return (
+    <div>
+      <p className="text-xs text-gray-500 mb-0.5">{label}</p>
+      <div className="flex items-center gap-2 group">
+        <p className={`text-sm font-medium break-all flex-1 text-gray-900 dark:text-white ${mono ? 'font-mono text-xs' : ''}`}>
+          {displayValue}
+        </p>
+        {value && value !== '—' && (
+          <button
+            onClick={() => onCopy(value, copyKey)}
+            className="opacity-0 group-hover:opacity-100 transition-opacity text-gray-400 hover:text-cyan-500 text-xs px-1.5 py-0.5 rounded border border-gray-200 dark:border-gray-700 hover:border-cyan-400 bg-white dark:bg-gray-800"
+            title="Copy to clipboard"
+          >
+            {isCopied ? '✓' : 'copy'}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function StatusBadge({ label, ok, trueLabel, falseLabel }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-xs text-gray-500">{label}</p>
+      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium w-fit ${
+        ok ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
+           : 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'
+      }`}>
+        {ok ? trueLabel : falseLabel}
+      </span>
+    </div>
+  );
+}

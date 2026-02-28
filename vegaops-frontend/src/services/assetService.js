@@ -125,6 +125,12 @@ export const assetService = {
         return response.data;
     },
 
+    // Sync assets from Active Directory
+    syncAssetsFromAD: async () => {
+        const response = await api.post(`${ASSETS_API}/sync-from-ad`);
+        return response.data;
+    },
+
     getSuperOpsStatus: async () => {
         const response = await api.get('/superops/status');
         return response.data;

@@ -26,7 +26,8 @@ public interface AssetRepository extends JpaRepository<Asset, UUID>, JpaSpecific
 
         Optional<Asset> findBySerialNumber(String serialNumber);
 
-        Optional<Asset> findBySuperOpsAssetId(String superOpsAssetId);
+        // AD Integration
+        Optional<Asset> findByAdObjectGuid(String adObjectGuid);
 
         Page<Asset> findByAssetType(AssetType assetType, Pageable pageable);
 
@@ -97,4 +98,11 @@ public interface AssetRepository extends JpaRepository<Asset, UUID>, JpaSpecific
 
         @Query("SELECT AVG(a.batteryHealthPercentage) FROM Asset a WHERE a.hasBattery = true AND a.batteryHealthPercentage IS NOT NULL")
         Double averageBatteryHealth();
+
+        // Stats queries — use these instead of findAll() to avoid full table scans
+        @Query("SELECT a.osName, COUNT(a) FROM Asset a WHERE a.osName IS NOT NULL GROUP BY a.osName")
+        List<Object[]> countByOsNameGrouped();
+
+        @Query("SELECT COUNT(a) FROM Asset a WHERE a.createdAt > :start")
+        long countCreatedAfter(@Param("start") LocalDateTime start);
 }

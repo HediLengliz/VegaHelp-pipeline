@@ -48,5 +48,5 @@ integration:
     enabled: ${SUPEROPS_ENABLED:false}
     api-url: ${SUPEROPS_API_URL:https://api.superops.ai/msp}
     api-key: ${SUPEROPS_API_KEY:}
-    subdomain: ${SUPEROPS_SUBDOMAIN:vegaops}
+    subdomain: ${SUPEROPS_SUBDOMAIN:org-212}
     timeout: ${SUPEROPS_TIMEOUT:60}

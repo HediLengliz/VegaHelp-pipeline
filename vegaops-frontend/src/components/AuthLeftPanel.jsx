@@ -1,9 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import AnimatedCursor from 'react-animated-cursor';
 
 export function AuthLeftPanel() {
     const canvasRef = useRef(null);
     const [isHovering, setIsHovering] = useState(false);
+    const isRunningRef = useRef(true);
 
     const mouseRef = useRef({ x: 0, y: 0 });
 
@@ -11,6 +11,13 @@ export function AuthLeftPanel() {
         const canvas = canvasRef.current;
         if (!canvas) return;
         const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+
+        const prefersReducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (prefersReducedMotion) {
+            return;
+        }
+
         let particles = [];
         let animationFrame;
 
@@ -22,14 +29,28 @@ export function AuthLeftPanel() {
             };
         };
 
+        const handleVisibilityChange = () => {
+            isRunningRef.current = document.visibilityState !== "hidden";
+            if (isRunningRef.current) {
+                animate();
+            }
+        };
+
         // Track mouse globally or on parent to ensure tracking works smoothly
         const parent = canvas.parentElement;
         if (parent) {
-            parent.addEventListener('mousemove', handleMouseMove);
+            parent.addEventListener('mousemove', handleMouseMove, { passive: true });
+        }
+
+        function getParticleCount() {
+            const base = 60;
+            const area = canvas.width * canvas.height;
+            const scale = Math.min(1.5, Math.max(0.5, area / (1280 * 720)));
+            return Math.max(30, Math.round(base * scale));
         }
 
         function createParticles() {
-            const particleCount = 100; // Increased count for denser effect
+            const particleCount = getParticleCount();
             particles = Array.from({ length: particleCount }, () => ({
                 x: Math.random() * canvas.width,
                 y: Math.random() * canvas.height,
@@ -52,10 +73,11 @@ export function AuthLeftPanel() {
         }
 
         function animate() {
-            if (!canvas) return;
+            if (!canvas || !isRunningRef.current) return;
             ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-            particles.forEach((p) => {
+            for (let i = 0; i < particles.length; i += 1) {
+                const p = particles[i];
                 // Sparkling effect using sine wave on alpha
                 p.phase += 0.02;
                 const alpha = p.baseAlpha + Math.sin(p.phase) * 0.15;
@@ -93,20 +115,22 @@ export function AuthLeftPanel() {
                 ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
                 ctx.fill();
 
-                // Connect particles to each other
-                particles.forEach((p2) => {
+                // Connect particles (limited neighbors to reduce O(n^2))
+                const maxNeighbor = Math.min(particles.length, i + 8);
+                for (let j = i + 1; j < maxNeighbor; j += 1) {
+                    const p2 = particles[j];
                     const dx = p.x - p2.x;
                     const dy = p.y - p2.y;
                     const dist = Math.sqrt(dx * dx + dy * dy);
                     if (dist < 100) {
-                        ctx.strokeStyle = `rgba(255, 255, 255, ${0.1 * (1 - dist / 100) * safeAlpha})`; // Fade line with particle
+                        ctx.strokeStyle = `rgba(255, 255, 255, ${0.1 * (1 - dist / 100) * safeAlpha})`;
                         ctx.lineWidth = 0.5;
                         ctx.beginPath();
                         ctx.moveTo(p.x, p.y);
                         ctx.lineTo(p2.x, p2.y);
                         ctx.stroke();
                     }
-                });
+                }
 
                 // Connect particles to mouse
                 if (distMouse < 150) {
@@ -117,7 +141,8 @@ export function AuthLeftPanel() {
                     ctx.lineTo(mouseRef.current.x, mouseRef.current.y);
                     ctx.stroke();
                 }
-            });
+            }
+
             animationFrame = requestAnimationFrame(animate);
         }
 
@@ -129,12 +154,15 @@ export function AuthLeftPanel() {
             createParticles();
         }
 
-        window.addEventListener("resize", handleResize);
+        window.addEventListener("resize", handleResize, { passive: true });
+        document.addEventListener("visibilitychange", handleVisibilityChange);
         handleResize();
         animate();
 
         return () => {
+            isRunningRef.current = false;
             window.removeEventListener("resize", handleResize);
+            document.removeEventListener("visibilitychange", handleVisibilityChange);
             if (parent) parent.removeEventListener('mousemove', handleMouseMove);
             cancelAnimationFrame(animationFrame);
         };

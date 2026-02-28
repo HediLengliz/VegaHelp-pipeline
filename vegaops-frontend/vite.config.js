@@ -20,5 +20,16 @@ export default defineConfig({
   build: {
     target: "esnext",
     sourcemap: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          react: ["react", "react-dom", "react-router-dom"],
+          charts: ["recharts", "apexcharts", "react-apexcharts"],
+          ui: ["@material-tailwind/react", "@heroicons/react", "framer-motion"],
+          auth: ["@azure/msal-browser", "@azure/msal-react", "@react-oauth/google"],
+          pdf: ["jspdf", "jspdf-autotable", "html2canvas"],
+        },
+      },
+    },
   },
 });

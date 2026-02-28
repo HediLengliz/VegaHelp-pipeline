@@ -19,7 +19,23 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-
+  # pgAdmin for database visualization
+  pgadmin:
+    image: dpage/pgadmin4:8
+    container_name: vegaops-pgadmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@veganext.local
+      PGADMIN_DEFAULT_PASSWORD: vegaOPS@159
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+    ports:
+      - "5050:80"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - vegaops-network
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
   #Keycloak for identity and access management
   keycloak:
     image: quay.io/keycloak/keycloak:23.0
@@ -93,8 +109,10 @@ services:
     environment:
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:29092,EXTERNAL://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,EXTERNAL://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
@@ -108,6 +126,20 @@ services:
       timeout: 10s
       retries: 5
       start_period: 30s
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: vegaops-kafka-ui
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "9093:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      # UI connects to Kafka using the internal Docker network listener
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+    networks:
+      - vegaops-network
 
   # Elasticsearch for audit logging and search capabilities
   elasticsearch:
@@ -200,7 +232,7 @@ services:
       dockerfile: VegaOps-ConfigServer/Dockerfile
     container_name: vegaops-config
     ports:
-      - "8888:8888"
+      - "8889:8888"
     environment:
       EUREKA_URL: http://discovery:8761/eureka/
     depends_on:
@@ -213,6 +245,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+      start_period: 30s
 
   gateway:
     build:
@@ -251,39 +284,37 @@ services:
       context: .
       dockerfile: VegaOps-Identity-Service/Dockerfile
     container_name: vegaops-identity
+    network_mode: "host"
     dns:
       - 8.8.8.8
       - 8.8.4.4
-    ports:
-      - "8081:8081"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "dc01.vegaops.local:192.168.124.169"
     environment:
-      EUREKA_URL: http://discovery:8761/eureka/
-      CONFIG_URL: http://config:8888
-      DB_HOST: postgres
+      EUREKA_URL: http://localhost:8761/eureka/
+      CONFIG_URL: http://localhost:8889
+      DB_HOST: localhost
       DB_PORT: 5432
       DB_NAME: vegaops_identity
       DB_USERNAME: vegaops
       DB_PASSWORD: vegaOPS@159
-      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_URL: http://localhost:8180
       KEYCLOAK_REALM: vegaops
       MSGRAPH_ENABLED: "true"
       # Azure AD App Registration (veganext - global)
       AZURE_TENANT_ID: ${AZURE_TENANT_ID:-1b87de2a-bf6b-495c-94a4-0a3291bad360}
       AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-0ee83c98-b733-4d73-89b6-aafec24843d3}
       AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-PiZ8Q~UUfGR-AADET6AwsOElHmFFWGNWNMNs6cj_}
-      # SuperOps Configuration
-      SUPEROPS_ENABLED: "true"
-      SUPEROPS_API_KEY: ${SUPEROPS_API_KEY:-api-eyJhbGciOiJSUzI1NiJ9.eyJqdGkiOiI4NjM4NTE4NDk3Mjk0OTAxMjQ4IiwicmFuZG9taXplciI6Iua8r--_ve-_ve-_ve-_ve-_ve-_ve-_vSJ9.QYryQiFVL8srMDAQxC3582C7O0uNAXEVzbhywx12cVPwwJ6vdSG-Gaz4vb9eO4rVWL7_gEFAltBI5S9ZrzKRMO6EElTG3I1xr6u_WsnYm4HcC21huqFA8LyavJ6wTTcGk6m54tT_zdO3iu_DC3AxL9cUi2aNsHJZ6EphlW4r-UdXztNg4D6UVsDyFoOfPNagNPsl-IX9YOsqneZ5UCdo6eyf5O98b6Ig4qLXuFKA06GalK6uibVRps7jw8RL4t15QzqglJccS1xO9jEGqQO2MGjQmUumkisXFMbEGGyacSgfcDzgKZErJOuFGsUZcbh5VbWbo6_lUrFevgOY8tnIyQ}
-      SUPEROPS_SUBDOMAIN: vegaops
-      SUPEROPS_DC_ASSET_ID: ${SUPEROPS_DC_ASSET_ID:-6046864717111779328}
-      # SuperOps Script IDs (set after uploading scripts)
-      SUPEROPS_GET_USER_STATUS_SCRIPT_ID: ${SUPEROPS_GET_USER_STATUS_SCRIPT_ID:-3652383948723445760}
-      SUPEROPS_UNLOCK_ACCOUNT_SCRIPT_ID: ${SUPEROPS_UNLOCK_ACCOUNT_SCRIPT_ID:-3652397954917982208}
-      SUPEROPS_LOCK_ACCOUNT_SCRIPT_ID: ${SUPEROPS_LOCK_ACCOUNT_SCRIPT_ID:-3652397699694583808}
-      SUPEROPS_RESET_PASSWORD_SCRIPT_ID: ${SUPEROPS_RESET_PASSWORD_SCRIPT_ID:-3652397235020226560}
-      SUPEROPS_CREATE_USER_SCRIPT_ID: ${SUPEROPS_CREATE_USER_SCRIPT_ID:-3652390399038709760}
-      SUPEROPS_SYNC_USER_SCRIPT_ID: ${SUPEROPS_SYNC_USER_SCRIPT_ID:-3652397037921492992}
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_BOOTSTRAP_SERVERS: localhost:9092
+      # LDAP / Active Directory Configuration
+      # PowerShell Webhook on Windows Server 2022 (PRIMARY METHOD)
+      # Using direct IP since Windows VM is separate from Docker host
+      # User sync from user-service
+      USERS_SERVICE_URL: ${USERS_SERVICE_URL:-http://localhost:8085}
+      USERS_SERVICE_TOKEN: ${USERS_SERVICE_TOKEN:-}
+      USERS_SYNC_ENABLED: ${USERS_SYNC_ENABLED:-false}
+      USERS_SYNC_CRON: ${USERS_SYNC_CRON:-0 */30 * * * *}
     depends_on:
       config:
         condition: service_healthy
@@ -291,8 +322,6 @@ services:
         condition: service_healthy
       keycloak:
         condition: service_healthy
-    networks:
-      - vegaops-network
     restart: on-failure:5
     healthcheck:
       test: [ "CMD", "wget", "-q", "--spider", "http://localhost:8081/actuator/health" ]
@@ -324,10 +353,10 @@ services:
       KAFKA_SERVERS: kafka:9092
       MAIL_HOST: maildev
       MAIL_PORT: 1025
-      # SuperOps Configuration
       INTEGRATION_SUPEROPS_ENABLED: "true"
-      INTEGRATION_SUPEROPS_API_KEY: ${SUPEROPS_API_KEY:-api-eyJhbGciOiJSUzI1NiJ9.eyJqdGkiOiI4NjM4NTE4NDk3Mjk0OTAxMjQ4IiwicmFuZG9taXplciI6Iua8r--_ve-_ve-_ve-_ve-_ve-_ve-_vSJ9.QYryQiFVL8srMDAQxC3582C7O0uNAXEVzbhywx12cVPwwJ6vdSG-Gaz4vb9eO4rVWL7_gEFAltBI5S9ZrzKRMO6EElTG3I1xr6u_WsnYm4HcC21huqFA8LyavJ6wTTcGk6m54tT_zdO3iu_DC3AxL9cUi2aNsHJZ6EphlW4r-UdXztNg4D6UVsDyFoOfPNagNPsl-IX9YOsqneZ5UCdo6eyf5O98b6Ig4qLXuFKA06GalK6uibVRps7jw8RL4t15QzqglJccS1xO9jEGqQO2MGjQmUumkisXFMbEGGyacSgfcDzgKZErJOuFGsUZcbh5VbWbo6_lUrFevgOY8tnIyQ}
-      INTEGRATION_SUPEROPS_SUBDOMAIN: vegaops
+      INTEGRATION_SUPEROPS_API_KEY: ${SUPEROPS_API_KEY}
+      INTEGRATION_SUPEROPS_SUBDOMAIN: ${SUPEROPS_SUBDOMAIN:-org-212}
+      SUPEROPS_CLIENT_ID: ${SUPEROPS_CLIENT_ID:-}
     depends_on:
       config:
         condition: service_healthy
@@ -400,10 +429,6 @@ services:
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_REALM: vegaops
       KAFKA_SERVERS: kafka:9092
-      SUPEROPS_ENABLED: "true"
-      SUPEROPS_API_KEY: ${SUPEROPS_API_KEY:-api-eyJhbGciOiJSUzI1NiJ9.eyJqdGkiOiI4NjM4NTE4NDk3Mjk0OTAxMjQ4IiwicmFuZG9taXplciI6Iua8r--_ve-_ve-_ve-_ve-_ve-_ve-_vSJ9.QYryQiFVL8srMDAQxC3582C7O0uNAXEVzbhywx12cVPwwJ6vdSG-Gaz4vb9eO4rVWL7_gEFAltBI5S9ZrzKRMO6EElTG3I1xr6u_WsnYm4HcC21huqFA8LyavJ6wTTcGk6m54tT_zdO3iu_DC3AxL9cUi2aNsHJZ6EphlW4r-UdXztNg4D6UVsDyFoOfPNagNPsl-IX9YOsqneZ5UCdo6eyf5O98b6Ig4qLXuFKA06GalK6uibVRps7jw8RL4t15QzqglJccS1xO9jEGqQO2MGjQmUumkisXFMbEGGyacSgfcDzgKZErJOuFGsUZcbh5VbWbo6_lUrFevgOY8tnIyQ}
-      SUPEROPS_SUBDOMAIN: vegaops
-      SUPEROPS_DC_ASSET_ID: "6046864717111779328"
       SUPEROPS_LIVE_METRICS_SCRIPT_ID: ${SUPEROPS_LIVE_METRICS_SCRIPT_ID:-3652526508985016320}
     depends_on:
       config:
@@ -433,11 +458,6 @@ services:
       DB_NAME: vegaops_bitlocker
       DB_USERNAME: vegaops
       DB_PASSWORD: vegaOPS@159
-      SUPEROPS_ENABLED: "true"
-      SUPEROPS_API_KEY: ${SUPEROPS_API_KEY:-api-eyJhbGciOiJSUzI1NiJ9.eyJqdGkiOiI4NjM4NTE4NDk3Mjk0OTAxMjQ4IiwicmFuZG9taXplciI6Iua8r--_ve-_ve-_ve-_ve-_ve-_ve-_vSJ9.QYryQiFVL8srMDAQxC3582C7O0uNAXEVzbhywx12cVPwwJ6vdSG-Gaz4vb9eO4rVWL7_gEFAltBI5S9ZrzKRMO6EElTG3I1xr6u_WsnYm4HcC21huqFA8LyavJ6wTTcGk6m54tT_zdO3iu_DC3AxL9cUi2aNsHJZ6EphlW4r-UdXztNg4D6UVsDyFoOfPNagNPsl-IX9YOsqneZ5UCdo6eyf5O98b6Ig4qLXuFKA06GalK6uibVRps7jw8RL4t15QzqglJccS1xO9jEGqQO2MGjQmUumkisXFMbEGGyacSgfcDzgKZErJOuFGsUZcbh5VbWbo6_lUrFevgOY8tnIyQ}
-      SUPEROPS_SUBDOMAIN: vegaops
-      SUPEROPS_DC_ASSET_ID: "6046864717111779328"
-      SUPEROPS_BITLOCKER_SCRIPT_ID: ${SUPEROPS_BITLOCKER_SCRIPT_ID:-2150783691027800064}
       SUPEROPS_BITLOCKER_KEY_SCRIPT_ID: ${SUPEROPS_BITLOCKER_KEY_SCRIPT_ID:-3652396905738002432}
       SUPEROPS_BITLOCKER_STATUS_SCRIPT_ID: ${SUPEROPS_BITLOCKER_STATUS_SCRIPT_ID:-3652396098191876096}
       SUPEROPS_BITLOCKER_ENABLE_SCRIPT_ID: ${SUPEROPS_BITLOCKER_ENABLE_SCRIPT_ID:-3652396743087087616}
@@ -626,4 +646,4 @@ volumes:
   postgres_data:
   elasticsearch_data:
   redis_data:
-
+  pgadmin_data:

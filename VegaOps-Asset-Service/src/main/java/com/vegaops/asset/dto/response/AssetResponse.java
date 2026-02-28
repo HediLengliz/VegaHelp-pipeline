@@ -87,7 +87,6 @@ public class AssetResponse {
     private boolean isAssigned;
 
     // Management
-    private String superOpsAssetId;
     private String intuneDeviceId;
     private LocalDateTime lastSyncDate;
     private LocalDateTime lastSeenDate;

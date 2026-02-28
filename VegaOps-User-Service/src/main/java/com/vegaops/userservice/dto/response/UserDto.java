@@ -24,6 +24,7 @@ public class UserDto {
     private String lastName;
     private String fullName;
     private String phoneNumber;
+    private String keycloakId;
     private Role role;
     private Boolean emailVerified;
     private Boolean phoneVerified;
@@ -59,6 +60,7 @@ public class UserDto {
                 .lastName(user.getLastName())
                 .fullName(user.getFullName())
                 .phoneNumber(user.getPhoneNumber())
+                .keycloakId(user.getKeycloakId())
                 .role(user.getRole())
                 .emailVerified(user.getEmailVerified())
                 .phoneVerified(user.getPhoneVerified())

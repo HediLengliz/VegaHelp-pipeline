@@ -12,6 +12,9 @@ export const useDashboardData = (refreshInterval = 30000) => {
     });
 
     const fetchDashboardData = useCallback(async () => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+            return;
+        }
         try {
             // Fetch all dashboard data in parallel
             const [stats, timeline, charts] = await Promise.all([

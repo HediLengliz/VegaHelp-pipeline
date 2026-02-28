@@ -29,8 +29,6 @@ import { auditService } from "@/services/auditService";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { toast } from "react-toastify";
-import Chart from "react-apexcharts";
-
 // Brand Colors - Same as Home Dashboard
 const COLORS = {
     primary: "#207ba7",
@@ -54,49 +52,53 @@ const COLORS = {
 };
 
 // Animated Counter Component
-function AnimatedCounter({ value, duration = 1500, suffix = "" }) {
-    const [count, setCount] = useState(0);
+function AnimatedCounter({ value, duration = 800, suffix = "" }) {
+  const [count, setCount] = useState(0);
 
-    useEffect(() => {
-        let startTime;
-        let animationFrame;
+  useEffect(() => {
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-        const animate = (timestamp) => {
-            if (!startTime) startTime = timestamp;
-            const progress = Math.min((timestamp - startTime) / duration, 1);
-            const easeOutQuart = 1 - Math.pow(1 - progress, 4);
-            setCount(Math.floor(easeOutQuart * value));
+    if (prefersReducedMotion) {
+      setCount(value);
+      return;
+    }
 
-            if (progress < 1) {
-                animationFrame = requestAnimationFrame(animate);
-            }
-        };
+    let startTime;
+    let animationFrame;
 
+    const animate = (timestamp) => {
+      if (!startTime) startTime = timestamp;
+      const progress = Math.min((timestamp - startTime) / duration, 1);
+      const easeOutQuart = 1 - Math.pow(1 - progress, 4);
+      setCount(Math.floor(easeOutQuart * value));
+
+      if (progress < 1) {
         animationFrame = requestAnimationFrame(animate);
-        return () => cancelAnimationFrame(animationFrame);
-    }, [value, duration]);
+      }
+    };
 
-    return <span>{count}{suffix}</span>;
+    animationFrame = requestAnimationFrame(animate);
+    return () => cancelAnimationFrame(animationFrame);
+  }, [value, duration]);
+
+  return <span>{count}{suffix}</span>;
 }
 
 // Glass Card Component - Same as Home Dashboard
 function GlassCard({ children, className = "", glowColor = COLORS.primary }) {
     return (
         <div
-            className={`relative overflow-hidden rounded-2xl backdrop-blur-xl 
-        bg-white dark:bg-gray-900/60 
-        border border-gray-200 dark:border-white/10 
-        shadow-lg dark:shadow-2xl ${className}`}
+            className={`relative overflow-hidden rounded-2xl
+        bg-white dark:bg-gray-900
+        border border-gray-200 dark:border-white/10
+        shadow-sm ${className}`}
             style={{
-                boxShadow: `0 0 40px -10px ${glowColor}15, 0 4px 6px -1px rgba(0, 0, 0, 0.1)`,
+                boxShadow: `0 0 0 1px ${glowColor}10`,
             }}
         >
-            <div
-                className="absolute inset-0 opacity-10 dark:opacity-30 pointer-events-none"
-                style={{
-                    background: `linear-gradient(135deg, ${glowColor}08 0%, transparent 50%, ${glowColor}04 100%)`,
-                }}
-            />
             {children}
         </div>
     );
@@ -198,20 +200,11 @@ const ActionBadge = ({ action }) => {
 };
 
 // Stat Card Component
-function StatCard({ title, value, icon: Icon, color = COLORS.primary, subtitle, delay = 0 }) {
-    const [isVisible, setIsVisible] = useState(false);
-
-    useEffect(() => {
-        const timer = setTimeout(() => setIsVisible(true), delay);
-        return () => clearTimeout(timer);
-    }, [delay]);
-
+function StatCard({ title, value, icon: Icon, color = COLORS.primary, subtitle }) {
     return (
         <GlassCard
             glowColor={color}
-            className={`p-6 transition-all duration-500 hover:scale-[1.02] hover:border-white/20 ${
-                isVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
-            }`}
+            className="p-6 transition-all duration-200 hover:scale-[1.02]"
         >
             <div className="flex items-center justify-between">
                 <div className="flex-1">
@@ -263,6 +256,10 @@ export function Audits() {
     const [viewLog, setViewLog] = useState(null);
     const [viewModalOpen, setViewModalOpen] = useState(false);
 
+    // Multi-select state
+    const [selectedIds, setSelectedIds] = useState(new Set());
+    const [bulkDeleting, setBulkDeleting] = useState(false);
+
     // Ticket timeline states
     const [ticketTimelineOpen, setTicketTimelineOpen] = useState(false);
     const [ticketTimelineData, setTicketTimelineData] = useState([]);
@@ -294,6 +291,107 @@ export function Audits() {
         }
     };
 
+    // Selection helpers
+    const toggleSelect = (id) => {
+        setSelectedIds(prev => {
+            const next = new Set(prev);
+            next.has(id) ? next.delete(id) : next.add(id);
+            return next;
+        });
+    };
+
+    const toggleSelectAll = () => {
+        if (selectedIds.size === auditLogs.length && auditLogs.length > 0) {
+            setSelectedIds(new Set());
+        } else {
+            setSelectedIds(new Set(auditLogs.map(l => l.id)));
+        }
+    };
+
+    const clearSelection = () => setSelectedIds(new Set());
+
+    // Bulk delete selected audits
+    const handleBulkDelete = async () => {
+        if (selectedIds.size === 0) return;
+        if (!window.confirm(`Delete ${selectedIds.size} selected audit log(s)? This cannot be undone.`)) return;
+        setBulkDeleting(true);
+        try {
+            await auditService.deleteAudits(Array.from(selectedIds));
+            toast.success(`${selectedIds.size} audit log(s) deleted`);
+            clearSelection();
+            fetchAudits();
+        } catch (error) {
+            console.error("Bulk delete failed:", error);
+            toast.error("Failed to delete selected audit logs");
+        } finally {
+            setBulkDeleting(false);
+        }
+    };
+
+    // Export a single audit as PDF
+    const exportAuditPdf = (log) => {
+        const doc = new jsPDF();
+        doc.setFontSize(16);
+        doc.text("VegaOps — Audit Log", 14, 18);
+        doc.setFontSize(10);
+        doc.setTextColor(100);
+        doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 26);
+        doc.setTextColor(0);
+        autoTable(doc, {
+            startY: 32,
+            head: [["Field", "Value"]],
+            body: [
+                ["ID",          log.id || "—"],
+                ["Action",      log.action || "—"],
+                ["User",        log.userName || "—"],
+                ["Timestamp",   formatDate(log.timestamp || log.createdAt)],
+                ["Entity Type", log.entityType || "—"],
+                ["Entity ID",   log.entityId || "—"],
+                ["Service",     log.serviceName || "—"],
+                ["IP Address",  log.ipAddress || "—"],
+                ["Ticket #",    log.ticketNumber || "—"],
+                ["Details",     log.details || log.description || "—"],
+                ["Old Value",   log.oldValue || "—"],
+                ["New Value",   log.newValue || "—"],
+            ],
+            styles: { fontSize: 9 },
+            headStyles: { fillColor: [32, 123, 167] },
+            columnStyles: { 0: { fontStyle: "bold", cellWidth: 40 } },
+        });
+        doc.save(`audit-${log.id || "log"}.pdf`);
+    };
+
+    // Export all currently visible audits as PDF
+    const exportAllPdf = () => {
+        const logsToExport = selectedIds.size > 0
+            ? auditLogs.filter(l => selectedIds.has(l.id))
+            : auditLogs;
+        if (logsToExport.length === 0) { toast.error("No logs to export"); return; }
+        const doc = new jsPDF({ orientation: "landscape" });
+        doc.setFontSize(16);
+        doc.text("VegaOps — Audit Logs", 14, 18);
+        doc.setFontSize(10);
+        doc.setTextColor(100);
+        doc.text(`Generated: ${new Date().toLocaleString()} · ${logsToExport.length} record(s)`, 14, 26);
+        doc.setTextColor(0);
+        autoTable(doc, {
+            startY: 32,
+            head: [["Timestamp", "User", "Action", "Entity", "Service", "Details"]],
+            body: logsToExport.map(l => [
+                formatDate(l.timestamp || l.createdAt),
+                l.userName || "—",
+                l.action || "—",
+                l.entityType ? `${l.entityType} / ${l.entityId || ""}` : "—",
+                l.serviceName || "—",
+                (l.details || l.description || "—").substring(0, 80),
+            ]),
+            styles: { fontSize: 8 },
+            headStyles: { fillColor: [32, 123, 167] },
+        });
+        const label = selectedIds.size > 0 ? `selected-${selectedIds.size}` : "all";
+        doc.save(`audit-export-${label}.pdf`);
+    };
+
     const fetchAudits = useCallback(async () => {
         setLoading(true);
         try {
@@ -319,6 +417,7 @@ export function Audits() {
             }
 
             setAuditLogs(filteredLogs);
+            setSelectedIds(new Set());
 
             setPagination(prev => ({
                 ...prev,
@@ -445,7 +544,16 @@ export function Audits() {
                         </div>
                     )}
                 </div>
-                <div className="p-4 border-t border-gray-200 dark:border-white/10 flex justify-end bg-gray-50 dark:bg-gray-900/50 rounded-b-2xl">
+                <div className="p-4 border-t border-gray-200 dark:border-white/10 flex items-center justify-between bg-gray-50 dark:bg-gray-900/50 rounded-b-2xl">
+                    <Button
+                        variant="outlined"
+                        size="sm"
+                        color="blue"
+                        onClick={() => viewLog && exportAuditPdf(viewLog)}
+                        className="flex items-center gap-2 normal-case"
+                    >
+                        <ArrowDownTrayIcon className="h-4 w-4" /> Export PDF
+                    </Button>
                     <Button variant="gradient" color="blue" onClick={() => setViewModalOpen(false)}>
                         Close
                     </Button>
@@ -551,7 +659,7 @@ export function Audits() {
     );
 
     return (
-        <div className="flex flex-col gap-8 pb-8 min-h-screen">
+        <div className="flex flex-col gap-8 pb-8">
             <ViewLogDialog />
             <TicketTimelineDialog />
 
@@ -569,9 +677,11 @@ export function Audits() {
                     <Button
                         variant="outlined"
                         size="sm"
+                        onClick={exportAllPdf}
                         className="flex items-center gap-2 border-gray-300 dark:border-white/20 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-white/5 rounded-xl"
                     >
-                        <ArrowDownTrayIcon className="h-4 w-4" /> Export
+                        <ArrowDownTrayIcon className="h-4 w-4" />
+                        {selectedIds.size > 0 ? `Export (${selectedIds.size})` : "Export PDF"}
                     </Button>
                 </div>
             </div>
@@ -583,28 +693,24 @@ export function Audits() {
                     value={totalAudits}
                     icon={ClipboardDocumentCheckIcon}
                     color={COLORS.primary}
-                    delay={100}
                 />
                 <StatCard
                     title="Login Activity"
                     value={loginCount}
                     icon={ShieldCheckIcon}
                     color={COLORS.success}
-                    delay={200}
                 />
                 <StatCard
                     title="Creations"
                     value={createdCount}
                     icon={CheckCircleIcon}
                     color={COLORS.info}
-                    delay={300}
                 />
                 <StatCard
                     title="Updates"
                     value={updatedCount}
                     icon={DocumentTextIcon}
                     color={COLORS.warning}
-                    delay={400}
                 />
             </div>
 
@@ -663,11 +769,48 @@ export function Audits() {
                     </div>
                 </div>
 
+                {/* Bulk-action toolbar — visible when rows are selected */}
+                {selectedIds.size > 0 && (
+                    <div className="mx-6 mb-0 mt-4 flex items-center justify-between px-4 py-2.5 rounded-xl bg-red-50 dark:bg-red-900/10 border border-red-200 dark:border-red-800">
+                        <Typography variant="small" className="text-red-700 dark:text-red-400 font-semibold text-sm">
+                            {selectedIds.size} log{selectedIds.size !== 1 ? "s" : ""} selected
+                        </Typography>
+                        <div className="flex items-center gap-2">
+                            <button
+                                onClick={clearSelection}
+                                className="text-xs text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 px-3 py-1.5 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                            >
+                                Clear selection
+                            </button>
+                            <button
+                                onClick={handleBulkDelete}
+                                disabled={bulkDeleting}
+                                className="flex items-center gap-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 px-3 py-1.5 rounded-lg transition-colors"
+                            >
+                                {bulkDeleting
+                                    ? <span className="h-3 w-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                                    : <TrashIcon className="h-3.5 w-3.5" />}
+                                Delete {selectedIds.size} selected
+                            </button>
+                        </div>
+                    </div>
+                )}
+
                 {/* Table */}
                 <div className="overflow-x-auto">
                     <table className="w-full min-w-[800px]">
                         <thead>
                             <tr className="bg-gray-50 dark:bg-gray-900/40 border-b border-gray-200 dark:border-white/5">
+                                {/* Select-all checkbox */}
+                                <th className="py-4 pl-6 pr-2 w-10">
+                                    <input
+                                        type="checkbox"
+                                        checked={auditLogs.length > 0 && selectedIds.size === auditLogs.length}
+                                        ref={el => { if (el) el.indeterminate = selectedIds.size > 0 && selectedIds.size < auditLogs.length; }}
+                                        onChange={toggleSelectAll}
+                                        className="w-4 h-4 rounded border-gray-300 accent-blue-600 cursor-pointer"
+                                    />
+                                </th>
                                 {["Timestamp", "User", "Action", "Ticket", "Details", "Actions"].map((el) => (
                                     <th key={el} className="py-4 px-6 text-left">
                                         <Typography variant="small" className="text-xs font-bold uppercase text-gray-500 dark:text-gray-400 tracking-wider">
@@ -680,7 +823,7 @@ export function Audits() {
                         <tbody>
                             {loading ? (
                                 <tr>
-                                    <td colSpan="6" className="text-center py-16">
+                                    <td colSpan="7" className="text-center py-16">
                                         <div className="flex flex-col items-center gap-4">
                                             <Spinner className="h-8 w-8 text-blue-500" />
                                             <Typography className="text-gray-500 dark:text-gray-400">Loading audit logs...</Typography>
@@ -689,7 +832,7 @@ export function Audits() {
                                 </tr>
                             ) : auditLogs.length === 0 ? (
                                 <tr>
-                                    <td colSpan="6" className="text-center py-16">
+                                    <td colSpan="7" className="text-center py-16">
                                         <div className="flex flex-col items-center gap-3">
                                             <DocumentTextIcon className="h-12 w-12 text-gray-300 dark:text-gray-600" />
                                             <Typography className="text-gray-500 dark:text-gray-400">No audit logs found</Typography>
@@ -698,11 +841,24 @@ export function Audits() {
                                 </tr>
                             ) : (
                                 auditLogs.map((log, key) => {
-                                    const className = `py-4 px-6 ${key === auditLogs.length - 1 ? "" : "border-b border-gray-100 dark:border-white/5"}`;
+                                    const isSelected = selectedIds.has(log.id);
+                                    const cellClass = `py-4 px-6 ${key === auditLogs.length - 1 ? "" : "border-b border-gray-100 dark:border-white/5"}`;
 
                                     return (
-                                        <tr key={log.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors group">
-                                            <td className={className}>
+                                        <tr
+                                            key={log.id}
+                                            className={`hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors group ${isSelected ? "bg-blue-50/60 dark:bg-blue-900/10" : ""}`}
+                                        >
+                                            {/* Row checkbox */}
+                                            <td className={`py-4 pl-6 pr-2 ${key === auditLogs.length - 1 ? "" : "border-b border-gray-100 dark:border-white/5"}`}>
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isSelected}
+                                                    onChange={() => toggleSelect(log.id)}
+                                                    className="w-4 h-4 rounded border-gray-300 accent-blue-600 cursor-pointer"
+                                                />
+                                            </td>
+                                            <td className={cellClass}>
                                                 <div className="flex items-center gap-2">
                                                     <ClockIcon className="h-4 w-4 text-gray-400" />
                                                     <Typography variant="small" className="text-gray-600 dark:text-gray-400">
@@ -710,7 +866,7 @@ export function Audits() {
                                                     </Typography>
                                                 </div>
                                             </td>
-                                            <td className={className}>
+                                            <td className={cellClass}>
                                                 <div className="flex items-center gap-2">
                                                     <div className="h-8 w-8 rounded-full bg-gradient-to-br from-blue-500 to-blue-600 flex items-center justify-center text-white text-xs font-bold">
                                                         {log.userName?.charAt(0).toUpperCase() || 'U'}
@@ -720,10 +876,10 @@ export function Audits() {
                                                     </Typography>
                                                 </div>
                                             </td>
-                                            <td className={className}>
+                                            <td className={cellClass}>
                                                 <ActionBadge action={log.action} />
                                             </td>
-                                            <td className={className}>
+                                            <td className={cellClass}>
                                                 {log.ticketNumber ? (
                                                     <Typography
                                                         variant="small"
@@ -736,27 +892,31 @@ export function Audits() {
                                                     <Typography variant="small" className="text-gray-400">-</Typography>
                                                 )}
                                             </td>
-                                            <td className={className}>
+                                            <td className={cellClass}>
                                                 <Typography variant="small" className="text-gray-600 dark:text-gray-400 max-w-sm truncate">
                                                     {log.details || log.description || "-"}
                                                 </Typography>
                                             </td>
-                                            <td className={className}>
+                                            <td className={cellClass}>
                                                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                    <Tooltip content="View Log">
+                                                    <Tooltip content="View details">
                                                         <IconButton variant="text" size="sm" className="dark:text-gray-400" onClick={() => handleViewLog(log)}>
                                                             <EyeIcon className="h-4 w-4" />
                                                         </IconButton>
                                                     </Tooltip>
-                                                    <Tooltip content="Delete Log">
+                                                    <Tooltip content="Export PDF">
+                                                        <IconButton variant="text" size="sm" className="dark:text-gray-400" onClick={() => exportAuditPdf(log)}>
+                                                            <ArrowDownTrayIcon className="h-4 w-4" />
+                                                        </IconButton>
+                                                    </Tooltip>
+                                                    <Tooltip content="Delete log">
                                                         <IconButton variant="text" size="sm" color="red" onClick={async () => {
-                                                            if (window.confirm("Are you sure you want to delete this audit log?")) {
+                                                            if (window.confirm("Delete this audit log?")) {
                                                                 try {
                                                                     await auditService.deleteAudit(log.id);
                                                                     toast.success("Audit log deleted");
                                                                     fetchAudits();
                                                                 } catch (error) {
-                                                                    console.error("Delete audit failed:", error);
                                                                     toast.error("Failed to delete audit log");
                                                                 }
                                                             }

@@ -61,7 +61,7 @@ public class AuditService {
                         boolean success,
                         String errorMessage,
                         String details,
-                        String superopsActivityId) {
+                        String activityId) {
 
                 AuditLog auditLog = AuditLog.builder()
                                 .auditAction(action)
@@ -73,12 +73,12 @@ public class AuditService {
                                 .success(success)
                                 .errorMessage(errorMessage)
                                 .details(details)
-                                .superopsActivityId(superopsActivityId)
+                                .superopsActivityId(activityId)
                                 .build();
 
                 AuditLog saved = auditLogRepository.save(auditLog);
                 log.info("Audit: {} - {} on {} by {} - Success: {} - SuperOps: {}",
-                                action, targetUsername, performedBy, success, details, superopsActivityId);
+                                action, targetUsername, performedBy, success, details, activityId);
 
                 return saved;
         }
