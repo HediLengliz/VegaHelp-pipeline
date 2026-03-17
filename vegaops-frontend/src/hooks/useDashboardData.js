@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import dashboardService from '../services/dashboardService';
 
 // Custom hook for fetching dashboard data with auto-refresh
-export const useDashboardData = (refreshInterval = 30000) => {
+export const useDashboardData = (refreshInterval = 30000, { skip = false } = {}) => {
     const [data, setData] = useState({
         stats: null,
         timeline: null,
@@ -50,6 +50,8 @@ export const useDashboardData = (refreshInterval = 30000) => {
     }, []);
 
     useEffect(() => {
+        if (skip) return;
+
         // Initial fetch
         fetchDashboardData();
 
@@ -58,7 +60,7 @@ export const useDashboardData = (refreshInterval = 30000) => {
             const intervalId = setInterval(fetchDashboardData, refreshInterval);
             return () => clearInterval(intervalId);
         }
-    }, [fetchDashboardData, refreshInterval]);
+    }, [fetchDashboardData, refreshInterval, skip]);
 
     return {
         ...data,

@@ -1,19 +1,19 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { AuthLeftPanel } from '../../components/AuthLeftPanel';
 import { EyeIcon, EyeSlashIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import { useGoogleLogin } from '@react-oauth/google';
+import { useMsal } from '@azure/msal-react';
 import { loginRequest } from "../../config/msalConfig";
 import { toast } from 'react-hot-toast';
 import '../../styles/SignupModern.css';
 
-// Safe MSAL hook that won't throw if MSAL is not available
+// Safe MSAL hook — useMsal() throws if MsalProvider isn't in the tree
 const useMsalSafe = () => {
   try {
-    const { useMsal } = require('@azure/msal-react');
     return useMsal();
-  } catch (error) {
+  } catch {
     return { instance: null, accounts: [] };
   }
 };
@@ -96,13 +96,17 @@ export default function SignUp() {
     if (errors[name]) setErrors(prev => ({ ...prev, [name]: '' }));
   };
 
-  const handleKeyUp = (e) => {
-    if (e.getModifierState('CapsLock')) {
-      setIsCapsLockOn(true);
-    } else {
-      setIsCapsLockOn(false);
-    }
-  };
+  useEffect(() => {
+    const handleKey = (e) => {
+      if (e.key === 'CapsLock') {
+        setIsCapsLockOn(prev => !prev);
+      } else {
+        setIsCapsLockOn(e.getModifierState('CapsLock'));
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, []);
 
   const validateForm = () => {
     const newErrors = {};
@@ -122,8 +126,12 @@ export default function SignUp() {
     setLoading(true);
     try {
       const fullPhone = `${selectedCountry.code}${formData.phoneNumber}`;
-      await register({ ...formData, phoneNumber: fullPhone });
-      navigate('/auth/verify-email');
+      const result = await register({ ...formData, phoneNumber: fullPhone });
+      if (result.success) {
+        navigate('/auth/pending-approval');
+      } else {
+        setErrors({ submit: result.error || 'Registration failed' });
+      }
     } catch (error) {
       setErrors({ submit: error.response?.data?.message || 'Registration failed' });
     } finally {
@@ -283,7 +291,6 @@ export default function SignUp() {
                   placeholder="••••••••"
                   value={formData.password}
                   onChange={handleChange}
-                  onKeyUp={handleKeyUp}
                   className={errors.password ? 'input-error' : ''}
                   required
                 />

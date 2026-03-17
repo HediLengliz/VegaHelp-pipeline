@@ -29,6 +29,16 @@ public interface AssetRepository extends JpaRepository<Asset, UUID>, JpaSpecific
         // AD Integration
         Optional<Asset> findByAdObjectGuid(String adObjectGuid);
 
+        Optional<Asset> findBySuperOpsId(String superOpsId);
+
+        /** All assets linked to SuperOps — for portal hardware sync. */
+        List<Asset> findBySuperOpsIdIsNotNull();
+
+        /** Assets linked to SuperOps but missing CPU data — candidates for hardware enrichment. */
+        List<Asset> findBySuperOpsIdIsNotNullAndCpuNameIsNull();
+
+        Page<Asset> findBySuperOpsClientId(String superOpsClientId, Pageable pageable);
+
         Page<Asset> findByAssetType(AssetType assetType, Pageable pageable);
 
         Page<Asset> findByStatus(AssetStatus status, Pageable pageable);
@@ -105,4 +115,12 @@ public interface AssetRepository extends JpaRepository<Asset, UUID>, JpaSpecific
 
         @Query("SELECT COUNT(a) FROM Asset a WHERE a.createdAt > :start")
         long countCreatedAfter(@Param("start") LocalDateTime start);
+
+        @Query("SELECT a FROM Asset a WHERE " +
+                "lower(a.assignedUserName) = lower(:username) OR " +
+                "lower(a.assignedUserEmail) = lower(:username) OR " +
+                "lower(a.superopsLoggedInUser) LIKE lower(concat('%', :username)) OR " +
+                "lower(a.superopsRequesterEmail) = lower(:username) OR " +
+                "lower(a.superopsRequesterName) = lower(:username)")
+        List<Asset> findAssetsByUser(@Param("username") String username);
 }

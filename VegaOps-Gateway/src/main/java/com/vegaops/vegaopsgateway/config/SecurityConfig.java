@@ -24,6 +24,7 @@ import org.springframework.security.web.server.util.matcher.ServerWebExchangeMat
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.reactive.CorsConfigurationSource;
 import org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource;
+import org.springframework.web.server.WebFilter;
 import reactor.core.publisher.Mono;
 
 import org.slf4j.Logger;
@@ -121,12 +122,17 @@ public class SecurityConfig {
         @Bean
         public CorsConfigurationSource corsConfigurationSource() {
                 CorsConfiguration config = new CorsConfiguration();
+                // allowedOriginPatterns supports wildcards and works with allowCredentials=true.
+                // Dev: any localhost port (http or https — Vite uses basicSsl → https).
+                // Prod: explicit production domain only.
                 config.setAllowedOriginPatterns(List.of(
                                 "http://localhost:*",
-                                "http://127.0.0.1:*",
                                 "https://localhost:*",
-                                "https://vegaops.company.local"));
+                                "http://127.0.0.1:*",
+                                "https://vegaops.veganext.com"));
                 config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+                // Keep headers open — Axios and the JWT interceptor send custom X- headers
+                // (X-User-Id, X-User-Role, X-User-Name) that a whitelist would block.
                 config.setAllowedHeaders(List.of("*"));
                 config.setExposedHeaders(List.of("Authorization", "Content-Disposition"));
                 config.setAllowCredentials(true);
@@ -135,6 +141,31 @@ public class SecurityConfig {
                 UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
                 source.registerCorsConfiguration("/**", config);
                 return source;
+        }
+
+        /**
+         * Adds security headers to every response passing through the gateway.
+         * Covers: clickjacking, MIME-sniffing, XSS, HSTS, referrer leakage, CSP.
+         */
+        @Bean
+        public WebFilter securityHeadersFilter() {
+                return (exchange, chain) -> {
+                        var headers = exchange.getResponse().getHeaders();
+                        headers.set("X-Content-Type-Options",  "nosniff");
+                        headers.set("X-Frame-Options",         "DENY");
+                        headers.set("X-XSS-Protection",        "1; mode=block");
+                        headers.set("Referrer-Policy",         "strict-origin-when-cross-origin");
+                        headers.set("Permissions-Policy",      "camera=(), microphone=(), geolocation=()");
+                        headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
+                        headers.set("Content-Security-Policy",
+                                "default-src 'self'; " +
+                                "script-src 'self' 'unsafe-inline'; " +
+                                "style-src 'self' 'unsafe-inline'; " +
+                                "img-src 'self' data: https:; " +
+                                "connect-src 'self'; " +
+                                "frame-ancestors 'none'");
+                        return chain.filter(exchange);
+                };
         }
 
         private Collection<GrantedAuthority> extractAuthorities(Jwt jwt) {

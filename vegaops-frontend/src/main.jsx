@@ -17,15 +17,8 @@ import "./styles/auth.css";
 // Lazy load MSAL to avoid crypto issues during initial load
 const createMsalInstance = async () => {
   try {
-    // Check if crypto is available
-    if (!window.crypto || !window.crypto.subtle) {
-      console.warn('Web Crypto API not available. Microsoft Authentication will be disabled.');
-      return null;
-    }
-
     const { PublicClientApplication } = await import("@azure/msal-browser");
     const { msalConfig } = await import("./config/msalConfig");
-    
     const msalInstance = new PublicClientApplication(msalConfig);
     await msalInstance.initialize();
     return msalInstance;

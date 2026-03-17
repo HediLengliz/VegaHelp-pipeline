@@ -1,4 +1,4 @@
-# VegaOps - IT Operations Automation Platform
+# VegaHelp IT Helpdesk & Operations Automation Platform
 
 [![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.4.2-brightgreen.svg)](https://spring.io/projects/spring-boot)
 [![Java](https://img.shields.io/badge/Java-17-orange.svg)](https://www.oracle.com/java/)
@@ -14,11 +14,13 @@
 [![Apache Kafka](https://img.shields.io/badge/Apache%20Kafka-7.5-231F20.svg)](https://kafka.apache.org/)
 [![Redis](https://img.shields.io/badge/Redis-7-DC382D.svg)](https://redis.io/)
 [![Maven](https://img.shields.io/badge/Maven-3.8+-C71A36.svg)](https://maven.apache.org/)
+[![SuperOps](https://img.shields.io/badge/SuperOps.ai-RMM-FF6B35.svg)](https://superops.ai/)
 
 ## Table of Contents
 - [Overview](#overview)
-- [Microsoft Graph Integration](#microsoft-graph-integration)
+- [What's New (March 2026)](#whats-new-march-2026)
 - [Architecture](#architecture)
+  - [Dual Integration Model](#dual-integration-model-ms-graph--superops-rmm)
   - [Use Case Diagram](#use-case-diagram)
   - [Activity Diagrams](#activity-diagram---ticket-lifecycle)
   - [Class Diagram](#class-diagram)
@@ -36,7 +38,11 @@
   - [BitLocker Service](#9-vegaops-bitlocker-service-encryption-management)
   - [AI Service](#10-vegaops-ai-service-vegabot-assistant)
   - [Notification Service](#11-vegaops-notification-service-multi-channel-notifications)
+  - [Portal Hardware Service](#12-portal-hardware-nodejs-service)
+  - [SuperOps Agent](#13-superops-agent-nodejs-service)
 - [Frontend](#frontend)
+- [SuperOps RMM Integration](#superops-rmm-integration)
+- [SuperOps Portal Hardware Sync](#superops-portal-hardware-sync)
 - [Prerequisites](#prerequisites)
 - [Installation & Setup](#installation--setup)
   - [Docker Compose](#3-start-infrastructure-with-docker-compose)
@@ -54,120 +60,206 @@
 
 ## Overview
 
-**VegaOps** is a secure internal automation portal designed to streamline essential IT operations including user management, security enforcement, and asset tracking. Built with a microservices architecture using Spring Boot and Spring Cloud, it provides a robust, scalable platform for automating critical IT workflows.
+**VegaHelp** (codebase: VegaOps) is a secure, full-stack internal IT helpdesk and operations automation platform designed to centralise and streamline critical IT workflows for enterprise environments. Built on a microservices architecture with Spring Boot, Spring Cloud, and a React frontend, VegaHelp delivers a unified portal for IT support teams, system administrators, and end users.
 
-The platform is designed to be accessible via VPN, ensuring secure access to sensitive operations such as Active Directory account unlocking, password resets, MFA management, asset inventory, BitLocker key recovery, and session control.
+The platform operates behind a VPN, providing secure access to sensitive operations: Active Directory account management (lock/unlock), password resets, MFA management, IT asset inventory, BitLocker key recovery, compliance management, AI-assisted support, and real-time notifications.
+
+VegaHelp integrates bidirectionally with **SuperOps.ai RMM** for on-premise Windows Server operations via PowerShell scripts, and with **Microsoft Graph API** for cloud Azure AD/Entra ID management — forming a dual-integration model that covers both cloud and on-prem environments.
 
 ### Key Objectives
-- **Automation**: Reduce manual IT operations through automated workflows
-- **Security**: Enforce strong security policies with comprehensive audit trails
-- **Integration**: Seamlessly integrate with Microsoft Azure AD via Microsoft Graph API, and third-party tools
-- **Scalability**: Microservices architecture enables independent scaling of services
-- **Compliance**: Maintain detailed audit logs for compliance and security reviews
-- **Real-time Communication**: WebSocket-based notifications and AI chatbot for instant support
+- **Helpdesk**: Full ticket lifecycle management with SLA tracking, escalation, compliance filing, and SuperOps bidirectional sync
+- **Automation**: Reduce manual IT operations through automated workflows, PowerShell script execution, and event-driven Kafka pipelines
+- **Security**: Enforce strong security policies — OAuth2/OIDC (Keycloak), TOTP MFA with backup codes, role-based access (USER / ADMIN / SUPERADMIN / IT_SUPPORT), and comprehensive audit trails
+- **Integration**: Dual integration model — Microsoft Graph API for Azure AD + SuperOps RMM for on-prem Windows Server AD/BitLocker operations via PowerShell scripts
+- **Scalability**: Microservices architecture (13 services) enables independent scaling; deployable via Docker Compose or Kubernetes (Minikube)
+- **Compliance**: Ticket compliance management with violation tracking, audit timelines, and per-ticket compliance reports
+- **AI Support**: VegaBot AI assistant with streaming responses, FAQ search, and ticket suggestions (OpenRouter / OpenAI / Anthropic)
+- **Real-time**: WebSocket-based in-app notifications, live dashboard stats with 30s auto-refresh, no manual refresh required
+- **Multi-Tenant**: Company management with Azure AD security group mapping and user provisioning per company
+- **Cross-Service Sync**: User Service ↔ Identity Service sync via keycloak_id, email, and username matching; LDAP AD sync every 30 minutes
 
-## Microsoft Graph Integration
+---
 
-VegaOps uses the **Microsoft Graph API** as the primary backend for all Azure AD / Active Directory operations. SuperOps.ai and LDAP integrations have been removed in favour of a direct, token-authenticated connection to the Microsoft 365 tenant.
+## What's New (March 2026)
 
-### ✨ Features
-- **Azure AD Account Management**: Lock/unlock accounts, reset passwords, create users, sync profile attributes
-- **MFA Reset**: Delete authentication methods (forces re-registration) with session revocation fallback
-- **Session Control**: List and revoke all active sign-in sessions via Graph `/revokeSignInSessions`
-- **Post-Operation Verification**: Every lock/unlock call re-reads `accountEnabled` from Azure AD immediately and returns `verifiedInAzureAd` + `azureAdStatus` in the response
-- **Standalone Verify Endpoint**: `GET /identity/users/{id}/verify-lock-status` — query live Azure AD state at any time without triggering an operation
-- **Multi-Tenant Company Management**: Companies mapped to Azure AD security groups; users provisioned per company
-- **BitLocker via MS Graph**: BitLocker operations routed through Microsoft Graph (Device management)
-- **Audit Trail**: All operations logged with actor, target, IP, timestamp, and Azure AD confirmation status
+### 🆕 Automated Hardware Sync (Chrome Extension)
+- **Full hardware details**: Fetches detailed CPU, RAM, disk, GPU, and BIOS data from SuperOps internal portal
+- **Chrome Extension**: Automatically syncs portal session cookies to a local proxy service (`portal-hardware`)
+- **Auto-renewal**: Detects session expiry, silently re-authenticates via MS SSO, and triggers immediate asset sync
+- **Zero-touch**: Hardware data is updated automatically in the background without manual intervention
 
-### 📋 Identity Service — Current API Endpoints (Port 8081)
+### 🆕 SuperOps RMM Integration (On-Prem AD & BitLocker)
+- **PowerShell script execution** on Windows Server 2022 domain controller via SuperOps GraphQL API
+- 11 dedicated scripts for AD and BitLocker operations, each with unique SuperOps script IDs
+- **PowerShell Webhook Server** (port 8888) on the Windows VM for direct AD operations when SuperOps is unavailable
+- Dual-path fallback: SuperOps GraphQL → PowerShell Webhook → LDAP direct query
+
+### 🆕 Ticket Compliance Management
+- File compliance violations against tickets with violation type, severity, and description
+- Compliance filter in ticket table (beside Overdue filter) — shows tickets with filed violations
+- View/Edit/Delete compliance records per ticket
+- Compliance detail dialog with full violation history
+- When compliance filter is active, table status column switches to show violation type
+
+### 🆕 User Service ↔ Identity Service Sync
+- User Service is the **source of truth** — sync flows user-service → identity-service
+- Matching strategy: keycloak_id (primary) → email → username
+- Manual sync button in Identity UI + scheduled cron sync every 30 minutes
+- Sync endpoint: `POST /identity/users/sync-from-users-service`
+
+### 🆕 Multi-Tenant Company Management
+- Companies mapped to Azure AD security groups (`adGroupId`)
+- Provision users under a company: `POST /identity/companies/{companyId}/provision-user`
+- Company CRUD with Flyway migrations (V5, V6)
+- Frontend company switcher component
+
+### 🆕 My Device Page
+- Per-user device dashboard showing assigned assets and live metrics
+- Auto-triggers asset live metrics on user login via SuperOps script execution
+- BitLocker status, storage health, and hardware specs for assigned device
+
+### 🆕 Frontend Enhancements
+- **Unlock Account** action button in Identity user actions
+- **Satisfaction Survey** dialog on ticket resolution
+- **Paginated audit timeline** inside ticket detail dialog with page size dropdown
+- **Smooth dialog transitions** — lightweight, fast-opening modals with Framer Motion animations
+- **Real dashboard data** — home.jsx charts and KPI cards wired to live backend stats (identity, ticket, asset, audit)
+- **Asset filterTab** — single `assets.jsx` page with `filterTab` state (`all` / `active` / `inactive` / `bitlocker`); stat cards scroll to filtered view instead of navigating to separate pages. Separate `/assets/active`, `/assets/inactive`, `/assets/bitlocker-status` routes removed
+- **Asset Create/Edit/Detail pages** — standalone pages for full asset lifecycle
+- **User Detail page** with full profile, AD link status, and action buttons
+- **Ticket Create page** (`/tickets/create`) — standalone full-form with all SuperOps fields (client, site, ticketType, template, requester, impact, urgency, category, subcategory)
+- **Ticket Compliance page** (`/tickets/compliance`) — dedicated page replacing the inline modal; navigated to via `?ticketId=xxx&mode=file|edit`; includes violation form + violations list
+- **Compliance navigation** — tickets.jsx compliance modal replaced by `navigate(/dashboard/tickets/compliance?ticketId=…)`; "Compliance" header button added
+- **Auto-refresh everywhere** — 30s polling on dashboard, assets, and all stat widgets; all manual refresh buttons removed
+- **Mobile-first responsive design** — all pages adapt to small viewports; sidebar collapses on mobile
+- **Add User Wizard** for multi-step admin user creation
+- **Company Switcher** and **Client Switcher** context providers
+- **Theme Context** with dark/light mode persistence
+
+### 🆕 Identity Service — AD Operations via SuperOps Scripts
+All AD operations are executed via SuperOps RMM PowerShell scripts on the Windows Server 2022 VM:
+
+| Operation | Script | SuperOps Script ID |
+|-----------|--------|--------------------|
+| Lock AD Account | `Lock-ADAccount.ps1` | `3652397699694583808` |
+| Unlock AD Account | `Unlock-ADAccount.ps1` | `3652397954917982208` |
+| Get AD User Status | `Get-ADUserStatus.ps1` | `3652383948723445760` |
+| Reset AD Password | `Reset-ADPassword.ps1` | `3652397235020226560` |
+| Create AD User | `Create-ADUser.ps1` | `3652390399038709760` |
+| Sync AD User | `Sync-ADUser.ps1` | `3652397037921492992` |
+| Get BitLocker Recovery Key | `Get-BitLockerRecoveryKey.ps1` | `3652396905738002432` |
+| Get BitLocker Status | `Get-BitLockerStatus.ps1` | `3652396098191876096` |
+| Enable BitLocker | `Enable-BitLocker.ps1` | `3652396743087087616` |
+| Disable BitLocker | `Disable-BitLocker.ps1` | `3652396619015380992` |
+| Get Live Metrics | `Get-AssetLiveMetrics.ps1` | `3652526508985016320` |
+
+---
+
+## Dual Integration Model (MS Graph + SuperOps RMM)
+
+VegaOps uses a **dual integration model** for maximum flexibility:
+
+1. **Microsoft Graph API** — For Azure AD / Entra ID operations (cloud-native tenant)
+2. **SuperOps.ai RMM** — For on-premise Windows Server 2022 AD/BitLocker operations via PowerShell script execution
+
+```
+┌─────────────┐
+│   Frontend   │
+└──────┬──────┘
+       │ HTTP / WebSocket
+┌──────▼──────────────────────────────────────────────────┐
+│  API Gateway (8080) — JWT via Keycloak                   │
+└──────┬──────────────────────────────────────────────────┘
+       │
+┌──────▼──────────────────────────────────────────────────┐
+│  Identity / BitLocker / Asset Services                   │
+│  (Spring Boot, MS Graph SDK, SuperOps Client, Kafka)     │
+└──────┬──────────────────┬───────────────────────────────┘
+       │                  │
+       │ OAuth2 MSAL4J    │ GraphQL + REST
+       ▼                  ▼
+┌─────────────────┐  ┌─────────────────────────────────────┐
+│ Microsoft Graph  │  │  SuperOps.ai RMM Platform            │
+│ API (cloud)      │  │  → PowerShell scripts on Win Server  │
+│ - Azure AD       │  │  → DC: Windows Server 2022           │
+│ - User/Group     │  │  → LDAP / AD / BitLocker             │
+│ - Device mgmt    │  │  → Webhook server (port 8888)        │
+│ - MFA methods    │  │                                       │
+│ - Sessions       │  │  Fallback: PowerShell Webhook → LDAP │
+└─────────────────┘  └─────────────────────────────────────┘
+```
+
+### Identity Service — Current API Endpoints (Port 8081)
 
 | Method | Endpoint | Purpose |
 |--------|----------|---------|
 | `GET` | `/identity/users/{id}/status` | Cached status from local DB |
-| `GET` | `/identity/users/{id}/status/live` | Live status fetched from Azure AD |
-| `GET` | `/identity/users/{id}/verify-lock-status` | **Verify** lock state directly from Azure AD (no DB) |
+| `GET` | `/identity/users/{id}/status/live` | Live status fetched from Azure AD / SuperOps |
+| `GET` | `/identity/users/{id}/verify-lock-status` | Verify lock state directly from Azure AD |
 | `GET` | `/identity/users/{id}/audit-logs` | User audit history |
-| `POST` | `/identity/users/unlock` | Unlock account + post-op Azure AD verification |
-| `POST` | `/identity/users/{id}/lock` | Lock account + post-op Azure AD verification |
+| `POST` | `/identity/users/unlock` | Unlock account + post-op verification |
+| `POST` | `/identity/users/{id}/lock` | Lock account + post-op verification |
 | `POST` | `/identity/users/password/reset` | Reset password (temp password returned) |
 | `POST` | `/identity/users/mfa/reset` | Reset MFA authentication methods |
 | `GET` | `/identity/users/{id}/sessions` | Active Azure AD sessions |
 | `POST` | `/identity/users/{id}/sessions/terminate` | Revoke all sessions |
-| `POST` | `/identity/users/{id}/link-ad` | Link VegaOps user → Azure AD UPN |
-| `DELETE` | `/identity/users/{id}/link-ad` | Unlink Azure AD from VegaOps user |
-| `GET` | `/identity/users/{id}/ad-status` | Live Azure AD status by VegaOps UUID |
-| `POST` | `/identity/users/{id}/sync-ad` | Sync profile (dept, title, displayName) from AD |
+| `POST` | `/identity/users/{userId}/link-ad` | Link VegaOps user → Azure AD UPN |
+| `DELETE` | `/identity/users/{userId}/link-ad` | Unlink Azure AD from VegaOps user |
+| `GET` | `/identity/users/{userId}/ad-status` | Live Azure AD status by VegaOps UUID |
+| `POST` | `/identity/users/{userId}/sync-ad` | Sync profile (dept, title, displayName) from AD |
 | `GET` | `/identity/ad-users/list` | List Azure AD users merged with app users |
 | `POST` | `/identity/ad-users/create-full` | Create user in Azure AD + register in app |
+| `PATCH` | `/identity/ad-users/{adObjectId}` | Update AD user attributes |
+| `DELETE` | `/identity/ad-users/{adObjectId}` | Delete AD user |
 | `POST` | `/identity/companies/{companyId}/provision-user` | Provision user under a company |
-| `GET` | `/identity/users/{id}/summary` | User summary (for User Detail page) |
-| `PATCH` | `/identity/users/{id}` | Update profile fields |
-| `DELETE` | `/identity/users/{id}` | Delete identity user |
+| `GET` | `/identity/users/{userId}/summary` | User summary (for User Detail page) |
+| `PATCH` | `/identity/users/{userId}` | Update profile fields |
+| `DELETE` | `/identity/users/{userId}` | Delete identity user |
 | `POST` | `/identity/users/sync-from-users-service` | Sync users from User Service |
 | `GET` | `/identity/tenant-domain` | Azure AD tenant domain config |
 | `GET` | `/identity/health` | Service health check |
 
-### 🔐 Lock/Unlock Verification Flow
+### Lock/Unlock Verification Flow
 
 ```
 POST /identity/users/unlock  (or /lock)
          │
          ▼
-   Resolve Azure AD identifier (adObjectId → UPN → email)
+   Resolve user (adObjectId → UPN → email)
          │
-         ▼
-   PATCH /users/{id}  →  accountEnabled = true/false
+         ├─── MS Graph path: PATCH /users/{id} → accountEnabled = true/false
+         │                    GET /users/{id}?$select=accountEnabled (re-read)
          │
-         ▼
-   GET /users/{id}?$select=accountEnabled   ← immediate re-read
+         ├─── SuperOps path: GraphQL runScriptOnAsset (Lock/Unlock-ADAccount.ps1)
+         │                    Poll for script result
+         │
+         └─── Webhook path: POST http://vm-ip:8888/ad/unlock (direct PowerShell)
          │
          ▼
    OperationResponse {
      success: true,
-     verifiedInAzureAd: true,          ← matches expected state
+     verifiedInAzureAd: true,
      azureAdStatus: "ENABLED"/"DISABLED"
    }
 ```
 
-**Standalone verification** (no state change):
-```
-GET /identity/users/{userIdentifier}/verify-lock-status
-→ { username, adObjectId, linkedToAzureAd, azureAdStatus, isLocked, message }
-```
+### Getting Started with Integrations
 
-### 🚀 Getting Started with MS Graph
+**MS Graph (Azure AD)**:
+1. Register an app in Azure AD → App registrations → New registration
+2. Grant API permissions: `User.ReadWrite.All`, `UserAuthenticationMethod.ReadWrite.All`, `Directory.ReadWrite.All`
+3. Create a client secret → note `tenantId`, `clientId`, `clientSecret`
+4. Set environment variables (see Configuration section)
 
-1. **Register an app in Azure AD**: App registrations → New registration
-2. **Grant API permissions**: `User.ReadWrite.All`, `UserAuthenticationMethod.ReadWrite.All`, `Directory.ReadWrite.All`
-3. **Create a client secret** and note the `tenantId`, `clientId`, `clientSecret`
-4. **Set environment variables** (see Configuration section)
-5. **Start services**: `docker-compose up`
+**SuperOps RMM**:
+1. Sign up at [SuperOps.ai](https://superops.ai) and get a trial account
+2. Note your subdomain (e.g., `veganextt`) and generate an API key from Settings → API
+3. Upload PowerShell scripts from `scripts/superops/` directory to SuperOps
+4. Note the script IDs assigned to each script
+5. Configure DC Asset ID (the SuperOps asset representing your domain controller)
+6. Set `SUPEROPS_API_KEY`, `SUPEROPS_SUBDOMAIN`, `SUPEROPS_DC_ASSET_ID` in docker-compose.yml
 
-### 🔄 Architecture
-
-```
-┌─────────────┐
-│   Frontend  │
-└──────┬──────┘
-       │ HTTP / WebSocket
-┌──────▼──────────────────────────────────────┐
-│  API Gateway (8080) — JWT via Keycloak       │
-└──────┬──────────────────────────────────────┘
-       │
-┌──────▼──────────────────────────────────────┐
-│  Identity / BitLocker / Asset Services       │
-│  (Spring Boot, MS Graph SDK, Kafka)          │
-└──────┬──────────────────────────────────────┘
-       │ OAuth2 client credentials (MSAL4J)
-┌──────▼──────────────────────────────────────┐
-│  Microsoft Graph API (graph.microsoft.com)   │
-│  - Azure Active Directory                   │
-│  - User / Group / Device management         │
-│  - Authentication methods (MFA)             │
-│  - Sign-in activity / session revocation    │
-└──────────────────────────────────────────────┘
-```
+---
 
 ## Architecture
 
@@ -193,18 +285,16 @@ VegaOps follows a **microservices architecture** pattern with the following comp
    ▼        ▼        ▼        ▼        ▼        ▼        ▼        ▼
 ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐ ┌──────┐ ┌──────────────┐
 │Ident.│ │Ticket│ │Audit │ │Asset │ │ User │ │BitLo.│ │  AI  │ │ Notification │
-│ Svc  │ │ Svc  │ │ Svc  │ │ Svc  │ │ Svc  │ │ Svc  │ │ Svc  │ │    Service   │
-│ 8081 │ │ 8082 │ │ 8083 │ │ 8084 │ │ 8085 │ │ 8086 │ │ 8087 │ │     8089     │
-└──┬───┘ └──┬───┘ └──┬───┘ └──┬───┘ └──┬───┘ └──┬───┘ └──┬───┘ └───────┬──────┘
-   │        │        │        │        │        │        │              │
-   │        │        │        │        │        │        │   ┌──────────┘
-   │        │        │        │        │        │        │   │
-   │  ┌─────┴────────┴────────┴────────┴────────┴────┐  │   │
-   │  │          Apache Kafka (9092)                  │◄─┘   │
-   │  │       Event-Driven Messaging Bus              │      │
+│ Svc  │ │ Svc  │ │ Svc  │ │ Svc  │ │ 8085 │ │ 8086 │ │ 8087 │ │     8089     │
+│ 8081 │ │ 8082 │ │ 8083 │ │ 8084 │ │      │ │      │ │      │ │              │
+└──┬───┘ └──┬───┘ └──┬───┘ └──┬───┘ └──────┘ └──────┘ └──────┘ └──────────────┘
+   │        │        │        │        │        │        │
+   │  ┌─────┴────────┴────────┴────────┴────────┴────┐  │
+   │  │          Apache Kafka (9092)                  │◄─┘
+   │  │       Event-Driven Messaging Bus              │
    │  │                                               │◄─────┘
-   │  │  Topics: ticket-events │ identity-events      │  Notification Service
-   │  │  asset-events │ user-events │ audit-events    │  consumes ALL topics
+   │  │  Topics: ticket-events │ identity-events      │
+   │  │  asset-events │ user-events │ audit-events    │
    │  │  notification-events │ email/sms-notifications│
    │  └──┬────────────────────────────────────────────┘
    │     │
@@ -217,74 +307,35 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 │                                                                                      │
 │  ┌─────────────────────────────────────────────────────────────────────────────┐     │
 │  │                      PostgreSQL 16 (5432)                                   │     │
-│  │                                                                             │     │
 │  │  vegaops_identity │ vegaops_ticket │ vegaops_audit │ vegaops_asset          │     │
 │  │  vegaops_users    │ vegaops_bitlocker │ vegaops_ai │ vegaops_notification   │     │
-│  │                                                                             │     │
-│  │  ◄── All 8 services connect here (database-per-service pattern)             │     │
 │  └─────────────────────────────────────────────────────────────────────────────┘     │
 │                                                                                      │
 │  ┌───────────────────────┐  ┌───────────────────────┐  ┌────────────────────────┐   │
 │  │  Elasticsearch (9200) │  │    Redis 7 (6379)     │  │   Keycloak 23 (8180)   │   │
 │  │  Audit full-text      │  │  Session cache        │  │  OAuth 2.0 / OIDC      │   │
 │  │  search + indexing    │  │  Token store           │  │  JWT token issuer      │   │
-│  │  ◄── Audit Service    │  │  ◄── User, AI,        │  │  ◄── All services      │   │
-│  │      Kibana (5601)    │  │      Notification Svc  │  │      validate tokens   │   │
 │  └───────────────────────┘  └───────────────────────┘  └────────────────────────┘   │
 │                                                                                      │
-│  ┌───────────────────────┐                                                           │
-│  │   MailDev (1080)      │                                                           │
-│  │   SMTP testing        │                                                           │
-│  │   ◄── User Service    │                                                           │
-│  │       Notification Svc│                                                           │
-│  └───────────────────────┘                                                           │
-└──────────────────────────────────────────────────────────────────────────────────────┘
-
-┌──────────────────────────────────────────────────────────────────────────────────────┐
-│                         PLATFORM SERVICES                                            │
+│  ┌───────────────────────┐  ┌───────────────────────────────────────────────────┐    │
+│  │   MailDev (1080)      │  │  SuperOps.ai RMM + Win Server 2022 DC            │    │
+│  │   SMTP testing        │  │  GraphQL API + PowerShell scripts + Webhook:8888  │    │
+│  └───────────────────────┘  └───────────────────────────────────────────────────┘    │
+│                                                                                      │
+│  ┌───────────────────────┐  ┌───────────────────────┐  ┌────────────────────────┐    │
+│  │ superops-agent (Node) │  │ portal-hardware (3099)│  │ ngrok (host net)       │    │
+│  │ Ticket Polling Agent  │  │ Hardware Data Proxy   │  │ Public Tunnel for Hooks│    │
+│  └───────────────────────┘  └───────────────────────┘  └────────────────────────┘    │
 │                                                                                      │
 │  ┌───────────────────────┐  ┌───────────────────────┐                                │
 │  │  Config Server (8888) │  │  Eureka Discovery     │                                │
 │  │  Centralized config   │  │  (8761)               │                                │
-│  │  for all services     │  │  Service registry     │                                │
 │  └───────────────────────┘  └───────────────────────┘                                │
 │                                                                                      │
 │  ┌─────────────────────────────────────────────────────────────────────────────┐     │
 │  │  Admin UIs: PgAdmin (5050) │ Redis Commander (8079) │ ES Head (9100)       │     │
 │  └─────────────────────────────────────────────────────────────────────────────┘     │
 └──────────────────────────────────────────────────────────────────────────────────────┘
-```
-
-**Service Communication Flow:**
-```
-                                    publishes events
- ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐
- │ Identity │  │  Ticket  │  │  Asset   │  │   User   │  │  Audit   │
- │ Service  │  │ Service  │  │ Service  │  │ Service  │  │ Service  │
- └────┬─────┘  └────┬─────┘  └────┬─────┘  └────┬─────┘  └────┬─────┘
-      │              │             │              │              │
-      │ identity-    │ ticket-     │ asset-       │ user-        │ audit-
-      │ events       │ events      │ events       │ events       │ events
-      ▼              ▼             ▼              ▼              ▼
- ┌────────────────────────────────────────────────────────────────────┐
- │                     Apache Kafka (Message Bus)                     │
- │   notification-events │ email-notifications │ sms-notifications   │
- └──────────────────────────────┬─────────────────────────────────────┘
-                                │  consumes all topics
-                                ▼
-                  ┌──────────────────────────┐
-                  │   Notification Service   │
-                  │        (8089)            │
-                  │                          │
-                  │  ┌────────┐ ┌─────────┐ │
-                  │  │ Email  │ │   SMS   │ │
-                  │  │(SMTP)  │ │(Twilio) │ │
-                  │  └────────┘ └─────────┘ │
-                  │  ┌────────┐ ┌─────────┐ │
-                  │  │ Push   │ │ In-App  │ │
-                  │  │(Firebase)│ │         │ │
-                  │  └────────┘ └─────────┘ │
-                  └──────────────────────────┘
 ```
 
 ### Architecture Patterns Used
@@ -296,6 +347,7 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 - **Event-Driven Architecture**: Apache Kafka for asynchronous messaging across services
 - **Database per Service**: Each microservice has its own PostgreSQL database
 - **WebSocket Communication**: Real-time chat and notifications
+- **Dual Integration**: MS Graph (cloud) + SuperOps RMM (on-prem) with fallback chain
 
 ### Use Case Diagram
 
@@ -308,8 +360,12 @@ VegaOps follows a **microservices architecture** pattern with the following comp
  │          │  ─── Register ───►│  • Email/Password Login                 │  │
  │          │  ─── MFA ────────►│  • Google / Microsoft SSO               │  │
  │          │  ─── Reset Pwd ──►│  • MFA Setup & Verification (TOTP)     │  │
- │   USER   │                 │  │  • Password Reset / Email Verify       │  │
- │          │                 │  └────────────────────────────────────────┘  │
+ │          │  ─── Unlock AD ──►│  • AD Account Unlock                     │  │
+ │          │  ─── Manage Users ──►│  • User Management (CRUD)             │  │
+ │          │  ─── View Assets ──►│  • Asset Inventory                      │  │
+ │          │  ─── Create Ticket ──►│  • Ticket Creation                     │  │
+ │          │  ─── View Reports ──►│  • Audit Logs, Compliance Reports      │  │
+ │   USER   │                 │  └────────────────────────────────────────┘  │
  │          │                 │                                              │
  │          │                 │  ┌────────────────────────────────────────┐  │
  │          │  ─── Create ─────►│         Ticket Management               │  │
@@ -340,7 +396,6 @@ VegaOps follows a **microservices architecture** pattern with the following comp
  │          │  ─── Sessions ───►│  • Terminate User Sessions              │  │
  │          │                 │  └────────────────────────────────────────┘  │
  │          │                 │                                              │
- │          │                 │  ┌────────────────────────────────────────┐  │
  │          │  ─── Manage ─────►│         Asset Administration             │  │
  │          │  ─── Register ───►│  • CRUD Assets                          │  │
  │          │  ─── BitLocker ──►│  • Register Machines                    │  │
@@ -349,9 +404,9 @@ VegaOps follows a **microservices architecture** pattern with the following comp
                               │                                              │
                               │  ┌────────────────────────────────────────┐  │
  ┌──────────┐                 │  │         Platform Administration         │  │
- │          │  ─── Users ──────►│  • Manage Users & Roles                 │  │
- │ SUPER    │  ─── Roles ──────►│  • Assign: USER, ADMIN, IT_SUPPORT     │  │
- │ ADMIN    │  ─── Compliance ─►│  • Compliance Reports                   │  │
+ │ SUPER    │  ─── Users ──────►│  • Manage Users & Roles                 │  │
+ │ ADMIN    │  ─── Roles ──────►│  • Assign: USER, ADMIN, IT_SUPPORT     │  │
+ │          │  ─── Compliance ─►│  • Compliance Reports                   │  │
  │          │  ─── Config ─────►│  • System Configuration                 │  │
  │          │                 │  └────────────────────────────────────────┘  │
  └──────────┘                 │                                              │
@@ -363,28 +418,13 @@ VegaOps follows a **microservices architecture** pattern with the following comp
  └──────────┘                 │  └────────────────────────────────────────┘  │
                               │                                              │
                               │  ┌────────────────────────────────────────┐  │
-                              │  │      Notifications (Automated)          │  │
-                              │  │  • Email Alerts (Ticket/Identity)       │  │
-                              │  │  • SMS via Twilio (OTP/Alerts)          │  │
-                              │  │  • In-App Real-time (WebSocket)         │  │
-                              │  │  • Push Notifications (Firebase)        │  │
-                              │  └────────────────────────────────────────┘  │
+ │                            │  │      Notifications (Automated)          │  │
+ │                            │  │  • Email Alerts (Ticket/Identity)       │  │
+ │                            │  │  • SMS via Twilio (OTP/Alerts)          │  │
+ │                            │  │  • In-App Real-time (WebSocket)         │  │
+ │                            │  │  • Push Notifications (Firebase)        │  │
+ │                            │  └────────────────────────────────────────┘  │
                               └──────────────────────────────────────────────┘
-
-  Role Access Summary:
-  ┌─────────────┬───────┬───────┬────────┬──────────┬───────┬──────────┬─────────┐
-  │ Feature     │ USER  │IT_SUP │ ADMIN  │SUPERADMIN│ Asset │ Identity │ Users   │
-  ├─────────────┼───────┼───────┼────────┼──────────┼───────┼──────────┼─────────┤
-  │ Dashboard   │  ✔    │  ✔    │   ✔    │    ✔     │       │          │         │
-  │ Tickets     │  ✔    │  ✔    │   ✔    │    ✔     │       │          │         │
-  │ Assets      │  ✔    │  ✔    │   ✔    │    ✔     │  ✔    │          │         │
-  │ BitLocker   │  ✔    │  ✔    │   ✔    │    ✔     │  ✔    │          │         │
-  │ Audits      │       │  ✔    │   ✔    │    ✔     │       │          │         │
-  │ Identity    │       │       │   ✔    │    ✔     │       │    ✔     │         │
-  │ User Mgmt   │       │       │        │    ✔     │       │          │    ✔    │
-  │ AI Chat     │  ✔    │  ✔    │   ✔    │    ✔     │       │          │         │
-  └─────────────┴───────┴───────┴────────┴──────────┴───────┴──────────┴─────────┘
-```
 
 ### Activity Diagram - Ticket Lifecycle
 
@@ -475,8 +515,9 @@ VegaOps follows a **microservices architecture** pattern with the following comp
                               ┌──────────┐          │ CANCELLED                │
                               │   END    │          │ (from any state by admin)│
                               └──────────┘          └──────────────────────────┘
-
+```
   SLA Escalation (runs in parallel):
+
   ┌─────────────────────────────────────────────────────────────┐
   │  Priority │ Response SLA │ Resolution SLA │ Escalation      │
   ├──────────┼──────────────┼────────────────┼─────────────────┤
@@ -486,9 +527,7 @@ VegaOps follows a **microservices architecture** pattern with the following comp
   │ LOW      │   72 hours   │   48 hours     │ Weekly digest   │
   └──────────┴──────────────┴────────────────┴─────────────────┘
 ```
-
 ### Activity Diagram - Identity Operations (AD Account Unlock)
-
 ```
   ┌───────────┐
   │   START   │
@@ -578,9 +617,9 @@ VegaOps follows a **microservices architecture** pattern with the following comp
   │   END    │
   └──────────┘
 ```
-
+```
 ### Class Diagram
-
+```
 ```
 ┌─────────────────────────────────────────────────────────────────────────────────┐
 │                              USER SERVICE                                       │
@@ -638,34 +677,39 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 │  │ + slaResolutionDeadline: DateTime│       │    │ CRITICAL (1h/4h SLA)   │   │
 │  │ + slaResponseBreached: Boolean   │       │    │ HIGH     (8h/16h SLA)  │   │
 │  │ + slaResolutionBreached: Boolean │       │    │ MEDIUM   (24h/24h SLA) │   │
-│  │ + resolvedAt: LocalDateTime      │       │    │ LOW      (72h/48h SLA) │   │
-│  │ + closedAt: LocalDateTime        │       │    └─────────────────────────┘   │
-│  │ + resolution: String             │       │                                  │
-│  │ + escalationLevel: Integer       │       │    ┌─────────────────────────┐   │
-│  │ + satisfactionRating: Integer    │       └───►│ «enum» TicketCategory  │   │
-│  │ + tags: List<String>             │            ├─────────────────────────┤   │
-│  │ + comments: List<TicketComment>──┼──┐         │ HARDWARE               │   │
-│  │ + attachments: List<Attachment> ─┼──┼──┐      │ SOFTWARE               │   │
-│  │ + createdAt: LocalDateTime       │  │  │      │ NETWORK                │   │
-│  │ + updatedAt: LocalDateTime       │  │  │      │ PASSWORD_RESET         │   │
-│  └──────────────────────────────────┘  │  │      │ MFA                    │   │
-│                                        │  │      │ ACCOUNT_ACCESS         │   │
-│              1 ◄───────────── * ───────┘  │      │ SECURITY               │   │
-│                                           │      │ NEW_REQUEST            │   │
-│  ┌──────────────────────────────────┐     │      │ ...                    │   │
-│  │          TicketComment            │     │      └─────────────────────────┘   │
-│  ├──────────────────────────────────┤     │                                    │
-│  │ + id: UUID                       │     │                                    │
-│  │ + ticket: Ticket                 │     │      ┌─────────────────────────┐   │
-│  │ + content: String                │     │      │ «enum» TicketSource    │   │
-│  │ + authorId: String               │     │      ├─────────────────────────┤   │
-│  │ + authorName: String             │     │      │ WEB_PORTAL             │   │
-│  │ + authorRole: String             │     │      │ EMAIL                  │   │
-│  │ + isPublic: Boolean              │     │      │ PHONE                  │   │
-│  │ + parentId: UUID                 │     │      │ CHAT                   │   │
-│  │ + createdAt: LocalDateTime       │     │      │ API                    │   │
-│  └──────────────────────────────────┘     │      │ AUTOMATED              │   │
-│                                           │      └─────────────────────────┘   │
+│  │ + slaResolutionBreached: Boolean │       │    │ LOW      (72h/48h SLA) │   │
+│  │ + resolvedAt: LocalDateTime      │       │    └─────────────────────────┘   │
+│  │ + closedAt: LocalDateTime        │       │                                  │
+│  │ + resolution: String             │       │    ┌─────────────────────────┐   │
+│  │ + escalationLevel: Integer       │       └───►│ «enum» TicketCategory  │   │
+│  │ + satisfactionRating: Integer    │       └───►│ HARDWARE               │   │
+│  │ + tags: List<String>             │            │ SOFTWARE               │   │
+│  │ + comments: List<TicketComment>──┼──┐         │ NETWORK                │   │
+│  │ + attachments: List<Attachment> ─┼──┼──┐      │ PASSWORD_RESET         │   │
+│  │ + createdAt: LocalDateTime       │  │  │      │ MFA                    │   │
+│  │ + updatedAt: LocalDateTime       │  │  │      │ ACCOUNT_ACCESS         │   │
+│  │                                     │  │      │ SECURITY               │   │
+│  │                                     │  │      │ NEW_REQUEST            │   │
+│  │                                     │  │      │ ...                    │   │
+│  └──────────────────────────────────┘  │  │      └─────────────────────────┘   │
+│                                        │  │                                    │
+│              1 ◄───────────── * ───────┘  │                                    │
+│                                           │                                    │
+│  ┌──────────────────────────────────┐      │                                    │
+│  │          TicketComment            │      │                                    │
+│  ├──────────────────────────────────┤      │                                    │
+│  │ + id: UUID                       │      │                                    │
+│  │ + ticket: Ticket                 │      │      ┌─────────────────────────┐   │
+│  │ + content: String                │      │      │ «enum» TicketSource    │   │
+│  │ + authorId: String               │      │      ├─────────────────────────┤   │
+│  │ + authorName: String             │      │      │ WEB_PORTAL             │   │
+│  │ + authorRole: String             │      │      │ EMAIL                  │   │
+│  │ + isPublic: Boolean              │      │      │ PHONE                  │   │
+│  │ + parentId: UUID                 │      │      │ CHAT                   │   │
+│  │ + createdAt: LocalDateTime       │      │      │ API                    │   │
+│  │                                     │      │      │ AUTOMATED              │   │
+│  └──────────────────────────────────┘      │      └─────────────────────────┘   │
+│                                           │                                    │
 │              1 ◄───────────── * ─────────┘                                    │
 │                                                                                │
 │  ┌──────────────────────────────────┐                                          │
@@ -798,7 +842,6 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 │  │ + maxRetries: Integer (default: 3)   │        │ RETRYING                 │  │
 │  │ + errorMessage: String               │        │ CANCELLED                │  │
 │  │ + sentAt: LocalDateTime              │        │ SCHEDULED                │  │
-│  │ + scheduledFor: LocalDateTime        │        └──────────────────────────┘  │
 │  │ + templateName: String               │                                      │
 │  │ + templateData: String (JSON)        │                                      │
 │  │ + createdAt: LocalDateTime           │                                      │
@@ -831,45 +874,55 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 ## Features
 
 ### Identity Management Service (Port 8081)
-- Azure AD account lock/unlock via **Microsoft Graph API** (`accountEnabled` PATCH + immediate re-read verification)
-- Post-operation verification: every lock/unlock returns `verifiedInAzureAd` (boolean) and `azureAdStatus` (`ENABLED`/`DISABLED`) confirming the state directly from Azure AD
-- Standalone `GET /identity/users/{id}/verify-lock-status` — query live Azure AD lock state at any time without triggering an operation
+- **Dual integration**: Azure AD via Microsoft Graph API + On-prem AD via SuperOps RMM PowerShell scripts
+- AD account lock/unlock with post-operation verification (`verifiedInAzureAd`, `azureAdStatus`)
+- Standalone `GET /identity/users/{id}/verify-lock-status` — query live lock state without triggering an operation
 - Secure password reset with temporary password generation and force-change-on-next-login
 - MFA reset: deletes authentication methods or falls back to session revocation
 - Session management: list active sessions, revoke all via Graph `/revokeSignInSessions`
 - Azure AD user creation (full flow: create in AD + register in VegaOps app)
-- Multi-tenant company management: companies mapped to Azure AD security groups
-- User sync from User Service (every 30 min, configurable cron)
+- **Multi-tenant company management**: companies mapped to Azure AD security groups with `adGroupId`
+- **User sync from User Service** (every 30 min, configurable cron) — matches by keycloak_id → email → username
 - Link / unlink VegaOps users to Azure AD accounts (adObjectId, UPN, or email)
+- **SuperOps script execution**: 11 PowerShell scripts for AD and BitLocker operations on Windows Server 2022
+- **PowerShell Webhook fallback**: Direct HTTP calls to VM port 8888 when SuperOps is unavailable
 - Comprehensive audit logging with actor, target, IP, and Azure AD confirmation status
 
 ### Ticket Management Service (Port 8082)
-- Full ticket lifecycle management (CRUD)
+- Full ticket lifecycle management (CRUD) with dedicated Create Ticket page
 - Categories: PASSWORD_RESET, MFA_ISSUES, ACCOUNT_UNLOCK, ACCESS_REQUEST, GENERAL_INQUIRY, HARDWARE, SOFTWARE
 - Priority levels: LOW, MEDIUM, HIGH, CRITICAL
-- Status workflow: OPEN -> IN_PROGRESS -> PENDING -> RESOLVED -> CLOSED (CANCELLED from any state)
+- Status workflow: OPEN → IN_PROGRESS → PENDING → RESOLVED → CLOSED (CANCELLED from any state)
 - Ticket assignment, comment system, and SLA tracking
+- **Compliance management**: File violations against tickets with type, severity, and description
+- **Compliance filter**: Toggle compliance view in ticket table to see violation types instead of status
+- **Satisfaction survey**: Rating prompt on ticket resolution
+- **Audit timeline**: Paginated audit history per ticket with page size dropdown
+- SuperOps ticket sync (bidirectional via `SuperOpsTicketClient`)
 - Kafka event publishing for notifications
 
 ### Audit Service (Port 8083)
 - Dual storage: PostgreSQL for structured data + Elasticsearch for full-text search
 - Advanced search with date range filtering
-- Action types: USER_UNLOCK, PASSWORD_RESET, MFA_RESET, SESSION_TERMINATE, USER_STATUS_CHECK
+- Action types: USER_UNLOCK, AD_ACCOUNT_LOCK, PASSWORD_RESET, MFA_RESET, SESSION_TERMINATE, USER_STATUS_CHECK, COMPLIANCE_VIOLATION, USER_SYNC
 - High-risk action flagging and compliance reporting
 - Configurable retention policies
 - Real-time Elasticsearch indexing
 
 ### Asset Service (Port 8084)
-- IT asset inventory with full lifecycle management
+- IT asset inventory with full lifecycle management (Create, Edit, Detail pages)
+- **Sub-pages**: Active Assets, Inactive Assets, BitLocker Status overview
 - Asset types: DESKTOP, LAPTOP, SERVER, PRINTER, NETWORK_DEVICE, and more
 - Asset statuses: ACTIVE, INACTIVE, MAINTENANCE, RETIRED, LOST, etc.
-- BitLocker key tracking and storage via Microsoft Graph (Device management)
+- **Live metrics via SuperOps**: CPU, memory, disk usage fetched by executing `Get-AssetLiveMetrics.ps1` on the DC
+- **Deep hardware sync**: Detailed CPU, RAM, disk, and GPU info fetched via `portal-hardware` integration
+- BitLocker key tracking and storage
 - Export capabilities: PDF (iText), Excel (Apache POI), CSV (OpenCSV)
 - Kafka event publishing (ASSET_CREATED, ASSET_ASSIGNED, ASSET_UPDATED)
-- Comprehensive search, filtering, and pagination
 
 ### User Service (Port 8085)
 - Complete user lifecycle management with authentication
+- **Source of truth** for user data — synced to Identity Service
 - Multi-factor authentication (TOTP via Google Authenticator with QR code generation)
 - Email verification and password reset flows with configurable expiry
 - OTP-based verification (6-digit codes, 5-minute expiry, max 3 attempts)
@@ -877,11 +930,13 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 - Twilio SMS integration for OTP delivery
 - Redis-based session caching and token management
 - Role-based access control: USER, ADMIN, SUPERADMIN, IT_SUPPORT
+- AD fields: `adUsername`, `adObjectGuid`, `adLinked`, `adDisplayName`, `adDepartment`, `adJobTitle`
 
 ### BitLocker Service (Port 8086)
 - Dedicated BitLocker recovery key management
 - Machine registration and status tracking
-- Recovery key retrieval via Microsoft Graph API (Device management)
+- **SuperOps script execution**: Get-BitLockerStatus, Get-BitLockerRecoveryKey, Enable-BitLocker, Disable-BitLocker
+- Recovery key retrieval via SuperOps PowerShell scripts on Windows Server 2022
 - BitLocker operation audit trail
 - Statistics and compliance reporting
 
@@ -898,30 +953,105 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 ### Notification Service (Port 8089)
 - Centralized multi-channel notification hub
 - Channels: Email (SMTP/MailDev), SMS (Twilio), Push (Firebase stub), In-App
-- Kafka consumer for 8 event topics: notification-events, user-events, ticket-events, identity-events, asset-events, audit-events, email-notifications, sms-notifications
+- Kafka consumer for 8 event topics
 - Automatic retry mechanism (max 3 attempts, 5-minute intervals)
-- Thymeleaf HTML email templates (welcome, account-unlocked, ticket lifecycle, etc.)
+- Thymeleaf HTML email templates
 - PostgreSQL persistence for notification audit trail
 
 ### Frontend (Port 3000)
 - Modern React 18.2 SPA built with Vite
-- Material-Tailwind + Tailwind CSS 3.3 with dark mode support
+- Material-Tailwind + Tailwind CSS 3.3 with dark mode support (ThemeContext)
 - Keycloak, Google OAuth, and Microsoft Azure AD authentication
-- Real-time WebSocket notifications with reconnection
+- Real-time WebSocket notifications with reconnection and exponential backoff
 - Full-featured VegaBot AI chat widget with file attachments and export
-- Dashboard with Recharts and ApexCharts visualizations
-- Role-based page access (USER, ADMIN, SUPERADMIN, IT_SUPPORT)
-- Pages: Dashboard, Identity, Assets, Tickets, Users, Audits, BitLocker, Profile, Notifications
+- **Dashboard with live data**: Recharts and ApexCharts visualizations wired to real backend stats
+- **Pages**: Dashboard, Identity, Assets (Active/Inactive/BitLocker Status/Create/Edit/Detail), Tickets (Create, Compliance), Users (Detail), My Device, Companies, Audits, BitLocker, Profile, Notifications
+- **Identity actions**: Unlock Account, Lock Account, Reset Password, Reset MFA, Sync AD, Link/Unlink AD
+- **Ticket compliance**: File/View/Edit/Delete compliance violations per ticket with violation type filter
+- **Satisfaction survey**: Dialog on ticket resolution with rating system
+- **Paginated audit timeline** in ticket detail with page size dropdown
+- **Smooth Framer Motion animations** on dialogs and page transitions
+- **Company Switcher** and **Client Switcher** context providers for multi-tenant support
+- **Add User Wizard** for multi-step admin user creation
+- **Custom hooks**: `useDashboardData`, `useUsers`, `useAssets`, `useAssetMonitor`, `useNotifications`
 
-### Infrastructure Services
-- **Service Discovery**: Automatic registration and health monitoring (Eureka 8761)
-- **API Gateway**: Single entry point with circuit breakers for all services (Port 8080)
-- **Centralized Configuration**: Dynamic configuration without restarts (Config Server 8888)
-- **OAuth 2.0 Security**: Token-based authentication via Keycloak (Port 8180)
-- **Event Messaging**: Kafka for event-driven architecture (Port 9092)
-- **Caching**: Redis for session and data caching (Port 6379)
-- **Search**: Elasticsearch with Kibana for audit log indexing and visualization
-- **Dev Tools**: MailDev (email testing), PgAdmin (DB management), Redis Commander (cache UI)
+---
+
+## SuperOps RMM Integration
+
+### Overview
+VegaOps integrates with [SuperOps.ai](https://superops.ai) RMM platform to execute PowerShell scripts on a Windows Server 2022 domain controller for on-premise Active Directory and BitLocker operations.
+
+### How It Works
+1. VegaOps backend sends a GraphQL mutation (`runScriptOnAsset`) to the SuperOps API
+2. SuperOps executes the specified PowerShell script on the target DC asset
+3. VegaOps polls for the script execution result
+4. Results are parsed and returned to the frontend
+
+### SuperOps GraphQL API
+```graphql
+mutation RunScript($args: JSON!) {
+    runScriptOnAsset(input: {
+        scriptId: "3652397954917982208",
+        assetId: "6046864717111779328",
+        scriptArguments: $args
+    }) {
+        actionConfigId
+    }
+}
+```
+
+### PowerShell Scripts
+
+All scripts are located in `scripts/superops/`:
+
+| Script | Purpose | Arguments |
+|--------|---------|-----------|
+| `Lock-ADAccount.ps1` | Lock an AD user account | `Username` |
+| `Unlock-ADAccount.ps1` | Unlock an AD user account | `Username` |
+| `Get-ADUserStatus.ps1` | Get AD user account status | `Username` |
+| `Reset-ADPassword.ps1` | Reset AD user password | `Username`, `NewPassword` |
+| `Create-ADUser.ps1` | Create a new AD user | `Username`, `FirstName`, `LastName`, `Email`, `Password` |
+| `Sync-ADUser.ps1` | Sync AD user attributes | `Username` |
+| `Get-BitLockerRecoveryKey.ps1` | Retrieve BitLocker recovery key | `ComputerName` |
+| `Get-BitLockerStatus.ps1` | Get BitLocker encryption status | `ComputerName` |
+| `Enable-BitLocker.ps1` | Enable BitLocker | `ComputerName` |
+| `Disable-BitLocker.ps1` | Disable BitLocker | `ComputerName` |
+| `Get-AssetLiveMetrics.ps1` | Get live CPU/memory/disk metrics | (none) |
+
+### PowerShell Webhook Fallback
+A PowerShell HTTP server runs on the Windows Server VM (port 8888) as a fallback:
+
+```
+GET  http://<vm-ip>:8888/api/health        → Health check
+POST http://<vm-ip>:8888/ad/status         → Get AD user status
+POST http://<vm-ip>:8888/ad/unlock         → Unlock AD account
+POST http://<vm-ip>:8888/ad/lock           → Lock AD account
+POST http://<vm-ip>:8888/ad/reset-password → Reset AD password
+```
+
+### Windows Server VM Setup
+1. Windows Server 2022 with Active Directory Domain Services (AD DS)
+2. SuperOps agent installed and registered
+3. PowerShell Webhook server running: `powershell -ExecutionPolicy Bypass -File PowerShellWebServer.ps1 -Port 8888`
+4. Firewall rules: Port 389 (LDAP), Port 8888 (Webhook), Port 5985/5986 (WinRM)
+
+---
+
+## SuperOps Portal Hardware Sync
+
+VegaOps integrates with the SuperOps RMM portal to pull rich hardware data (CPU, RAM, disks, GPU, BIOS) that is not available through the public GraphQL API.
+
+### Automated Pipeline
+1. **Chrome Extension**: A custom extension runs in the administrator's browser, monitoring the SuperOps portal session.
+2. **Auto-Renewal**: When the session expires, the extension reloads a background tab to silently re-authenticate via Microsoft SSO.
+3. **Cookie Sync**: The extension pushes the fresh session cookies to the local `portal-hardware` service.
+4. **Data Fetch**: The `portal-hardware` service uses these cookies to query the internal SuperOps API.
+5. **Asset Sync**: Once the session is valid, the Asset Service is automatically triggered to sync hardware data for all assets.
+
+This ensures that hardware specifications are always up-to-date without manual intervention or copying of cookies.
+
+---
 
 ## Technology Stack
 
@@ -949,7 +1079,8 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 | CSV Export | OpenCSV | 5.7.1 |
 | QR Codes | ZXing | 3.5.2 |
 | SMS | Twilio SDK | 8.31.1 |
-| Azure | Azure SDK | 1.45.1 |
+| Azure | Azure SDK / MSAL4J | 1.45.1 |
+| RMM | SuperOps.ai GraphQL API | - |
 | Build Tool | Maven | 3.8+ |
 
 ### Frontend
@@ -966,889 +1097,197 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 | Auth (Microsoft) | @azure/msal-react | 2.0.10 |
 | Auth (Google) | @react-oauth/google | 0.12.1 |
 | PDF Generation | jsPDF + AutoTable | 4.0 / 5.0.7 |
-| Notifications | React Hot Toast + React Toastify | - |
 
 ### Infrastructure
 | Category | Technology | Version |
 |----------|-----------|---------|
 | Containers | Docker + Docker Compose | 24.0 |
 | Orchestration | Kubernetes / Minikube | 1.28 / 1.32 |
+| RMM Platform | SuperOps.ai | - |
+| DC OS | Windows Server 2022 | - |
 | Visualization | Kibana | 8.11 |
 | DB Admin | PgAdmin | Latest |
 | Cache Admin | Redis Commander | Latest |
-| ES Admin | Elasticsearch Head | 6 |
 | Email Testing | MailDev | Latest |
+| Tunneling | ngrok | Latest |
+
+---
 
 ## Microservices
 
 ### 1. VegaOps-Discovery (Service Registry)
-**Port**: 8761
-**Purpose**: Netflix Eureka Server for service registration and discovery
-
-**Endpoints**:
-- Dashboard: `http://localhost:8761`
-- Health: `http://localhost:8761/actuator/health`
-
----
+**Port**: 8761 — Netflix Eureka Server for service registration and discovery
 
 ### 2. VegaOps-ConfigServer (Configuration Management)
-**Port**: 8888
-**Purpose**: Centralized configuration management for all microservices
-
-**Configuration Files**:
-```
-VegaOps-ConfigServer/src/main/resources/config/
-├── application.yml                    # Common config for all services
-├── vegaops-gateway.yml               # Gateway routing and circuit breakers
-├── vegaops-identity-service.yml      # Identity service configuration
-├── vegaops-ticket-service.yml        # Ticket service configuration
-├── vegaops-audit-service.yml         # Audit service configuration
-├── vegaops-asset-service.yml         # Asset service configuration
-└── vegaops-user-service.yml          # User service configuration
-```
-
-**Endpoints**:
-- Config: `http://localhost:8888/{service-name}/{profile}`
-- Health: `http://localhost:8888/actuator/health`
-
----
+**Port**: 8888 — Centralized configuration for all microservices
 
 ### 3. VegaOps-Gateway (API Gateway)
-**Port**: 8080
-**Purpose**: Single entry point for all client requests
-
-**Routing Rules**:
+**Port**: 8080 — Single entry point with JWT validation and circuit breakers
 
 | Path Pattern | Target Service |
 |-------------|---------------|
 | `/identity/**` | Identity Service (8081) |
-| `/tickets/**`, `/superops/tickets/**` | Ticket Service (8082) |
-| `/audit/**`, `/auditservice/**` | Audit Service (8083) |
+| `/tickets/**` | Ticket Service (8082) |
+| `/audit/**` | Audit Service (8083) |
 | `/assets/**`, `/superops/**` | Asset Service (8084) |
-| `/bitlocker/**` | Asset Service (8084) via rewrite |
 | `/auth/**`, `/users/**`, `/uploads/**` | User Service (8085) |
+| `/bitlocker/**` | BitLocker Service (8086) |
 | `/ai/**` | AI Service (8087) |
 | `/notifications/**` | Notification Service (8089) |
 
-**Circuit Breaker Configuration**:
-- Sliding window size: 10 calls
-- Minimum calls: 5
-- Failure rate threshold: 50%
-- Wait duration in open state: 10s
-- Timeout: 10s
-
-**CORS Origins**: `localhost:3000`, `localhost:4200`, `vegaops.company.local`
-
----
-
 ### 4. VegaOps-Identity-Service (Core Service)
-**Port**: 8081
-**Purpose**: User identity and access management operations
-
-**API Endpoints**:
-- `GET /api/v1/identity/users/{userIdentifier}/status` - Get user account status
-- `POST /api/v1/identity/users/unlock` - Unlock AD account
-- `POST /api/v1/identity/users/password/reset` - Reset user password
-- `POST /api/v1/identity/users/mfa/reset` - Reset user MFA
-- `GET /api/v1/identity/users/{userIdentifier}/sessions` - Get active sessions
-- `POST /api/v1/identity/users/{userIdentifier}/sessions/terminate` - Terminate all sessions
-
-**Integrations**: Microsoft Graph API, SuperOps RMM (PowerShell script execution on domain controllers)
-
-**Database**: `vegaops_identity`
-
-**Swagger UI**: `http://localhost:8081/swagger-ui.html`
-
----
+**Port**: 8081 — User identity operations with MS Graph + SuperOps + PowerShell Webhook + LDAP
 
 ### 5. VegaOps-Ticket-Service (Helpdesk)
-**Port**: 8082
-**Purpose**: IT helpdesk ticket management and tracking
-
-**API Endpoints**:
-- `POST /api/v1/tickets` - Create a new ticket
-- `GET /api/v1/tickets` - List all tickets (paginated)
-- `GET /api/v1/tickets/{ticketId}` - Get ticket details
-- `PUT /api/v1/tickets/{ticketId}` - Update ticket information
-- `DELETE /api/v1/tickets/{ticketId}` - Delete a ticket
-- `POST /api/v1/tickets/{ticketId}/assign` - Assign ticket to technician
-- `PUT /api/v1/tickets/{ticketId}/status` - Update ticket status
-- `POST /api/v1/tickets/{ticketId}/comments` - Add a comment
-
-**Ticket Categories**: PASSWORD_RESET, MFA_ISSUES, ACCOUNT_UNLOCK, ACCESS_REQUEST, GENERAL_INQUIRY, HARDWARE, SOFTWARE
-
-**Ticket Statuses**: OPEN -> IN_PROGRESS -> PENDING -> RESOLVED -> CLOSED (CANCELLED from any state)
-
-**Priority Levels**: LOW, MEDIUM, HIGH, CRITICAL
-
-**Database**: `vegaops_ticket`
-
-**Swagger UI**: `http://localhost:8082/swagger-ui.html`
-
----
+**Port**: 8082 — Ticket management, compliance, SLA, SuperOps ticket sync
 
 ### 6. VegaOps-Audit-Service (Compliance & Logging)
-**Port**: 8083
-**Purpose**: Comprehensive audit logging and compliance reporting
-
-**API Endpoints**:
-- `GET /api/v1/audit/logs` - Search audit logs (with filters)
-- `GET /api/v1/audit/logs/{logId}` - Get specific audit log
-- `POST /auditservice/createaudit` - Create audit entry (internal)
-- `GET /api/v1/audit/search` - Advanced Elasticsearch search
-- `GET /api/v1/audit/reports/compliance` - Generate compliance report
-
-**Action Types**: USER_UNLOCK, PASSWORD_RESET, MFA_RESET, SESSION_TERMINATE, USER_STATUS_CHECK
-
-**Storage**: PostgreSQL (`vegaops_audit`) + Elasticsearch (`audit-logs` index)
-
-**Swagger UI**: `http://localhost:8083/swagger-ui.html`
-
----
+**Port**: 8083 — PostgreSQL + Elasticsearch dual storage, compliance reporting
 
 ### 7. VegaOps-Asset-Service (IT Asset Management)
-**Port**: 8084
-**Purpose**: IT asset inventory, classification, and lifecycle tracking
-
-**Key Components**:
-- `AssetController` - CRUD operations, search, filtering, pagination
-- `AssetStatsController` - Asset statistics and analytics
-- `BitlockerController` - BitLocker key management
-- `SuperOpsController` - SuperOps API integration endpoints
-
-**Entities**:
-- `Asset` - Main entity with indexes on tag, hostname, serial, type, status, assigned user, department, location
-- `BitlockerKey` - BitLocker recovery key storage
-- `StorageDevice` - Storage device specifications
-- `AssetHistory` - Audit trail of asset changes
-
-**Asset Types**: DESKTOP, LAPTOP, SERVER, PRINTER, NETWORK_DEVICE, etc.
-
-**Asset Statuses**: ACTIVE, INACTIVE, MAINTENANCE, RETIRED, LOST, etc.
-
-**Features**:
-- SuperOps integration for remote asset discovery
-- Export to PDF, Excel, and CSV
-- Kafka event publishing (ASSET_CREATED, ASSET_ASSIGNED, ASSET_UPDATED)
-
-**Database**: `vegaops_asset`
-
-**Swagger UI**: `http://localhost:8084/swagger-ui.html`
-
----
+**Port**: 8084 — Asset inventory, live metrics, BitLocker keys, export (PDF/Excel/CSV)
 
 ### 8. VegaOps-User-Service (User Management & Authentication)
-**Port**: 8085
-**Purpose**: Complete user lifecycle management with authentication, MFA, and verification
-
-**Controllers**:
-- `AuthController` - Login, register, password reset, email verification
-- `UserController` - User CRUD, profile management
-- `MfaController` - MFA setup/verification (TOTP via Google Authenticator)
-- `DashboardController` - User dashboard statistics
-- `UserStatsController` - User analytics
-
-**Features**:
-- TOTP-based MFA with QR code generation (ZXing library)
-- Email verification (24-hour expiry)
-- Password reset links (1-hour expiry)
-- OTP verification (6-digit codes, 5-minute expiry, max 3 attempts)
-- Keycloak admin client for user provisioning
-- Twilio SMS integration for OTP delivery
-- Redis-based session and token caching (30-minute timeout)
-- Thymeleaf HTML email templates
-
-**Roles**: USER, ADMIN, SUPERADMIN, IT_SUPPORT
-
-**Database**: `vegaops_users`
-
-**Swagger UI**: `http://localhost:8085/swagger-ui.html`
-
----
+**Port**: 8085 — Auth, MFA (TOTP), email verification, Keycloak, Twilio SMS, Redis
 
 ### 9. VegaOps-Bitlocker-Service (Encryption Management)
-**Port**: 8086
-**Purpose**: Dedicated BitLocker key management and monitoring
-
-**Controllers**:
-- `BitLockerController` - REST endpoints for BitLocker operations
-- `BitLockerMachineController` - Machine registration and management
-- `BitLockerStatsController` - Analytics and statistics
-
-**Features**:
-- Machine registration and BitLocker status tracking
-- Recovery key retrieval via SuperOps PowerShell scripts
-- Comprehensive audit logging of BitLocker operations
-- Statistics and compliance reporting
-
-**Database**: `vegaops_bitlocker`
-
-**Swagger UI**: `http://localhost:8086/swagger-ui.html`
-
----
+**Port**: 8086 — BitLocker key management via SuperOps PowerShell scripts
 
 ### 10. VegaOps-AI-Service (VegaBot Assistant)
-**Port**: 8087
-**Purpose**: Intelligent AI chatbot for IT operations support
-
-**AI Provider Configuration**:
-
-| Provider | Model | Notes |
-|----------|-------|-------|
-| OpenRouter (default) | nvidia/nemotron-3-nano-30b-a3b:free | Free tier, rate limited |
-| OpenAI | gpt-4o-mini | Paid, higher quality |
-| Anthropic | claude-3-sonnet-20240229 | Paid, higher quality |
-
-**Communication**:
-- REST API: `POST /ai/chat` - Send message
-- REST API: `POST /ai/chat/with-attachment` - Message with file
-- REST API: `GET /ai/chat/history` - Fetch chat history
-- REST API: `POST /ai/chat/export` - Export conversation
-- WebSocket: Real-time bidirectional messaging with typing indicators
-
-**WebSocket Protocol**:
-```json
-{ "type": "connected", "sessionId": "..." }
-{ "type": "typing", "status": true }
-{ "type": "message", "response": "...", "provider": "openrouter", "model": "..." }
-{ "type": "error", "message": "..." }
-```
-
-**Features**:
-- Context-aware FAQ knowledge base (similarity threshold: 0.75)
-- Conversation history persistence
-- File attachments (50MB max, 6+ file types)
-- Export conversations to PDF/Excel
-- Ticket auto-resolution assistant (requires confirmation)
-- 30-minute session timeout, max 50 conversations per session
-
-**Database**: `vegaops_ai`
-
-**Swagger UI**: `http://localhost:8087/swagger-ui.html`
-
----
+**Port**: 8087 — AI chatbot (OpenRouter/OpenAI/Anthropic), WebSocket, file attachments
 
 ### 11. VegaOps-Notification-Service (Multi-Channel Notifications)
-**Port**: 8089
-**Purpose**: Centralized notification hub for all platform events
+**Port**: 8089 — Email, SMS, Push, In-App via Kafka consumers (8 topics)
 
-**Channels**:
-- Email (via SMTP / MailDev for development)
-- SMS (Twilio - conditional, enabled via `twilio.enabled=true`)
-- Push Notifications (Firebase - stub, enabled via `firebase.enabled`)
-- In-App Notifications
+### 12. Portal Hardware (Node.js Service)
+**Port**: 3099 — Proxy for SuperOps portal internal API (hardware details) using session cookies synced via Chrome extension.
 
-**Kafka Topics Consumed**:
-1. `notification-events` - General notifications
-2. `user-events` - Registration, password reset
-3. `ticket-events` - Ticket lifecycle events
-4. `identity-events` - AD operations
-5. `asset-events` - Asset creation/assignment
-6. `audit-events` - Audit trail events
-7. `email-notifications` - Direct email requests
-8. `sms-notifications` - Direct SMS requests
-
-**Email Templates** (Thymeleaf): welcome, account-unlocked, ticket-created, ticket-assigned, ticket-updated, ticket-resolved, comment-added
-
-**Features**:
-- Automatic retry (max 3 attempts, 5-minute intervals)
-- Scheduled notification processing
-- PostgreSQL persistence for audit trail
-- Redis caching
-
-**Database**: `vegaops_notification`
+### 13. SuperOps Agent (Node.js Service)
+**Port**: N/A (runs as agent) — Polls SuperOps for ticket changes and pushes webhook events to VegaOps.
 
 ---
 
 ## Frontend
 
-### Overview
-The VegaOps frontend is a React 18 single-page application built with Vite 4.5 and styled with Material-Tailwind + Tailwind CSS 3.3. It runs on port 3000 and communicates with the backend through the API Gateway (port 8080).
-
-### Tech Stack
-- **React 18.2** with hooks and Context API for state management
-- **Vite 4.5** for fast development and builds
-- **Material-Tailwind 2.1.4** + **Tailwind CSS 3.3** with dark mode support
-- **React Router 6.17** for client-side routing
-- **Axios 1.13** with automatic token injection and refresh interceptors
-- **Framer Motion 10.18** for animations
-- **Recharts 2.15** + **ApexCharts 3.44** for data visualization
-- **Heroicons 2.0** for icons, FontAwesome 6.2 via CDN
-- **Fonts**: Inter (body) + Space Grotesk (headings) from Google Fonts
-
-### Authentication
-- Email/password login with "Remember Me" (localStorage vs sessionStorage)
-- Google OAuth via `@react-oauth/google`
-- Microsoft Azure AD via `@azure/msal-react`
-- MFA flow: detects MFA requirement, prompts for TOTP code or backup code
-- Automatic token refresh on 401 with request queuing
-- Protected routes with role-based access control
-
-### Pages
-
-| Page | Roles | Description |
-|------|-------|-------------|
-| Dashboard (Home) | All roles | KPIs, charts, recent activity, quick actions |
-| Identity | ADMIN, SUPERADMIN | AD unlock, password reset, MFA reset, sessions |
-| Assets | All roles | Asset inventory, search, filtering |
-| Tickets | All roles | Helpdesk tickets, comments, assignment, SLA |
-| Users | SUPERADMIN only | User management, role assignment |
-| Audits | ADMIN, SUPERADMIN, IT_SUPPORT | Audit log viewer, Elasticsearch search |
-| BitLocker | All roles | Recovery key management, device status |
-| Profile | All roles (hidden from nav) | Account settings, MFA enrollment, photo upload |
-| Notifications | All roles | Notification center |
-
-### Key Components
-- **VegaBot AI Chat Widget** - Floating chat with maximize mode, file attachments, chat history sidebar, code highlighting, export functionality
-- **Notification System** - WebSocket-based real-time notifications with bell icon, dropdown, toast alerts, and auto-reconnect with exponential backoff
-- **Sidebar Navigation** - Collapsible with role-based menu items
-- **Dashboard Navbar** - User menu, notifications, theme toggle
-- **Theme Configurator** - Dark/light mode toggle
-
 ### Project Structure
 ```
 vegaops-frontend/
-├── index.html                     # Entry HTML with Inter + Space Grotesk fonts
-├── package.json                   # v2.1.0, React 18.2, Vite 4.5
-├── vite.config.js                 # Dev server on 0.0.0.0:3000, @ alias
-├── tailwind.config.cjs            # Material-Tailwind + custom theme
-├── .env                           # API URL, social login credentials
+├── package.json                   # React 18.2, Vite 4.5
+├── vite.config.js                 # Dev server on 0.0.0.0:3000
 └── src/
-    ├── main.jsx                   # Entry point with providers
-    ├── App.jsx                    # Root routing component
+    ├── main.jsx                   # Providers: Auth, Notification, Theme, Company
     ├── routes.jsx                 # Route definitions with role guards
-    ├── config/
-    │   └── msalConfig.js          # Azure AD configuration
     ├── contexts/
     │   ├── AuthContext.jsx         # Auth state, login/logout, MFA, social login
-    │   ├── NotificationContext.jsx # WebSocket notifications, activity log
-    │   └── ConfigContext.jsx       # UI configuration
-    ├── services/                   # API service layer (14 modules)
-    │   ├── api.js                 # Axios instance with interceptors
-    │   ├── authService.js         # Auth endpoints
-    │   ├── userService.js         # User management
-    │   ├── ticketService.js       # Ticket operations
-    │   ├── assetService.js        # Asset management
-    │   ├── identityService.js     # Identity operations
-    │   ├── bitlockerService.js    # BitLocker management
-    │   ├── auditService.js        # Audit log operations
-    │   ├── mfaService.js          # MFA/2FA operations
-    │   ├── notificationService.js # Notification endpoints
-    │   ├── aiChatService.js       # VegaBot AI chat integration
-    │   ├── dashboardService.js    # Dashboard metrics
-    │   ├── commentService.js      # Ticket comments
-    │   └── slaService.js          # SLA management
-    ├── pages/
-    │   ├── auth/                  # sign-in, sign-up, forgot/reset password, verify
-    │   └── dashboard/             # home, identity, assets, tickets, users, audits, etc.
-    ├── components/                # ProtectedRoute, notifications, tickets, MFA modals
-    ├── widgets/                   # cards, charts, layout (sidenav, navbar, ai-chat-widget)
-    ├── hooks/                     # useDashboardData, useNotifications, useUsers
-    └── styles/                    # tailwind.css, auth.css
+    │   ├── NotificationContext.jsx # WebSocket notifications
+    │   ├── ThemeContext.jsx        # Dark/light mode
+    │   ├── CompanyContext.jsx      # Multi-tenant company state
+    │   └── ClientContext.jsx       # Client switching
+    ├── hooks/
+    │   ├── useDashboardData.js    # Dashboard KPI and chart data
+    │   ├── useUsers.js            # User management
+    │   ├── useAssets.js           # Asset management
+    │   └── useAssetMonitor.js     # Live asset metrics monitoring
+    ├── services/                   # API service layer
+    │   ├── api.js, identityService.js, ticketService.js, userService.js
+    │   ├── auditService.js, dashboardService.js, mfaService.js
+    │   ├── adUserService.js, companyService.js, slaService.js
+    │   └── notificationService.js
+    ├── pages/dashboard/
+    │   ├── home.jsx               # Live charts and KPIs (30s auto-refresh)
+    │   ├── identity.jsx           # AD operations with action dialogs
+    │   ├── tickets.jsx            # Ticket list + compliance filter + navigate to create/compliance
+    │   ├── ticket-create.jsx      # Standalone ticket creation (SuperOps fields)
+    │   ├── ticket-compliance.jsx  # Compliance violations + file-compliance form (dedicated page)
+    │   ├── users.jsx, user-detail.jsx, companies.jsx
+    │   ├── my-device.jsx          # Personal device dashboard
+    │   ├── assets.jsx             # Unified asset page with filterTab (all/active/inactive/bitlocker)
+    │   ├── asset-create.jsx, asset-detail.jsx, asset-edit.jsx
+    │   ├── audits.jsx, bitlocker.jsx, profile.jsx, notifications.jsx
+    │   └── ...
+    ├── components/admin/
+    │   ├── IdentityDialogs.jsx    # Lock/unlock/reset/MFA dialogs
+    │   └── AddUserWizard.jsx      # Multi-step user creation
+    └── widgets/layout/
+        ├── sidenav.jsx, dashboard-navbar.jsx
+        └── ai-chat-widget.jsx     # VegaBot floating chat
 ```
 
 ---
 
 ## Prerequisites
 
-### Required Software
-- **Java 17** or higher
-- **Maven 3.8+**
-- **Node.js 20+** and **npm** (for frontend)
-- **Docker Desktop** (includes Docker Compose)
-- **Git**
-
-### For Kubernetes Deployment
-- **Minikube 1.32+**
-- **kubectl**
-
-### Optional Tools
-- **IntelliJ IDEA** or **VS Code** with Java extensions
-- **Postman** or similar API testing tool
-- **Lens** or **k9s** for Kubernetes cluster management
-
-### External Services (for Production)
-- **Microsoft Azure AD** - Tenant ID, Client ID, Client Secret
-- **SuperOps RMM** - API Key, Organization ID, DC Asset ID
-- **Twilio** - Account SID, Auth Token, Phone Number (for SMS)
+- **Java 17+**, **Maven 3.8+**, **Node.js 20+**, **Docker Desktop**, **Git**
+- **Windows Server 2022 VM** with AD DS (for SuperOps integration)
+- **SuperOps.ai account** with API key
+- Optional: **Minikube 1.32+** for K8s deployment
 
 ## Installation & Setup
 
-### 1. Clone the Repository
+### 1. Clone & Build
 ```bash
 git clone https://github.com/your-org/VegaOps.git
 cd VegaOps
-```
-
-### 2. Build All Microservices
-```bash
-# Clean and build all modules
 mvn clean install -DskipTests
-
-# Or build specific services
-mvn clean package -pl VegaOps-Identity-Service,VegaOps-User-Service,VegaOps-Asset-Service -DskipTests
 ```
 
-### 3. Start Infrastructure with Docker Compose
+### 2. Start with Docker Compose
 ```bash
-# Start all services (infrastructure + applications)
-docker-compose up -d
-
-# Start only infrastructure (for local development)
-docker-compose up -d postgres keycloak maildev redis zookeeper kafka elasticsearch kibana
-
-# View logs
-docker-compose logs -f
-
-# View logs for specific service
-docker-compose logs -f identity-service
-
-# Check service status
-docker-compose ps
-
-# Stop all services
-docker-compose down
-
-# Stop and remove volumes (clean start)
-docker-compose down -v
+docker-compose up -d                    # Start all
+docker-compose up -d --build identity-service asset-service  # Rebuild specific
+docker-compose logs -f identity-service # View logs
 ```
 
-### 4. Start Frontend
+### 3. Start Frontend
 ```bash
-cd vegaops-frontend
-npm install
-npm run dev
-# Frontend runs at http://localhost:3000
+cd vegaops-frontend && npm install && npm run dev
 ```
 
-### Docker Compose Services Overview
-
-| Service | Port | Description |
-|---------|------|-------------|
-| `postgres` | 5432 | PostgreSQL 16 database |
-| `keycloak` | 8180 | Identity and Access Management |
-| `maildev` | 1080, 1025 | Email testing (Web UI, SMTP) |
-| `redis` | 6379 | Redis 7 caching layer |
-| `redis-commander` | 8079 | Redis web UI |
-| `zookeeper` | 2181 | Kafka coordination |
-| `kafka` | 9092 | Confluent Kafka 7.5 message broker |
-| `elasticsearch` | 9200 | Elasticsearch 8.11 search engine |
-| `kibana` | 5601 | Elasticsearch visualization UI |
-| `elasticsearch-head` | 9100 | Elasticsearch admin UI |
-| `pgadmin` | 5050 | PostgreSQL web admin |
-| `discovery` | 8761 | Eureka Service Registry |
-| `config` | 8888 | Config Server |
-| `gateway` | 8080 | API Gateway |
-| `identity-service` | 8081 | Identity Management |
-| `ticket-service` | 8082 | Ticket Management |
-| `audit-service` | 8083 | Audit & Compliance |
-| `asset-service` | 8084 | IT Asset Management |
-| `user-service` | 8085 | User Management & Auth |
-| `bitlocker-service` | 8086 | BitLocker Key Management |
-| `ai-service` | 8087 | VegaBot AI Assistant |
-| `notification-service` | 8089 | Multi-Channel Notifications |
-
-### 5. Verify Services are Running
-
-**Service Registry (Eureka)**: `http://localhost:8761`
-
-**Keycloak Admin**: `http://localhost:8180` (login: `vegaadmin` / `vegaOPS@159`)
-
-**Frontend**: `http://localhost:3000`
-
-**API Gateway Health**: `curl http://localhost:8080/actuator/health`
-
-**MailDev (Email Testing)**: `http://localhost:1080`
-
-**Kibana**: `http://localhost:5601`
-
-**PgAdmin**: `http://localhost:5050`
-
-**Redis Commander**: `http://localhost:8079`
-
-### 6. Database Access
-
-**PostgreSQL Connection**:
-- Host: `localhost`
-- Port: `5432`
-- Username: `vegaops`
-- Password: `vegaOPS@159`
-
-**Databases**:
-
-| Database | Service |
-|----------|---------|
-| `keycloak` | Keycloak IAM data |
-| `vegaops_identity` | Identity service |
-| `vegaops_ticket` | Ticket service |
-| `vegaops_audit` | Audit service |
-| `vegaops_asset` | Asset service |
-| `vegaops_users` | User service |
-| `vegaops_bitlocker` | BitLocker service |
-| `vegaops_ai` | AI service |
-| `vegaops_notification` | Notification service |
+### 4. Verify
+- Eureka: http://localhost:8761
+- Frontend: http://localhost:3000
+- Keycloak: http://localhost:8180 (`vegaadmin` / `vegaOPS@159`)
+- Gateway Health: `curl http://localhost:8080/actuator/health`
 
 ## Configuration
 
-### Environment Variables
+Key environment variables in `docker-compose.yml`:
 
-All services are configured via environment variables in `docker-compose.yml`. Key variables per service:
-
-**Common**: `EUREKA_URL`, `CONFIG_URL`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD`, `KEYCLOAK_URL`, `KEYCLOAK_REALM`
-
-**Identity Service**: `MSGRAPH_ENABLED`, `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `SUPEROPS_ENABLED`, `SUPEROPS_API_KEY`, `SUPEROPS_SUBDOMAIN`, `SUPEROPS_DC_ASSET_ID`
-
-**User Service**: `REDIS_HOST`, `REDIS_PORT`, `MAIL_HOST`, `MAIL_PORT`, `APP_BASE_URL`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `IDENTITY_SERVICE_URL`
-
-**AI Service**: `AI_PROVIDER`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `REDIS_HOST`, `KAFKA_SERVERS`
-
-**Notification Service**: `KAFKA_SERVERS`, `REDIS_HOST`, `MAIL_HOST`, `TWILIO_ENABLED`, `FIREBASE_ENABLED`
-
-**Frontend (.env)**: `VITE_API_URL`, `VITE_PORT`, `VITE_GOOGLE_CLIENT_ID`, `VITE_MICROSOFT_CLIENT_ID`
-
-## API Documentation
-
-### Swagger UI
-
-| Service | Direct Access | Via Gateway |
-|---------|---------------|-------------|
-| Identity Service | http://localhost:8081/swagger-ui.html | http://localhost:8080/identity/swagger-ui.html |
-| Ticket Service | http://localhost:8082/swagger-ui.html | http://localhost:8080/tickets/swagger-ui.html |
-| Audit Service | http://localhost:8083/swagger-ui.html | http://localhost:8080/audit/swagger-ui.html |
-| Asset Service | http://localhost:8084/swagger-ui.html | http://localhost:8080/assets/swagger-ui.html |
-| User Service | http://localhost:8085/swagger-ui.html | http://localhost:8080/user-service/swagger-ui.html |
-| BitLocker Service | http://localhost:8086/swagger-ui.html | - |
-| AI Service | http://localhost:8087/swagger-ui.html | http://localhost:8080/ai/swagger-ui.html |
-
-### Sample API Requests
-
-**Unlock User Account**
-```bash
-curl -X POST "http://localhost:8080/identity/api/v1/identity/users/unlock" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer {token}" \
-  -d '{"userIdentifier": "john.doe@company.com", "reason": "User locked out", "ticketNumber": "INC-12345"}'
-```
-
-**Create Ticket**
-```bash
-curl -X POST "http://localhost:8080/tickets/api/v1/tickets" \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer {token}" \
-  -d '{"title": "Password Reset Request", "description": "User needs password reset", "category": "PASSWORD_RESET", "priority": "HIGH"}'
-```
-
-**Chat with VegaBot**
-```bash
-curl -X POST "http://localhost:8087/ai/chat" \
-  -H "Content-Type: application/json" \
-  -d '{"message": "What is BitLocker?", "sessionId": "test-123"}'
-```
-
-**Search Audit Logs**
-```bash
-curl -X GET "http://localhost:8080/audit/api/v1/audit/logs?startDate=2026-01-01&endDate=2026-02-10" \
-  -H "Authorization: Bearer {token}"
-```
+| Variable | Service | Description |
+|----------|---------|-------------|
+| `AZURE_TENANT_ID` | Identity | Azure AD tenant |
+| `AZURE_CLIENT_ID` | Identity | Azure app client ID |
+| `AZURE_CLIENT_SECRET` | Identity | Azure app secret |
+| `SUPEROPS_API_KEY` | Identity, Asset, BitLocker | SuperOps API key |
+| `SUPEROPS_SUBDOMAIN` | Identity, Asset, BitLocker | SuperOps subdomain (e.g., `veganextt`) |
+| `SUPEROPS_DC_ASSET_ID` | Identity, Asset, BitLocker | DC asset ID in SuperOps |
+| `SUPEROPS_*_SCRIPT_ID` | Various | Script IDs for each operation |
+| `IDENTITY_SERVICE_URL` | User | URL for user→identity sync |
+| `PORTAL_SESSION_COOKIE` | Portal Hardware | Session cookie for hardware sync (auto-filled by extension) |
 
 ## Security
 
-### Authentication & Authorization
-- **OAuth 2.0 / OIDC** with Keycloak for all backend services
-- **JWT Bearer Tokens** validated at Gateway and individual services
-- **Role-Based Access Control**: USER, ADMIN, SUPERADMIN, IT_SUPPORT
+- **OAuth 2.0 / OIDC** with Keycloak, **JWT Bearer Tokens**
+- **Role-Based Access**: USER, ADMIN, SUPERADMIN, IT_SUPPORT
 - **Social Login**: Google OAuth, Microsoft Azure AD
-- **MFA**: TOTP-based (Google Authenticator compatible) with backup codes
-
-### Security Policies
-- Password minimum length: 12 characters (uppercase, lowercase, digit, special character)
-- Password history: last 5 passwords
+- **MFA**: TOTP-based with backup codes
 - Account lockout: 5 failed attempts, 30-minute duration
-- Session idle timeout: 30 minutes
-- Maximum concurrent sessions: 5 per user
-- Audit retention: 365 days
-
-### API Security
-- All endpoints require valid JWT token (except public auth endpoints)
-- Circuit breakers on all gateway routes for fault tolerance
-- Request validation on all services
-- CORS configured for specific origins only
-
-### Network Security
-- **VPN Access Required** (production)
-- Docker network isolation between services
-- TLS/SSL for production deployments
-
-## Integration
-
-### Microsoft Graph API (Azure AD)
-- Account lock/unlock with **immediate post-operation verification** (re-reads `accountEnabled` from Azure AD after PATCH)
-- Standalone `GET /identity/users/{id}/verify-lock-status` — query live Azure AD state without triggering a state change
-- Password reset, MFA reset (auth method deletion + session revocation fallback), session listing and termination
-- Azure AD user creation, group management, profile sync
-- Required permissions: `User.ReadWrite.All`, `Directory.ReadWrite.All`, `UserAuthenticationMethod.ReadWrite.All`
-- Authentication: OAuth2 client credentials via MSAL4J
-- Config: `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_DOMAIN`
-
-### Twilio
-- SMS-based OTP delivery for phone verification
-- Conditional enablement via `twilio.enabled` property
-
-### Apache Kafka Event Topics
-
-| Topic | Publishers | Consumer |
-|-------|-----------|----------|
-| `notification-events` | All services | Notification Service |
-| `user-events` | User Service | Notification Service |
-| `ticket-events` | Ticket Service | Notification Service |
-| `identity-events` | Identity Service | Notification Service |
-| `asset-events` | Asset Service | Notification Service |
-| `audit-events` | Audit Service | Notification Service |
-| `email-notifications` | Any service | Notification Service |
-| `sms-notifications` | Any service | Notification Service |
-
-## Database Schema
-
-### Databases
-
-| Database | Service | Storage |
-|----------|---------|---------|
-| `vegaops_identity` | Identity Service | Audit logs, password history, lockout events |
-| `vegaops_ticket` | Ticket Service | Tickets, comments, attachments, history |
-| `vegaops_audit` | Audit Service | Audit logs (+ Elasticsearch `audit-logs` index) |
-| `vegaops_asset` | Asset Service | Assets, BitLocker keys, storage devices, asset history |
-| `vegaops_users` | User Service | Users, roles, sessions, MFA configs, email verifications |
-| `vegaops_bitlocker` | BitLocker Service | Machines, audit logs |
-| `vegaops_ai` | AI Service | Chat sessions, messages, attachments |
-| `vegaops_notification` | Notification Service | Notifications, delivery status |
-| `keycloak` | Keycloak | IAM data |
-
-### Database Initialization
-The `init-db.sql` script creates all 9 databases automatically when PostgreSQL starts.
-
-### Migrations
-Flyway migrations are located in each service's `src/main/resources/db/migration/` directory. Migrations run automatically on application startup.
-
-## Monitoring & Health Checks
-
-### Spring Boot Actuator Endpoints
-
-All services expose health and monitoring endpoints:
-
-```bash
-# Health check (any service)
-curl http://localhost:{port}/actuator/health
-
-# Gateway health (includes downstream services)
-curl http://localhost:8080/actuator/health
-
-# Metrics
-curl http://localhost:{port}/actuator/metrics
-```
-
-### Admin UIs
-
-| Tool | URL | Purpose |
-|------|-----|---------|
-| Eureka Dashboard | http://localhost:8761 | Service registry and health |
-| Kibana | http://localhost:5601 | Elasticsearch visualization |
-| PgAdmin | http://localhost:5050 | PostgreSQL database admin |
-| Redis Commander | http://localhost:8079 | Redis cache inspection |
-| Elasticsearch Head | http://localhost:9100 | Elasticsearch cluster admin |
-| MailDev | http://localhost:1080 | Email testing inbox |
-
-### Docker Health Checks
-All containers have health checks configured. Use `docker-compose ps` to check status.
-
-## Development Guide
-
-### Running Locally
-
-**Option 1: Full Stack with Docker Compose (Recommended)**
-```bash
-mvn clean install -DskipTests
-docker-compose up --build
-
-# Frontend (separate terminal)
-cd vegaops-frontend && npm run dev
-```
-
-**Option 2: Infrastructure Only + Local Services**
-```bash
-# Start infrastructure
-docker-compose up -d postgres keycloak maildev redis zookeeper kafka elasticsearch kibana
-
-# Run services individually (each in a separate terminal)
-cd VegaOps-Discovery && mvn spring-boot:run
-cd VegaOps-ConfigServer && mvn spring-boot:run
-cd VegaOps-Gateway && mvn spring-boot:run
-cd VegaOps-Identity-Service && mvn spring-boot:run
-# ... repeat for other services
-
-# Frontend
-cd vegaops-frontend && npm run dev
-```
-
-### Frontend Development
-```bash
-cd vegaops-frontend
-npm install          # Install dependencies
-npm run dev          # Start dev server (http://localhost:3000)
-npm run build        # Build for production (output: dist/)
-npm run preview      # Preview production build
-```
-
-### Database Migrations
-```bash
-# Migrations run automatically on startup
-# To create a new migration:
-# Add SQL file to src/main/resources/db/migration/
-# Naming convention: V{version}__{description}.sql
-```
-
-### Scripts
-```bash
-scripts/setup-keycloak.sh          # Initialize Keycloak realm
-scripts/test-ad-user-creation.sh   # Test AD user creation flow
-scripts/test-gateway-routing.sh    # Test gateway route configuration
-```
-
-## Deployment
-
-### Kubernetes Deployment (Minikube)
-
-```bash
-# 1. Start Minikube
-minikube start --cpus=4 --memory=8192 --driver=docker
-
-# 2. Create namespace and base resources
-kubectl apply -f k8s/namespace.yaml
-kubectl apply -f k8s/configmap.yaml
-kubectl apply -f k8s/secrets.yaml
-
-# 3. Deploy infrastructure
-kubectl apply -f k8s/infrastructure/
-
-# 4. Wait for infrastructure readiness
-kubectl -n vegaops wait --for=condition=ready pod -l app=postgres --timeout=120s
-kubectl -n vegaops wait --for=condition=ready pod -l app=keycloak --timeout=180s
-
-# 5. Build service images in Minikube
-eval $(minikube docker-env)
-for svc in VegaOps-Discovery VegaOps-ConfigServer VegaOps-Gateway VegaOps-Identity-Service VegaOps-Ticket-Service VegaOps-Audit-Service VegaOps-Asset-Service VegaOps-User-Service VegaOps-Bitlocker-Service VegaOps-AI-Service VegaOps-Notification-Service; do
-  cd $svc && minikube image build -t $(echo $svc | tr '[:upper:]' '[:lower:]'):latest . && cd ..
-done
-
-# 6. Deploy application services
-kubectl apply -f k8s/services/
-
-# 7. Check status
-kubectl -n vegaops get pods
-```
-
-### Kubernetes Port Forwarding
-```bash
-kubectl -n vegaops port-forward svc/discovery 8761:8761 &
-kubectl -n vegaops port-forward svc/gateway 8080:8080 &
-kubectl -n vegaops port-forward svc/identity-service 8081:8081 &
-kubectl -n vegaops port-forward svc/ticket-service 8082:8082 &
-kubectl -n vegaops port-forward svc/audit-service 8083:8083 &
-kubectl -n vegaops port-forward svc/asset-service 8084:8084 &
-kubectl -n vegaops port-forward svc/user-service 8085:8085 &
-kubectl -n vegaops port-forward svc/bitlocker-service 8086:8086 &
-kubectl -n vegaops port-forward svc/ai-service 8087:8087 &
-kubectl -n vegaops port-forward svc/notification-service 8089:8089 &
-kubectl -n vegaops port-forward svc/keycloak 8180:8080 &
-kubectl -n vegaops port-forward svc/maildev 1080:1080 &
-```
-
-### Kubernetes Service Ports
-
-| Service | Internal Port | NodePort |
-|---------|--------------|----------|
-| Discovery | 8761 | 30761 |
-| Config | 8888 | 30888 |
-| Gateway | 8080 | 30080 |
-| Identity | 8081 | 30081 |
-| Ticket | 8082 | 30082 |
-| Audit | 8083 | 30083 |
-| Asset | 8084 | 30084 |
-| User | 8085 | 30085 |
-| BitLocker | 8086 | 30086 |
-| AI | 8087 | 30087 |
-| Notification | 8089 | 30089 |
-| Keycloak | 8080 | 30180 |
-
-### Kubernetes Cleanup
-```bash
-kubectl delete namespace vegaops
-minikube stop
-minikube delete
-```
+- Session idle timeout: 30 minutes, audit retention: 365 days
 
 ## Troubleshooting
 
-### Services Not Registering with Eureka
-1. Check Discovery service is running: `http://localhost:8761`
-2. Verify `EUREKA_URL` environment variable
-3. Check service logs: `docker-compose logs [service-name]`
-
-### Database Connection Failures
-1. Check PostgreSQL is running: `docker-compose ps postgres`
-2. Verify database exists: `docker exec -it vegaops-postgres psql -U vegaops -l`
-3. Review connection pool settings
-
-### Keycloak JWT Token Errors
-1. Verify Keycloak realm `vegaops` exists
-2. Check `issuer-uri` matches Keycloak configuration
-3. Ensure token hasn't expired
-
-### Config Server Not Loading
-1. Check Config Server health: `curl http://localhost:8888/actuator/health`
-2. Test config: `curl http://localhost:8888/{service-name}/default`
-3. Verify configuration files exist in `config/` directory
-
-### Frontend Not Connecting to API
-1. Verify `VITE_API_URL` in `.env` points to gateway (`http://localhost:8080`)
-2. Check CORS configuration in gateway allows `localhost:3000`
-3. Verify JWT token is being sent in requests (browser dev tools Network tab)
-
-### Kafka Not Starting
-```bash
-# Ensure Zookeeper is ready first
-docker-compose logs zookeeper
-# Restart Kafka
-docker-compose restart kafka
-```
-
-### Azure AD Lock/Unlock Verification Fails (`verifiedInAzureAd: false`)
-The post-operation verification reads `accountEnabled` from Azure AD immediately after the PATCH call. A mismatch means:
-1. Azure AD propagation delay — wait a few seconds and call `GET /identity/users/{id}/verify-lock-status` to re-check
-2. Insufficient Graph API permissions — ensure the app registration has `User.ReadWrite.All` (not just `User.Read`)
-3. MS Graph client not ready — check logs for `Graph not ready` warnings; verify `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` are set and the app secret has not expired
-
-### Microsoft Graph Client Returns Null
-```bash
-# Verify MS Graph config is loaded
-curl http://localhost:8081/identity/health
-# Check identity service logs for "Graph not ready"
-docker-compose logs vegaops-identity-service | grep -i graph
-```
-
-### AI Service Rate Limiting (429 Errors)
-The default OpenRouter free-tier model has strict rate limits. Options:
-1. Wait and retry
-2. Switch to a paid API key
-3. Change `AI_PROVIDER` to `openai` or `anthropic` with valid keys
-
-### Debug Mode
-```yaml
-logging:
-  level:
-    com.vegaops: DEBUG
-    org.springframework.cloud: DEBUG
-    org.springframework.security: DEBUG
-```
+| Issue | Solution |
+|-------|----------|
+| SuperOps 401 | Verify API key and subdomain, regenerate from Settings → API |
+| SuperOps 563 (expired) | Subscription expired — renew or create new trial |
+| LDAP refused from Docker | Add Windows firewall rule: `New-NetFirewallRule -DisplayName "Allow LDAP All" -Direction Inbound -Protocol TCP -LocalPort 389 -Action Allow -Profile Any` |
+| Webhook unreachable | Start webhook server and open port 8888 on VM firewall |
+| Graph returns null | Check `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` |
+| AI 429 rate limit | Switch `AI_PROVIDER` to paid tier or wait |
+| Frontend 401 on `/uploads/` | Check JWT token in request headers |
+| Services not in Eureka | Verify `EUREKA_URL` and check container logs |
+| Database restoration | Use `restore-db.sh` to restore from backup if data corruption occurs |
+| AI DB errors | Run `fix-ai-db.sql` if AI service fails to start due to schema mismatch |
 
 ## License
 
@@ -1856,4 +1295,4 @@ This project is proprietary software developed for internal use only.
 
 ---
 
-*Last Updated: Saturday 21 February 2026*
+*Last Updated: Tuesday 17 March 2026*

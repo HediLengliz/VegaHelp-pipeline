@@ -127,12 +127,12 @@ export function Bitlocker() {
             const [statsData, blStatsData, allAssetsData] = await Promise.allSettled([
                 assetService.getStats(),
                 bitlockerService.getStats(),
-                assetService.getAllAssets(0, 500)
+                assetService.fetchAllAssets(500)
             ]);
 
             if (statsData.status === 'fulfilled') setStats(statsData.value);
             if (blStatsData.status === 'fulfilled') setBlStats(blStatsData.value);
-            if (allAssetsData.status === 'fulfilled') setAllAssets(allAssetsData.value.content || []);
+            if (allAssetsData.status === 'fulfilled') setAllAssets(Array.isArray(allAssetsData.value) ? allAssetsData.value : (allAssetsData.value?.content || []));
 
             if (user?.id) {
                 try {

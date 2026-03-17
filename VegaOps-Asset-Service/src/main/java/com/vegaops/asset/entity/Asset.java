@@ -197,6 +197,59 @@ public class Asset {
     @Column(length = 45)
     private String publicIp; // Public/external IP address
 
+    @Column(length = 45)
+    private String gateway;
+
+    @Column(length = 100)
+    private String platformFamily; // e.g. "Standalone Workstation"
+
+    @Column(length = 50)
+    private String platformCategory; // e.g. "WORKSTATION", "SERVER"
+
+    // SUPEROPS RMM SYNC
+
+    @Column(name = "superops_id", unique = true, length = 50)
+    private String superOpsId;
+
+    @Column(name = "superops_client_id", length = 50)
+    private String superOpsClientId;
+
+    @Column(name = "superops_client_name", length = 255)
+    private String superOpsClientName;
+
+    @Column(name = "superops_site_id", length = 50)
+    private String superOpsSiteId;
+
+    @Column(name = "superops_site_name", length = 255)
+    private String superOpsSiteName;
+
+    @Column(name = "superops_agent_version", length = 50)
+    private String superOpsAgentVersion;
+
+    @Column(name = "superops_patch_status", length = 100)
+    private String superOpsPatchStatus;
+
+    @Column(name = "superops_logged_in_user", length = 255)
+    private String superOpsLoggedInUser;
+
+    @Column(name = "superops_requester_name", length = 255)
+    private String superOpsRequesterName;
+
+    @Column(name = "superops_requester_email", length = 255)
+    private String superOpsRequesterEmail;
+
+    @Column(name = "superops_uptime", length = 100)
+    private String superOpsUptime;
+
+    @Column(name = "superops_asset_class", length = 100)
+    private String superOpsAssetClass;
+
+    @Column(name = "superops_device_category", length = 100)
+    private String superOpsDeviceCategory;
+
+    @Column(name = "superops_last_communicated_time")
+    private LocalDateTime superOpsLastCommunicatedTime;
+
     // BITLOCKER
 
     @Enumerated(EnumType.STRING)

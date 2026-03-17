@@ -1,6 +1,10 @@
 spring:
   application:
     name: VegaOps-Asset-Service
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
   # Database Configuration (Fallback and Local)
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:vegaops_asset}

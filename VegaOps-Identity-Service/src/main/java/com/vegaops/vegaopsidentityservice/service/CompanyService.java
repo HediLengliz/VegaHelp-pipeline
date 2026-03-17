@@ -18,8 +18,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.vegaops.vegaopsidentityservice.domain.enums.UserStatus;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -286,6 +288,112 @@ public class CompanyService {
                         "Company not found: " + id));
     }
 
+    /**
+     * Upsert companies and their requesters imported from the SuperOps portal.
+     * Idempotent — re-running produces the same result.
+     *
+     * Payload: { clients: [ { clientId, clientName, status,
+     *              requesters: [{userId, firstName, lastName, email}] } ] }
+     */
+    @Transactional
+    public Map<String, Object> syncFromSuperOps(List<Map<String, Object>> clients) {
+        int companiesCreated = 0, companiesUpdated = 0;
+        int usersCreated = 0, usersUpdated = 0;
+
+        for (Map<String, Object> client : clients) {
+            String clientId   = String.valueOf(client.get("clientId"));
+            String clientName = String.valueOf(client.get("clientName"));
+            String rawStatus  = client.get("status") != null ? String.valueOf(client.get("status")) : "Active";
+            CompanyStatus companyStatus = "Active".equalsIgnoreCase(rawStatus)
+                    ? CompanyStatus.ACTIVE : CompanyStatus.INACTIVE;
+
+            // Upsert company — match by superOpsClientId first, then by slug
+            Company company = companyRepository.findBySuperOpsClientId(clientId).orElse(null);
+            if (company == null) {
+                String slug = clientName.toLowerCase().trim().replaceAll("[^a-z0-9]+", "-");
+                company = companyRepository.findByName(slug).orElse(null);
+            }
+
+            if (company == null) {
+                String slug = clientName.toLowerCase().trim().replaceAll("[^a-z0-9]+", "-");
+                String uniqueSlug = slug;
+                for (int i = 1; companyRepository.existsByName(uniqueSlug); i++) {
+                    uniqueSlug = slug + "-" + i;
+                }
+                company = companyRepository.save(Company.builder()
+                        .name(uniqueSlug)
+                        .displayName(clientName)
+                        .status(companyStatus)
+                        .superOpsClientId(clientId)
+                        .source("SUPEROPS")
+                        .build());
+                companiesCreated++;
+            } else {
+                company.setDisplayName(clientName);
+                company.setStatus(companyStatus);
+                company.setSuperOpsClientId(clientId);
+                if (company.getSource() == null) company.setSource("SUPEROPS");
+                company = companyRepository.save(company);
+                companiesUpdated++;
+            }
+
+            final UUID companyId = company.getId();
+
+            // Upsert requesters as users linked to this company
+            @SuppressWarnings("unchecked")
+            List<Map<String, String>> requesters =
+                    (List<Map<String, String>>) client.getOrDefault("requesters", List.of());
+
+            for (Map<String, String> r : requesters) {
+                String email  = r.get("email");
+                String soUid  = r.get("userId");
+                if (email == null || email.isBlank()) continue;
+
+                // Find by email → then by superOpsUserId
+                Optional<User> existing = userRepository.findByEmail(email);
+                if (existing.isEmpty() && soUid != null)
+                    existing = userRepository.findBySuperOpsUserId(soUid);
+
+                if (existing.isEmpty()) {
+                    String rawName = (r.getOrDefault("firstName","") + " " + r.getOrDefault("lastName","")).trim();
+                    String displayName = rawName.isEmpty() ? email : rawName;
+                    String base = email.toLowerCase().replaceAll("[@.]", ".").replaceAll("\\.+", ".");
+                    String username = base;
+                    for (int i = 1; userRepository.existsByUsername(username); i++) username = base + i;
+
+                    userRepository.save(User.builder()
+                            .username(username)
+                            .email(email)
+                            .displayName(displayName)
+                            .superOpsUserId(soUid)
+                            .companyId(companyId)
+                            .status(UserStatus.ACTIVE)
+                            .source("SUPEROPS")
+                            .mfaEnabled(false)
+                            .build());
+                    usersCreated++;
+                } else {
+                    User u = existing.get();
+                    u.setCompanyId(companyId);
+                    if (u.getSuperOpsUserId() == null) u.setSuperOpsUserId(soUid);
+                    userRepository.save(u);
+                    usersUpdated++;
+                }
+            }
+        }
+
+        log.info("[SuperOps] Company sync: created={}, updated={}, users created={}, updated={}",
+                companiesCreated, companiesUpdated, usersCreated, usersUpdated);
+
+        return Map.of(
+                "status",            "done",
+                "companiesCreated",  companiesCreated,
+                "companiesUpdated",  companiesUpdated,
+                "usersCreated",      usersCreated,
+                "usersUpdated",      usersUpdated
+        );
+    }
+
     private CompanyDto toDto(Company c, long userCount) {
         return CompanyDto.builder()
                 .id(c.getId())
@@ -295,6 +403,8 @@ public class CompanyService {
                 .description(c.getDescription())
                 .status(c.getStatus().name())
                 .adGroupId(c.getAdGroupId())
+                .superOpsClientId(c.getSuperOpsClientId())
+                .source(c.getSource() != null ? c.getSource() : "MANUAL")
                 .userCount(userCount)
                 .createdAt(c.getCreatedAt())
                 .updatedAt(c.getUpdatedAt())

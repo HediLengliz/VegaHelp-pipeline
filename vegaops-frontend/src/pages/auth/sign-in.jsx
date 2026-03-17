@@ -1,20 +1,20 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { AuthLeftPanel } from '../../components/AuthLeftPanel';
 import { MfaLogin } from '../../components/mfa/MfaLogin';
 import { EyeIcon, EyeSlashIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import { useGoogleLogin } from '@react-oauth/google';
+import { useMsal } from '@azure/msal-react';
 import { loginRequest } from "../../config/msalConfig";
 import { toast } from 'react-hot-toast';
 import '../../styles/SignupModern.css';
 
-// Safe MSAL hook that won't throw if MSAL is not available
+// Safe MSAL hook — useMsal() throws if MsalProvider isn't in the tree
 const useMsalSafe = () => {
   try {
-    const { useMsal } = require('@azure/msal-react');
     return useMsal();
-  } catch (error) {
+  } catch {
     return { instance: null, accounts: [] };
   }
 };
@@ -44,13 +44,20 @@ export default function SignIn() {
     if (errors[name]) setErrors(prev => ({ ...prev, [name]: '' }));
   };
 
-  const handleKeyUp = (e) => {
-    if (e.getModifierState('CapsLock')) {
-      setIsCapsLockOn(true);
-    } else {
-      setIsCapsLockOn(false);
-    }
-  };
+  useEffect(() => {
+    const handleKey = (e) => {
+      if (e.key === 'CapsLock') {
+        // getModifierState is unreliable on the CapsLock key itself across browsers —
+        // toggle our own state instead so turning it off is always detected
+        setIsCapsLockOn(prev => !prev);
+      } else {
+        // For every other key, getModifierState is the ground truth
+        setIsCapsLockOn(e.getModifierState('CapsLock'));
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, []);
 
   const validateForm = () => {
     const newErrors = {};
@@ -78,8 +85,10 @@ export default function SignIn() {
         // MFA verification required - the auth context will handle the state
         toast.success('Password verified. Please complete 2FA verification.');
       } else {
-        setErrors({ submit: result.error || 'Invalid credentials' });
-        toast.error(result.error || 'Login failed');
+        const errorMsg = result.error || 'Invalid credentials';
+        const isPending = errorMsg.toLowerCase().includes('pending');
+        setErrors({ submit: errorMsg, isPending });
+        if (!isPending) toast.error(errorMsg);
       }
     } catch (error) {
       setErrors({ submit: 'An unexpected error occurred' });
@@ -182,7 +191,13 @@ export default function SignIn() {
           <h2>Welcome Back</h2>
           <p className="signup-subtitle">Welcome back! Please enter your details.</p>
 
-          {errors.submit && <div className="alert-error">{errors.submit}</div>}
+          {errors.submit && !errors.isPending && <div className="alert-error">{errors.submit}</div>}
+          {errors.isPending && (
+            <div className="mb-4 flex items-start gap-3 p-4 rounded-xl border bg-amber-50 border-amber-200 text-amber-800 text-sm">
+              <svg className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+              <span>{errors.submit}</span>
+            </div>
+          )}
 
           <form onSubmit={handleSubmit}>
             <div className="input-group">
@@ -207,7 +222,6 @@ export default function SignIn() {
                   placeholder="••••••••"
                   value={formData.password}
                   onChange={handleChange}
-                  onKeyUp={handleKeyUp}
                   className={errors.password ? 'input-error' : ''}
                   required
                 />

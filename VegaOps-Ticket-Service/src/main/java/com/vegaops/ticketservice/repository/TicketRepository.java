@@ -2,10 +2,10 @@ package com.vegaops.ticketservice.repository;
 
 import com.vegaops.ticketservice.entity.Ticket;
 import com.vegaops.ticketservice.entity.enums.*;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,11 +17,18 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Repository
-public interface TicketRepository extends JpaRepository<Ticket, UUID>, JpaSpecificationExecutor<Ticket> {
+public interface TicketRepository extends JpaRepository<Ticket, UUID> {
 
     Optional<Ticket> findByTicketNumber(String ticketNumber);
 
     Optional<Ticket> findBySuperOpsTicketId(String superOpsTicketId);
+
+    @Modifying
+    @Transactional
+    @Query("UPDATE Ticket t SET t.superOpsTicketId = :superOpsTicketId, t.superOpsDisplayId = :displayId WHERE t.id = :id")
+    void linkToSuperOps(@Param("id") UUID id,
+            @Param("superOpsTicketId") String superOpsTicketId,
+            @Param("displayId") String displayId);
 
     Page<Ticket> findByRequesterId(String requesterId, Pageable pageable);
 
@@ -35,44 +42,44 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID>, JpaSpecif
 
     Page<Ticket> findByStatusIn(List<TicketStatus> statuses, Pageable pageable);
 
-    // Open tickets (not RESOLVED, CLOSED, CANCELLED)
-    @Query("SELECT t FROM Ticket t WHERE t.status NOT IN ('RESOLVED', 'CLOSED', 'CANCELLED')")
+    // Open tickets (not terminal)
+    @Query("SELECT t FROM Ticket t WHERE t.status NOT IN ('RESOLVED', 'RESOLVED_NO_USER_RESPONSE', 'CLOSED', 'CANCELLED')")
     Page<Ticket> findAllOpenTickets(Pageable pageable);
 
-    @Query("SELECT t FROM Ticket t WHERE t.assigneeId = :assigneeId AND t.status NOT IN ('RESOLVED', 'CLOSED', 'CANCELLED')")
+    @Query("SELECT t FROM Ticket t WHERE t.assigneeId = :assigneeId AND t.status NOT IN ('RESOLVED', 'RESOLVED_NO_USER_RESPONSE', 'CLOSED', 'CANCELLED')")
     Page<Ticket> findOpenTicketsByAssignee(@Param("assigneeId") String assigneeId, Pageable pageable);
 
-    @Query("SELECT t FROM Ticket t WHERE t.teamId = :teamId AND t.status NOT IN ('RESOLVED', 'CLOSED', 'CANCELLED')")
+    @Query("SELECT t FROM Ticket t WHERE t.teamId = :teamId AND t.status NOT IN ('RESOLVED', 'RESOLVED_NO_USER_RESPONSE', 'CLOSED', 'CANCELLED')")
     Page<Ticket> findOpenTicketsByTeam(@Param("teamId") String teamId, Pageable pageable);
 
-    @Query("SELECT t FROM Ticket t WHERE t.requesterId = :requesterId AND t.status NOT IN ('RESOLVED', 'CLOSED', 'CANCELLED')")
+    @Query("SELECT t FROM Ticket t WHERE t.requesterId = :requesterId AND t.status NOT IN ('RESOLVED', 'RESOLVED_NO_USER_RESPONSE', 'CLOSED', 'CANCELLED')")
     Page<Ticket> findOpenTicketsByRequester(@Param("requesterId") String requesterId, Pageable pageable);
 
     // Unassigned tickets
-    @Query("SELECT t FROM Ticket t WHERE t.assigneeId IS NULL AND t.status NOT IN ('RESOLVED', 'CLOSED', 'CANCELLED')")
+    @Query("SELECT t FROM Ticket t WHERE t.assigneeId IS NULL AND t.status NOT IN ('RESOLVED', 'RESOLVED_NO_USER_RESPONSE', 'CLOSED', 'CANCELLED')")
     Page<Ticket> findUnassignedTickets(Pageable pageable);
 
     // SLA breach queries
-    @Query("SELECT t FROM Ticket t WHERE t.slaResponseDeadline < :now AND t.firstResponseAt IS NULL AND t.slaResponseBreached = false AND t.status NOT IN ('RESOLVED', 'CLOSED', 'CANCELLED')")
+    @Query("SELECT t FROM Ticket t WHERE t.slaResponseDeadline < :now AND t.firstResponseAt IS NULL AND t.slaResponseBreached = false AND t.status NOT IN ('RESOLVED', 'RESOLVED_NO_USER_RESPONSE', 'CLOSED', 'CANCELLED')")
     List<Ticket> findTicketsBreachingResponseSla(@Param("now") LocalDateTime now);
 
-    @Query("SELECT t FROM Ticket t WHERE t.slaResolutionDeadline < :now AND t.resolvedAt IS NULL AND t.slaResolutionBreached = false AND t.status NOT IN ('RESOLVED', 'CLOSED', 'CANCELLED')")
+    @Query("SELECT t FROM Ticket t WHERE t.slaResolutionDeadline < :now AND t.resolvedAt IS NULL AND t.slaResolutionBreached = false AND t.status NOT IN ('RESOLVED', 'RESOLVED_NO_USER_RESPONSE', 'CLOSED', 'CANCELLED')")
     List<Ticket> findTicketsBreachingResolutionSla(@Param("now") LocalDateTime now);
 
-    @Query("SELECT t FROM Ticket t WHERE t.status NOT IN ('RESOLVED', 'CLOSED', 'CANCELLED') AND (t.slaResponseBreached = true OR t.slaResolutionBreached = true)")
+    @Query("SELECT t FROM Ticket t WHERE t.status NOT IN ('RESOLVED', 'RESOLVED_NO_USER_RESPONSE', 'CLOSED', 'CANCELLED') AND (t.slaResponseBreached = true OR t.slaResolutionBreached = true)")
     Page<Ticket> findSlaBreachedTickets(Pageable pageable);
 
-    @Query("SELECT t FROM Ticket t WHERE t.slaResolutionDeadline < :now AND t.status NOT IN ('RESOLVED', 'CLOSED', 'CANCELLED')")
+    @Query("SELECT t FROM Ticket t WHERE t.slaResolutionDeadline < :now AND t.status NOT IN ('RESOLVED', 'RESOLVED_NO_USER_RESPONSE', 'CLOSED', 'CANCELLED')")
     Page<Ticket> findOverdueTickets(@Param("now") LocalDateTime now, Pageable pageable);
 
     // statistics queries
-    @Query("SELECT COUNT(t) FROM Ticket t WHERE t.status NOT IN ('RESOLVED', 'CLOSED', 'CANCELLED')")
+    @Query("SELECT COUNT(t) FROM Ticket t WHERE t.status NOT IN ('RESOLVED', 'RESOLVED_NO_USER_RESPONSE', 'CLOSED', 'CANCELLED')")
     long countOpenTickets();
 
-    @Query("SELECT COUNT(t) FROM Ticket t WHERE t.status IN ('RESOLVED', 'CLOSED')")
+    @Query("SELECT COUNT(t) FROM Ticket t WHERE t.status IN ('RESOLVED', 'RESOLVED_NO_USER_RESPONSE', 'CLOSED')")
     long countClosedTickets();
 
-    @Query("SELECT COUNT(t) FROM Ticket t WHERE t.assigneeId = :assigneeId AND t.status NOT IN ('RESOLVED', 'CLOSED', 'CANCELLED')")
+    @Query("SELECT COUNT(t) FROM Ticket t WHERE t.assigneeId = :assigneeId AND t.status NOT IN ('RESOLVED', 'RESOLVED_NO_USER_RESPONSE', 'CLOSED', 'CANCELLED')")
     long countOpenByAssignee(@Param("assigneeId") String assigneeId);
 
     @Query("SELECT COUNT(t) FROM Ticket t WHERE t.createdAt >= :since")
@@ -94,7 +101,7 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID>, JpaSpecif
     @Query("SELECT t.status, COUNT(t) FROM Ticket t GROUP BY t.status")
     List<Object[]> countByStatus();
 
-    @Query("SELECT t.priority, COUNT(t) FROM Ticket t WHERE t.status NOT IN ('RESOLVED', 'CLOSED', 'CANCELLED') GROUP BY t.priority")
+    @Query("SELECT t.priority, COUNT(t) FROM Ticket t WHERE t.status NOT IN ('RESOLVED', 'RESOLVED_NO_USER_RESPONSE', 'CLOSED', 'CANCELLED') GROUP BY t.priority")
     List<Object[]> countOpenByPriority();
 
     @Query("SELECT t.category, COUNT(t) FROM Ticket t WHERE t.createdAt >= :since GROUP BY t.category ORDER BY COUNT(t) DESC")
@@ -107,7 +114,7 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID>, JpaSpecif
     List<Object[]> countByTeam();
 
     // Full-text search using PostgreSQL's tsvector and tsquery
-    @Query(value = "SELECT * FROM tickets WHERE to_tsvector('english', subject || ' ' || COALESCE(description, '')) @@ plainto_tsquery('english', :query)", nativeQuery = true)
+    @Query(value = "SELECT * FROM tickets WHERE to_tsvector('english', subject || ' ' || COALESCE(description, '')) @@ plainto_tsquery('english', :query) ORDER BY created_at DESC", countQuery = "SELECT COUNT(*) FROM tickets WHERE to_tsvector('english', subject || ' ' || COALESCE(description, '')) @@ plainto_tsquery('english', :query)", nativeQuery = true)
     Page<Ticket> searchFullText(@Param("query") String query, Pageable pageable);
 
     // SLA breach updates
@@ -120,5 +127,8 @@ public interface TicketRepository extends JpaRepository<Ticket, UUID>, JpaSpecif
     void markResolutionSlaBreached(@Param("ids") List<UUID> ids);
 
     Page<Ticket> findByComplianceViolationTrue(Pageable pageable);
+
     Page<Ticket> findByComplianceViolationTrueAndComplianceFiledBy(String complianceFiledBy, Pageable pageable);
+
+    Page<Ticket> findBySuperOpsClientId(String superOpsClientId, Pageable pageable);
 }

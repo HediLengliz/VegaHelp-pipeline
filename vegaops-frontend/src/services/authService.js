@@ -162,6 +162,34 @@ export const userService = {
         return response.data;
     },
 
+    // Approval management
+    getPendingUsers: async (page = 0, size = 20) => {
+        const response = await api.get(`${USERS_API}/pending`, {
+            params: { page, size }
+        });
+        return response.data;
+    },
+
+    approveUser: async (id) => {
+        const response = await api.patch(`${USERS_API}/${id}/approve`);
+        return response.data;
+    },
+
+    rejectUser: async (id) => {
+        const response = await api.patch(`${USERS_API}/${id}/reject`);
+        return response.data;
+    },
+
+    getPendingCount: async () => {
+        const response = await api.get(`${USERS_API}/pending/count`);
+        return response.data?.data ?? 0;
+    },
+
+    getAllUsersWithStatus: async (page = 0, size = 50) => {
+        const response = await api.get(`${USERS_API}`, { params: { page, size } });
+        return response.data;
+    },
+
     // DELETE endpoints
     deleteUser: async (id) => {
         const response = await api.delete(`${USERS_API}/${id}`);

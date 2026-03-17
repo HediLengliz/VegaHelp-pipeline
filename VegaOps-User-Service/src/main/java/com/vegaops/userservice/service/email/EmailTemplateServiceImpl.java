@@ -89,4 +89,44 @@ public class EmailTemplateServiceImpl implements EmailTemplateService {
                 </html>
                 """.formatted(recipientName);
     }
+
+    @Override
+    public String buildAccountApprovedTemplate(String recipientName, String username, String loginUrl) {
+        return """
+                <html>
+                <body style="font-family: Arial, sans-serif; margin: 0; padding: 20px; background-color: #f4f4f4;">
+                  <div style="max-width: 600px; margin: 0 auto; background: white; padding: 30px; border-radius: 8px; border-top: 4px solid #22c55e;">
+                    <h2 style="color: #15803d;">&#10003; Account Approved!</h2>
+                    <p>Hi %s,</p>
+                    <p>Great news — your VegaOps account has been <strong style="color: #15803d;">approved</strong> by an administrator.</p>
+                    <p>Your username: <strong>%s</strong></p>
+                    <p>You can now sign in and access the platform:</p>
+                    <p style="text-align: center; margin: 30px 0;">
+                      <a href="%s" style="background-color: #22c55e; color: white; padding: 12px 30px; text-decoration: none; border-radius: 5px; font-size: 16px;">Sign In to VegaOps</a>
+                    </p>
+                    <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;">
+                    <p style="color: #999; font-size: 12px;">This is an automated notification from VegaOps. If you believe this was in error, contact your administrator.</p>
+                  </div>
+                </body>
+                </html>
+                """.formatted(recipientName, username, loginUrl);
+    }
+
+    @Override
+    public String buildAccountRejectedTemplate(String recipientName) {
+        return """
+                <html>
+                <body style="font-family: Arial, sans-serif; margin: 0; padding: 20px; background-color: #f4f4f4;">
+                  <div style="max-width: 600px; margin: 0 auto; background: white; padding: 30px; border-radius: 8px; border-top: 4px solid #ef4444;">
+                    <h2 style="color: #b91c1c;">Account Registration Update</h2>
+                    <p>Hi %s,</p>
+                    <p>We regret to inform you that your VegaOps account registration request has been <strong style="color: #b91c1c;">rejected</strong>.</p>
+                    <p>If you believe this is a mistake or need further clarification, please contact your IT administrator or reach out through the support portal.</p>
+                    <hr style="border: none; border-top: 1px solid #eee; margin: 20px 0;">
+                    <p style="color: #999; font-size: 12px;">This is an automated notification from VegaOps.</p>
+                  </div>
+                </body>
+                </html>
+                """.formatted(recipientName);
+    }
 }

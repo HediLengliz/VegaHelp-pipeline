@@ -32,6 +32,7 @@ import {
     ChartPieIcon,
     ShieldCheckIcon,
     ClockIcon,
+    BellAlertIcon,
 } from '@heroicons/react/24/outline';
 import { motion } from "framer-motion";
 import { toast } from "react-hot-toast";
@@ -127,10 +128,57 @@ export function Users() {
     const [totalPages, setTotalPages] = useState(0);
     const [totalElements, setTotalElements] = useState(0);
     const [mounted, setMounted] = useState(false);
+    const [pendingUsers, setPendingUsers] = useState([]);
+    const [pendingLoading, setPendingLoading] = useState(true);
+    const [approvingId, setApprovingId] = useState(null);
 
     useEffect(() => {
         setMounted(true);
     }, []);
+
+    const fetchPendingUsers = useCallback(async () => {
+        setPendingLoading(true);
+        try {
+            const response = await userService.getPendingUsers(0, 50);
+            const data = response.data?.content || response.content || response.data || [];
+            setPendingUsers(Array.isArray(data) ? data : []);
+        } catch {
+            // Silently fail — non-critical
+        } finally {
+            setPendingLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchPendingUsers();
+    }, [fetchPendingUsers]);
+
+    const handleApprove = async (userId) => {
+        setApprovingId(userId);
+        try {
+            await userService.approveUser(userId);
+            toast.success('User approved');
+            setPendingUsers(prev => prev.filter(u => u.id !== userId));
+            fetchUsers();
+        } catch {
+            toast.error('Failed to approve user');
+        } finally {
+            setApprovingId(null);
+        }
+    };
+
+    const handleReject = async (userId) => {
+        setApprovingId(userId);
+        try {
+            await userService.rejectUser(userId);
+            toast.success('User rejected');
+            setPendingUsers(prev => prev.filter(u => u.id !== userId));
+        } catch {
+            toast.error('Failed to reject user');
+        } finally {
+            setApprovingId(null);
+        }
+    };
 
     const fetchUsers = useCallback(async (showRefreshing = false) => {
         if (showRefreshing) setRefreshing(true);
@@ -427,6 +475,83 @@ export function Users() {
                     </div>
                 </GlassCard>
             </div>
+
+            {/* Pending Approvals */}
+            {(pendingLoading || pendingUsers.length > 0) && (
+                <GlassCard glowColor={COLORS.warning} className={`transition-all duration-700 delay-650 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
+                    <div className="p-6 border-b border-gray-200 dark:border-white/10 flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                            <div className="p-2 rounded-lg" style={{ backgroundColor: `${COLORS.warning}18` }}>
+                                <BellAlertIcon className="h-6 w-6" style={{ color: COLORS.warning }} />
+                            </div>
+                            <div>
+                                <Typography variant="h6" className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                                    Pending Approvals
+                                    {pendingUsers.length > 0 && (
+                                        <span className="inline-flex items-center justify-center h-5 min-w-5 px-1.5 rounded-full text-xs font-bold text-white" style={{ backgroundColor: COLORS.warning }}>
+                                            {pendingUsers.length}
+                                        </span>
+                                    )}
+                                </Typography>
+                                <Typography variant="small" className="text-gray-500 dark:text-gray-400">
+                                    New registrations awaiting your approval
+                                </Typography>
+                            </div>
+                        </div>
+                    </div>
+
+                    {pendingLoading ? (
+                        <div className="flex justify-center py-8">
+                            <Spinner className="h-6 w-6" style={{ color: COLORS.warning }} />
+                        </div>
+                    ) : (
+                        <div className="divide-y divide-gray-100 dark:divide-white/5">
+                            {pendingUsers.map((u) => (
+                                <div key={u.id} className="flex items-center justify-between px-6 py-4 hover:bg-amber-50/30 dark:hover:bg-amber-900/10 transition-colors">
+                                    <div className="flex items-center gap-3">
+                                        <Avatar
+                                            src={`https://ui-avatars.com/api/?name=${u.firstName || u.username}+${u.lastName || ''}&background=f59e0b&color=fff`}
+                                            alt={u.username}
+                                            size="sm"
+                                        />
+                                        <div>
+                                            <Typography variant="small" className="font-semibold text-gray-900 dark:text-white">
+                                                {u.firstName} {u.lastName}
+                                                {!u.firstName && u.username}
+                                            </Typography>
+                                            <Typography variant="small" className="text-xs text-gray-500 dark:text-gray-400">
+                                                {u.email} &bull; registered {u.createdAt ? new Date(u.createdAt).toLocaleDateString() : ''}
+                                            </Typography>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <Chip size="sm" value="Pending" className="text-[10px] py-0.5 px-2 bg-amber-100 text-amber-700 border-0" />
+                                        <Button
+                                            size="sm"
+                                            className="flex items-center gap-1.5 bg-green-500 hover:bg-green-600 text-white rounded-lg px-3 py-1.5 text-xs font-medium"
+                                            disabled={approvingId === u.id}
+                                            onClick={() => handleApprove(u.id)}
+                                        >
+                                            {approvingId === u.id ? <Spinner className="h-3 w-3" /> : <CheckCircleIcon className="h-4 w-4" />}
+                                            Approve
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            variant="outlined"
+                                            className="flex items-center gap-1.5 border-red-300 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg px-3 py-1.5 text-xs font-medium"
+                                            disabled={approvingId === u.id}
+                                            onClick={() => handleReject(u.id)}
+                                        >
+                                            <XCircleIcon className="h-4 w-4" />
+                                            Reject
+                                        </Button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    )}
+                </GlassCard>
+            )}
 
             {/* Users Table */}
             <GlassCard glowColor={COLORS.primary} className={`transition-all duration-700 delay-700 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>

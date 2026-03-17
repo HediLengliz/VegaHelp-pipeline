@@ -1,0 +1,12 @@
+{
+  "name": "vegaops-local-agent",
+  "version": "1.0.0",
+  "description": "Local asset collector for VegaOps",
+  "main": "client-agent.js",
+  "scripts": {
+    "start": "node client-agent.js"
+  },
+  "dependencies": {
+    "systeminformation": "^5.21.0"
+  }
+}

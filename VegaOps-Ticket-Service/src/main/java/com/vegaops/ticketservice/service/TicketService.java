@@ -6,7 +6,6 @@ import com.vegaops.ticketservice.entity.enums.*;
 import com.vegaops.ticketservice.entity.*;
 import com.vegaops.ticketservice.event.TicketEventPublisher;
 import com.vegaops.ticketservice.exception.TicketNotFoundException;
-import com.vegaops.ticketservice.service.SuperOpsSyncService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -95,6 +94,10 @@ public class TicketService {
                 .tags(request.getTags() != null ? request.getTags() : new ArrayList<>())
                 // Custom fields
                 .customFields(serializeCustomFields(request.getCustomFields()))
+                // SuperOps
+                .superOpsClientId(request.getSuperOpsClientId())
+                .superOpsRequesterId(request.getSuperOpsRequesterId())
+                .superOpsTechnicianId(request.getSuperOpsTechnicianId())
                 // Audit
                 .createdBy(userId)
                 .build();
@@ -235,9 +238,9 @@ public class TicketService {
         ticket.setTeamId(request.getTeamId());
         ticket.setTeamName(request.getTeamName());
 
-        // Update status to OPEN if currently NEW
-        if (ticket.getStatus() == TicketStatus.NEW) {
-            updateTicketStatus(ticket, TicketStatus.OPEN, userId, userName);
+        // Update status to ASSIGNED if currently NEW or UNASSIGNED
+        if (ticket.getStatus() == TicketStatus.NEW || ticket.getStatus() == TicketStatus.UNASSIGNED) {
+            updateTicketStatus(ticket, TicketStatus.ASSIGNED, userId, userName);
         }
 
         ticket.setUpdatedBy(userId);
@@ -328,14 +331,16 @@ public class TicketService {
         Ticket ticket = findTicketById(id);
         log.info("Closing ticket: {}", ticket.getTicketNumber());
 
-        // Check if ticket was resolved before closing - flag as compliance violation if not
+        // Check if ticket was resolved before closing - flag as compliance violation if
+        // not
         if (ticket.getResolvedAt() == null && ticket.getResolution() == null) {
             ticket.setComplianceViolation(true);
             ticket.setComplianceViolationReason("Ticket closed without resolution");
             ticket.setComplianceFiledAt(LocalDateTime.now());
             ticket.setComplianceFiledBy(userId);
             ticket.setComplianceFiledByName(userName);
-            log.warn("Compliance violation: Ticket {} closed without resolution by {}", ticket.getTicketNumber(), userName);
+            log.warn("Compliance violation: Ticket {} closed without resolution by {}", ticket.getTicketNumber(),
+                    userName);
 
             auditService.log(ticket.getId(), ticket.getTicketNumber(), "COMPLIANCE_VIOLATION", "status",
                     ticket.getStatus().name(), "CLOSED", userId, userName,
@@ -374,7 +379,7 @@ public class TicketService {
 
         ticket.setClosedAt(null);
         ticket.setResolvedAt(null);
-        updateTicketStatus(ticket, TicketStatus.OPEN, userId, userName);
+        updateTicketStatus(ticket, TicketStatus.UNASSIGNED, userId, userName);
 
         ticket.setUpdatedBy(userId);
         ticket = ticketRepository.save(ticket);
@@ -389,8 +394,8 @@ public class TicketService {
         Ticket ticket = findTicketById(id);
         log.info("Deleting ticket: {} by user: {}", ticket.getTicketNumber(), userId);
 
-        // Close the linked SuperOps ticket before deleting locally
-        // (SuperOps doesn't support hard deletes)
+        // Delete from SuperOps first (async); falls back to closing if plan doesn't
+        // support hard delete
         superOpsSyncService.pushDeletion(ticket);
 
         ticketRepository.delete(ticket);
@@ -431,6 +436,11 @@ public class TicketService {
     @Transactional(readOnly = true)
     public Page<TicketResponse> getTicketsByTeam(String teamId, Pageable pageable) {
         return ticketRepository.findByTeamId(teamId, pageable).map(this::mapToResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<TicketResponse> getTicketsByClient(String superOpsClientId, Pageable pageable) {
+        return ticketRepository.findBySuperOpsClientId(superOpsClientId, pageable).map(this::mapToResponse);
     }
 
     @Transactional(readOnly = true)
@@ -576,7 +586,8 @@ public class TicketService {
     }
 
     // FILE COMPLIANCE VIOLATION
-    public TicketResponse fileComplianceViolation(UUID ticketId, String reason, String violationType, String userId, String userName) {
+    public TicketResponse fileComplianceViolation(UUID ticketId, String reason, String violationType, String userId,
+            String userName) {
         Ticket ticket = findTicketById(ticketId);
         log.info("Filing compliance violation for ticket: {} by user: {}", ticket.getTicketNumber(), userName);
 
@@ -606,7 +617,8 @@ public class TicketService {
                 .map(this::mapToResponse);
     }
 
-    public TicketResponse updateComplianceViolation(UUID ticketId, String reason, String violationType, String userId, String userName) {
+    public TicketResponse updateComplianceViolation(UUID ticketId, String reason, String violationType, String userId,
+            String userName) {
         Ticket ticket = findTicketById(ticketId);
         if (!ticket.isComplianceViolation()) {
             ticket.setComplianceViolation(true);
@@ -850,6 +862,11 @@ public class TicketService {
                 .ageInHours(ageInHours)
                 .isOverdue(isOverdue)
                 .isOpen(ticket.isOpen())
+                // SuperOps
+                .superOpsClientId(ticket.getSuperOpsClientId())
+                .superOpsTicketId(ticket.getSuperOpsTicketId())
+                .superOpsDisplayId(ticket.getSuperOpsDisplayId())
+                .superOpsTechnicianId(ticket.getSuperOpsTechnicianId())
                 .build();
     }
 

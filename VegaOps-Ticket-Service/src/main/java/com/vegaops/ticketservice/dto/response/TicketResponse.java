@@ -102,4 +102,10 @@ public class TicketResponse {
     private long ageInHours;
     private boolean isOverdue;
     private boolean isOpen;
+
+    // SuperOps integration
+    private String superOpsClientId;
+    private String superOpsTicketId;
+    private String superOpsDisplayId;
+    private String superOpsTechnicianId;
 }

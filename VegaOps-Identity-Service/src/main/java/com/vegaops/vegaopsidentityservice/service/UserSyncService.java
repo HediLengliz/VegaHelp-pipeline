@@ -156,6 +156,11 @@ public class UserSyncService {
         return dto.getUsername();
     }
 
+    @Transactional
+    public void upsertSingleUser(UserServiceUserDto dto) {
+        upsertUser(dto);
+    }
+
     private enum SyncOutcome {
         CREATED,
         UPDATED,

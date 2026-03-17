@@ -90,6 +90,22 @@ public class CompanyController {
         return ResponseEntity.ok(companyService.updateCompany(id, req));
     }
 
+    /**
+     * Upsert companies and their requesters imported from the SuperOps portal.
+     * Called internally by the Ticket-Service after fetching clients from SuperOps.
+     * POST /identity/companies/superops-sync
+     * Body: { clients: [ { clientId, clientName, status,
+     *           requesters: [{userId, firstName, lastName, email}] } ] }
+     */
+    @PostMapping("/superops-sync")
+    public ResponseEntity<Map<String, Object>> syncFromSuperOps(
+            @RequestBody Map<String, Object> body) {
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> clients =
+                (List<Map<String, Object>>) body.getOrDefault("clients", List.of());
+        return ResponseEntity.ok(companyService.syncFromSuperOps(clients));
+    }
+
     /** Delete a company (SUPERADMIN only — guarded in service). */
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteCompany(@PathVariable UUID id) {

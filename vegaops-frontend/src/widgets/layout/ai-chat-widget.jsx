@@ -31,6 +31,7 @@ import {
 import aiChatService from "@/services/aiChatService";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "react-hot-toast";
+import jsPDF from "jspdf";
 
 // VegaNext Logo Component with adaptive background - ENHANCED for clarity
 const VegaLogo = ({ className = "h-8 w-8", isAnimated = false, showBackground = false, size = "normal" }) => {
@@ -585,71 +586,570 @@ export function AiChatWidget() {
                 toast.error('Your session has expired. Please refresh the page and try again.');
             } else {
                 // Fallback to local export if API fails
-                const chat = chats.find(c => c.id === exportChatId);
+                const baseChat = chats.find(c => c.id === exportChatId);
+                // For the current chat, always use live chatHistory — chats[] may have
+                // stale/empty messages if the API returned only session metadata (no messages[])
+                const liveMessages = exportChatId === currentChatId ? chatHistory : null;
+                const chat = baseChat
+                    ? { ...baseChat, messages: liveMessages || (baseChat.messages?.length > 1 ? baseChat.messages : chatHistory) }
+                    : (exportChatId === currentChatId ? { id: currentChatId, title: 'Chat Export', timestamp: new Date().toISOString(), messages: chatHistory } : null);
                 if (chat) {
                     let content = '';
                     const timestamp = new Date().toLocaleString();
                     
-                    if (format === 'csv') {
+                    // ── Shared helpers ──────────────────────────────────────
+                    const visibleMsgs = chat.messages.filter(m => m.role !== 'system');
+                    const chatTitle   = chat.title || 'Untitled Chat';
+
+                    if (format === 'pdf') {
+                        // ── VehaHelp Messenger-Style PDF Report ──────────────
+                        const doc = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+                        const pageW = doc.internal.pageSize.getWidth();
+                        const pageH = doc.internal.pageSize.getHeight();
+                        const mg    = 14;
+                        const cW    = pageW - mg * 2;  // 182mm
+
+                        // ── Color palette (VegaNext dark grey-blue theme) ────
+                        const C = {
+                            primary:     [26,  99,  134],   // #1a6386
+                            primaryDark: [18,  68,   92],   // #12445c
+                            accent:      [61,  90,  128],   // #3D5A80 — dark grey-blue (replaces gold)
+                            userBubble:  [59,  130, 246],   // #3B82F6 blue
+                            botBubble:   [26,  99,  134],   // #1a6386 teal-blue
+                            userDark:    [37,  99,  235],   // darker blue for user header
+                            botDark:     [18,  68,   92],   // darker for bot header
+                            white:       [255, 255, 255],
+                            offWhite:    [245, 248, 252],
+                            textDark:    [17,   24,  39],
+                            textMid:     [107, 114, 128],
+                            textFaint:   [180, 190, 210],
+                            border:      [220, 230, 240],
+                            bg:          [236, 242, 248],   // page background tint
+                        };
+
+                        const sf  = (c) => doc.setFillColor(...c);
+                        const sd  = (c) => doc.setDrawColor(...c);
+                        const st  = (c) => doc.setTextColor(...c);
+                        const fr  = (x, y, w, h, c)    => { sf(c); doc.rect(x, y, w, h, 'F'); };
+                        const rr  = (x, y, w, h, r, c) => { sf(c); doc.roundedRect(x, y, w, h, r, r, 'F'); };
+                        const txt = (s, x, y, o = {})  => doc.text(String(s), x, y, o);
+
+                        // Avatar sizing & bubble sizing
+                        const AVR  = 4.5;                   // avatar radius mm
+                        const AVD  = AVR * 2;
+                        const GAP  = 2.5;                   // gap between avatar and bubble
+                        const BW   = cW - AVD - GAP - 2;   // bubble width
+
+                        let y = 0;
+
+                        const checkBreak = (needed) => {
+                            if (y + needed > pageH - 14) {
+                                doc.addPage();
+                                // subtle background tint for new pages
+                                fr(0, 0, pageW, pageH, C.offWhite);
+                                // thin top border
+                                fr(0, 0, pageW, 6, C.primaryDark);
+                                fr(0, 0, 4, 6, C.accent);
+                                st(C.white);
+                                doc.setFontSize(6.5); doc.setFont('helvetica', 'bold');
+                                txt('VehaHelp AI Chat Report (continued)', mg, 4.5);
+                                y = 12;
+                            }
+                        };
+
+                        // ── Background tint ───────────────────────────────────
+                        fr(0, 0, pageW, pageH, C.offWhite);
+
+                        // ── Header banner ─────────────────────────────────────
+                        fr(0, 0, pageW, 46, C.primaryDark);
+                        fr(0, 0, 5, 46, C.accent);         // dark grey-blue left stripe
+                        fr(0, 34, pageW, 12, C.primary);   // lighter strip at bottom of header
+
+                        // "HELP DESK REPORT" badge
+                        rr(mg + 1, 7, 38, 6.5, 1.5, C.accent);
+                        st(C.white);
+                        doc.setFontSize(6.5); doc.setFont('helvetica', 'bold');
+                        txt('HELP DESK REPORT', mg + 3.5, 12);
+
+                        // Title
+                        st(C.white);
+                        doc.setFontSize(21); doc.setFont('helvetica', 'bold');
+                        txt('VehaHelp AI Chat', mg, 27);
+
+                        // Subtitle
+                        st([185, 215, 235]);
+                        doc.setFontSize(10); doc.setFont('helvetica', 'normal');
+                        txt('Conversation Export  \u2022  AI-Assisted Help Desk', mg, 34.5);
+
+                        // Date top-right
+                        st(C.white);
+                        doc.setFontSize(8); doc.setFont('helvetica', 'bold');
+                        txt(timestamp, pageW - mg, 15, { align: 'right' });
+                        st([185, 215, 235]);
+                        doc.setFontSize(7); doc.setFont('helvetica', 'normal');
+                        txt('Generated by VehaHelp AI', pageW - mg, 22, { align: 'right' });
+
+                        y = 54;
+
+                        // ── Session summary card ──────────────────────────────
+                        rr(mg, y, cW, 30, 3, C.white);
+                        sd(C.border); doc.setLineWidth(0.3);
+                        doc.roundedRect(mg, y, cW, 30, 3, 3, 'S');
+                        // Left accent strip on card
+                        rr(mg, y, 3, 30, 1.5, C.accent);
+
+                        st(C.accent);
+                        doc.setFontSize(7); doc.setFont('helvetica', 'bold');
+                        txt('SESSION SUMMARY', mg + 8, y + 7);
+
+                        const summaryItems = [
+                            { label: 'CHAT TITLE',   value: chatTitle.substring(0, 26) },
+                            { label: 'MESSAGES',     value: `${visibleMsgs.length} messages` },
+                            { label: 'EXPORTED',     value: timestamp },
+                            { label: 'SESSION ID',   value: chat.id.substring(0, 13) + '\u2026' },
+                        ];
+                        const colW = cW / 4;
+                        summaryItems.forEach((item, i) => {
+                            const cx = mg + i * colW + 7;
+                            if (i > 0) {
+                                sd(C.border); doc.setLineWidth(0.2);
+                                doc.line(mg + i * colW, y + 11, mg + i * colW, y + 27);
+                            }
+                            st(C.textMid);
+                            doc.setFontSize(6); doc.setFont('helvetica', 'bold');
+                            txt(item.label, cx, y + 17);
+                            st(C.textDark);
+                            doc.setFontSize(8); doc.setFont('helvetica', 'bold');
+                            txt(item.value, cx, y + 24);
+                        });
+                        y += 38;
+
+                        // ── Section header ────────────────────────────────────
+                        rr(mg, y, cW, 8, 1.5, C.primary);
+                        st(C.white);
+                        doc.setFontSize(7.5); doc.setFont('helvetica', 'bold');
+                        txt('CONVERSATION TRANSCRIPT', mg + 5, y + 5.5);
+                        st([185, 215, 235]);
+                        doc.setFontSize(6.5);
+                        txt(`${visibleMsgs.length} messages`, mg + cW - 5, y + 5.5, { align: 'right' });
+                        y += 13;
+
+                        // ── Markdown parser helpers (PDF) ────────────────────
+                        // Strip inline markers to plain text (jsPDF Helvetica
+                        // can't switch bold mid-line without manual x tracking)
+                        const stripInline = (s) => s
+                            .replace(/\*\*\*(.+?)\*\*\*/g, '$1')
+                            .replace(/\*\*(.+?)\*\*/g, '$1')
+                            .replace(/\*(.+?)\*/g, '$1')
+                            .replace(/`([^`]*)`/g, '[$1]')
+                            .replace(/~~(.+?)~~/g, '$1');
+
+                        // Parse raw markdown string → array of typed block objects
+                        const parseMd = (raw) => {
+                            const blocks = [];
+                            (raw || '').split('\n').forEach(line => {
+                                const t = line.trim();
+                                if (!t) { blocks.push({ k: 'gap' }); return; }
+                                if (/^-{3,}$/.test(t) || /^\*{3,}$/.test(t)) { blocks.push({ k: 'hr' }); return; }
+                                const hm = t.match(/^(#{1,3})\s+(.+)/);
+                                if (hm) { blocks.push({ k: 'h', lv: hm[1].length, text: stripInline(hm[2]) }); return; }
+                                const bm = t.match(/^[-*]\s+(.+)/);
+                                if (bm) { blocks.push({ k: 'li', text: stripInline(bm[1]) }); return; }
+                                const om = t.match(/^(\d+)\.\s+(.+)/);
+                                if (om) { blocks.push({ k: 'ol', n: om[1], text: stripInline(om[2]) }); return; }
+                                blocks.push({ k: 'p', text: stripInline(t) });
+                            });
+                            return blocks;
+                        };
+
+                        // Pre-compute total rendered height of parsed blocks (needed before drawing bubble rect)
+                        const mdH = (blocks, maxW) => {
+                            let h = 0;
+                            blocks.forEach(b => {
+                                if (b.k === 'gap') { h += 1.5; return; }
+                                if (b.k === 'hr')  { h += 5;   return; }
+                                if (b.k === 'h')  { const fs = [11,10,9.5][b.lv-1]||9.5; doc.setFontSize(fs); h += doc.splitTextToSize(b.text, maxW).length * (fs * 0.42) + 3; return; }
+                                if (b.k === 'li') { doc.setFontSize(8.5); h += doc.splitTextToSize(b.text, maxW - 6).length * 4.7 + 1; return; }
+                                if (b.k === 'ol') { doc.setFontSize(8.5); h += doc.splitTextToSize(b.text, maxW - 8).length * 4.7 + 1; return; }
+                                doc.setFontSize(8.5); h += doc.splitTextToSize(b.text || ' ', maxW).length * 4.7 + 0.5;
+                            });
+                            return h;
+                        };
+
+                        // Render parsed blocks at position (bx, startY); returns final y
+                        const renderMd = (blocks, bx, startY, maxW) => {
+                            let ry = startY;
+                            blocks.forEach(b => {
+                                if (b.k === 'gap') { ry += 1.5; return; }
+                                if (b.k === 'hr') {
+                                    doc.setDrawColor(255,255,255); doc.setLineWidth(0.15);
+                                    doc.line(bx, ry, bx + maxW, ry);
+                                    ry += 5; return;
+                                }
+                                if (b.k === 'h') {
+                                    const fs = [11,10,9.5][b.lv-1]||9.5;
+                                    doc.setFontSize(fs); doc.setFont('helvetica','bold'); st(C.white);
+                                    // Small underline for h3
+                                    doc.splitTextToSize(b.text, maxW).forEach(l => { txt(l, bx, ry); ry += fs * 0.42; });
+                                    if (b.lv === 3) { doc.setDrawColor(255,255,255); doc.setLineWidth(0.1); doc.line(bx, ry, bx + maxW * 0.4, ry); }
+                                    ry += 3; return;
+                                }
+                                if (b.k === 'li') {
+                                    doc.setFontSize(8.5); doc.setFont('helvetica','normal'); st(C.white);
+                                    doc.splitTextToSize(b.text, maxW - 6).forEach((l, i) => {
+                                        if (i === 0) txt('\u2022', bx, ry);
+                                        txt(l, bx + 5, ry); ry += 4.7;
+                                    });
+                                    ry += 0.5; return;
+                                }
+                                if (b.k === 'ol') {
+                                    doc.setFontSize(8.5); doc.setFont('helvetica','normal'); st(C.white);
+                                    doc.splitTextToSize(b.text, maxW - 8).forEach((l, i) => {
+                                        if (i === 0) { doc.setFont('helvetica','bold'); txt(`${b.n}.`, bx, ry); doc.setFont('helvetica','normal'); }
+                                        txt(l, bx + 7, ry); ry += 4.7;
+                                    });
+                                    ry += 0.5; return;
+                                }
+                                // paragraph
+                                doc.setFontSize(8.5); doc.setFont('helvetica','normal'); st(C.white);
+                                doc.splitTextToSize(b.text || '', maxW).forEach(l => { txt(l, bx, ry); ry += 4.7; });
+                                ry += 0.5;
+                            });
+                            return ry;
+                        };
+
+                        // ── Messenger-style bubbles ───────────────────────────
+                        visibleMsgs.forEach((msg, idx) => {
+                            const isUser = msg.role === 'user';
+                            const msgTime = msg.timestamp
+                                ? new Date(msg.timestamp).toLocaleString()
+                                : new Date(chat.timestamp).toLocaleString();
+
+                            const bubbleColor  = isUser ? C.userBubble : C.botBubble;
+                            const headerColor  = isUser ? C.userDark   : C.botDark;
+                            const nameLabel    = isUser ? 'You'        : 'VehaHelp Bot';
+                            const avatarLetter = isUser ? 'U'          : 'V';
+
+                            // Parse markdown and compute exact bubble height before drawing
+                            const innerW  = BW - 10;
+                            const blocks  = parseMd(msg.content);
+                            const contentH = mdH(blocks, innerW);
+                            const bubbleH  = 16 + contentH + 6;   // 16 = header, 6 = bottom pad
+
+                            checkBreak(bubbleH + 10);
+
+                            // ── Positions ──────────────────────────────────
+                            const avatarCX = isUser ? mg + cW - AVR : mg + AVR;
+                            const bubbleX  = isUser ? mg + cW - AVD - GAP - BW : mg + AVD + GAP;
+
+                            // Avatar circle
+                            sf(isUser ? C.userDark : C.botDark);
+                            doc.circle(avatarCX, y + AVR, AVR, 'F');
+                            sd(isUser ? C.userBubble : C.primary);
+                            doc.setLineWidth(0.4);
+                            doc.circle(avatarCX, y + AVR, AVR, 'S');
+                            st(C.white);
+                            doc.setFontSize(6); doc.setFont('helvetica', 'bold');
+                            txt(avatarLetter, avatarCX, y + AVR + 1.8, { align: 'center' });
+
+                            // Bubble body + header
+                            rr(bubbleX, y, BW, bubbleH, 3, bubbleColor);
+                            rr(bubbleX, y, BW, 12, 3, headerColor);
+                            fr(bubbleX, y + 8, BW, 4, headerColor);
+
+                            // Name icon + label
+                            st(C.white);
+                            doc.setFontSize(7.5); doc.setFont('helvetica', 'bold');
+                            txt(isUser ? '\u25B6 You' : '\u25C6 VehaHelp Bot', bubbleX + 5, y + 8);
+
+                            // Timestamp right-aligned in header
+                            st(C.textFaint);
+                            doc.setFontSize(6); doc.setFont('helvetica', 'normal');
+                            txt(`[${msgTime}]`, bubbleX + BW - 5, y + 8, { align: 'right' });
+
+                            // Msg index outside bubble
+                            st(C.textMid); doc.setFontSize(5.5);
+                            if (isUser) txt(`#${idx+1}`, bubbleX - 2, y + 4, { align: 'right' });
+                            else        txt(`#${idx+1}`, bubbleX + BW + 2, y + 4);
+
+                            // Render markdown content
+                            renderMd(blocks, bubbleX + 5, y + 17, innerW);
+
+                            // Read-receipt dots for user bubbles
+                            if (isUser) {
+                                sf(C.textFaint);
+                                doc.circle(bubbleX + BW - 4,   y + bubbleH - 3, 0.8, 'F');
+                                doc.circle(bubbleX + BW - 6.5, y + bubbleH - 3, 0.8, 'F');
+                            }
+
+                            y += bubbleH + 7;
+                        });
+
+                        // ── Footer on every page ──────────────────────────────
+                        const totalPages = doc.internal.getNumberOfPages();
+                        for (let i = 1; i <= totalPages; i++) {
+                            doc.setPage(i);
+                            fr(0, pageH - 11, pageW, 11, C.primaryDark);
+                            fr(0, pageH - 11, 5, 11, C.accent);
+                            st(C.white);
+                            doc.setFontSize(7); doc.setFont('helvetica', 'normal');
+                            txt('VehaHelp AI Chat Report', mg + 2, pageH - 4.5);
+                            doc.setFont('helvetica', 'bold');
+                            txt(`Page ${i} of ${totalPages}`, pageW / 2, pageH - 4.5, { align: 'center' });
+                            doc.setFont('helvetica', 'normal');
+                            st(C.textFaint);
+                            txt('CONFIDENTIAL', pageW - mg, pageH - 4.5, { align: 'right' });
+                        }
+
+                        doc.save(`vehahelp-chat-report-${exportChatId}.pdf`);
+                        toast.success('PDF report exported successfully');
+
+                    } else if (format === 'doc') {
+                        // ── VehaHelp Messenger-Style DOC (Word-compatible HTML) ──
+                        // Uses <table> layout — Word ignores flexbox/grid entirely.
+                        // Markdown is fully converted to HTML for rich formatting.
+
+                        // Apply inline markdown formatting to an already-HTML-escaped string
+                        const applyInlineMd = (s) => s
+                            .replace(/\*\*\*(.+?)\*\*\*/g, '<strong><em>$1</em></strong>')
+                            .replace(/\*\*(.+?)\*\*/g,     '<strong>$1</strong>')
+                            .replace(/\*(.+?)\*/g,         '<em>$1</em>')
+                            .replace(/~~(.+?)~~/g,         '<s>$1</s>')
+                            .replace(/`([^`]+)`/g,         '<code style="background:rgba(255,255,255,0.22);padding:1px 5px;border-radius:3px;font-family:Consolas,monospace;font-size:11px;">$1</code>');
+
+                        // Convert full markdown text to HTML (line-by-line)
+                        const mdToHtml = (raw) => {
+                            let html = '';
+                            (raw || '').split('\n').forEach(line => {
+                                const t = line.trim();
+                                if (!t) { html += '<div style="height:6px;"></div>'; return; }
+                                const esc = t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+                                // HR
+                                if (/^-{3,}$/.test(t) || /^\*{3,}$/.test(t)) {
+                                    html += '<hr style="border:none;border-top:1px solid rgba(255,255,255,0.25);margin:8px 0;"/>'; return;
+                                }
+                                // Headings
+                                const hm = esc.match(/^(#{1,3})\s+(.+)/);
+                                if (hm) {
+                                    const sizes = ['17px','15px','13px'];
+                                    const fs = sizes[hm[1].length - 1] || '13px';
+                                    const border = hm[1].length <= 2 ? 'border-bottom:1px solid rgba(255,255,255,0.25);padding-bottom:5px;' : '';
+                                    html += `<div style="font-size:${fs};font-weight:700;margin:10px 0 5px;${border}">${applyInlineMd(hm[2])}</div>`; return;
+                                }
+                                // Bullet list
+                                const bm = esc.match(/^[-*]\s+(.+)/);
+                                if (bm) { html += `<div style="margin:3px 0 3px 10px;">&#8226;&nbsp;${applyInlineMd(bm[1])}</div>`; return; }
+                                // Numbered list
+                                const om = esc.match(/^(\d+)\.\s+(.+)/);
+                                if (om) { html += `<div style="margin:3px 0 3px 10px;"><strong>${om[1]}.</strong>&nbsp;${applyInlineMd(om[2])}</div>`; return; }
+                                // Paragraph
+                                html += `<div style="margin:2px 0;">${applyInlineMd(esc)}</div>`;
+                            });
+                            return html;
+                        };
+
+                        const messagesHtml = visibleMsgs.map((msg, idx) => {
+                            const isUser    = msg.role === 'user';
+                            const name      = isUser ? 'You'        : 'VehaHelp Bot';
+                            const avatarLtr = isUser ? 'U'          : 'V';
+                            const bubbleBg  = isUser ? '#3B82F6'    : '#1a6386';
+                            const headerBg  = isUser ? '#2563EB'    : '#12445c';
+                            const avatarBg  = isUser ? '#2563EB'    : '#12445c';
+                            const avatarBdr = isUser ? '#3B82F6'    : '#1a6386';
+                            const bubbleR   = isUser ? '18px 18px 4px 18px' : '18px 18px 18px 4px';
+                            const msgTime   = msg.timestamp
+                                ? new Date(msg.timestamp).toLocaleString()
+                                : new Date(chat.timestamp).toLocaleString();
+                            const msgContent = mdToHtml(msg.content);
+
+                            const avatar = `<div style="width:36px;height:36px;border-radius:50%;background:${avatarBg};border:2px solid ${avatarBdr};text-align:center;line-height:36px;color:#fff;font-weight:700;font-size:15px;font-family:Calibri,Arial,sans-serif;">${avatarLtr}</div>`;
+
+                            const bubble = `
+                              <div style="border-radius:${bubbleR};overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,0.18);font-family:Calibri,Arial,sans-serif;">
+                                <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:${headerBg};">
+                                  <tr>
+                                    <td style="padding:8px 14px 7px;color:#fff;">
+                                      <strong style="font-size:11px;">${isUser ? '&#9654;' : '&#9670;'}&nbsp;${name}</strong>
+                                    </td>
+                                    <td style="padding:8px 14px 7px;color:rgba(255,255,255,0.55);font-size:10px;text-align:right;white-space:nowrap;">
+                                      [${msgTime}] &nbsp; #${idx + 1}
+                                    </td>
+                                  </tr>
+                                </table>
+                                <div style="background:${bubbleBg};padding:10px 14px 12px;font-size:13px;color:#fff;line-height:1.75;border-top:1px solid rgba(255,255,255,0.12);">
+                                  ${msgContent}
+                                </div>
+                              </div>`;
+
+                            // Table row: spacer | avatar | gap | bubble | spacer
+                            // User  → right side: [35% spacer] [avatar] [gap] [bubble 60%]
+                            // Bot   → left  side: [bubble 60%] [gap] [avatar] [35% spacer]
+                            if (isUser) {
+                                return `
+                                <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:14px;border-collapse:collapse;">
+                                  <tr>
+                                    <td width="35%"></td>
+                                    <td width="60%" style="vertical-align:top;">${bubble}</td>
+                                    <td width="8px" style="min-width:8px;"></td>
+                                    <td style="vertical-align:top;width:40px;">${avatar}</td>
+                                  </tr>
+                                </table>`;
+                            } else {
+                                return `
+                                <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:14px;border-collapse:collapse;">
+                                  <tr>
+                                    <td style="vertical-align:top;width:40px;">${avatar}</td>
+                                    <td width="8px" style="min-width:8px;"></td>
+                                    <td width="60%" style="vertical-align:top;">${bubble}</td>
+                                    <td width="35%"></td>
+                                  </tr>
+                                </table>`;
+                            }
+                        }).join('');
+
+                        content = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word"
+      xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8"/>
+<title>VehaHelp AI Chat Report</title>
+<style>
+  body    { font-family: Calibri, Arial, sans-serif; margin: 0; padding: 0; background: #ECF2F8; color: #111827; }
+  a       { color: #3B82F6; }
+</style>
+</head>
+<body>
+
+<!-- ── HEADER BANNER ─────────────────────────────────────────── -->
+<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#12445c;">
+  <tr>
+    <!-- Left accent stripe matching PDF -->
+    <td width="6" style="background:#3D5A80;"></td>
+    <td style="padding:24px 32px 20px 28px;">
+      <!-- Badge -->
+      <div style="display:inline-block;background:#3D5A80;color:#fff;font-size:9px;font-weight:700;padding:3px 12px;border-radius:10px;letter-spacing:1px;margin-bottom:10px;">HELP DESK REPORT</div>
+      <div style="font-size:24px;font-weight:700;color:#fff;margin:0 0 4px;">VehaHelp AI Chat</div>
+      <div style="font-size:12px;color:#B9D7EB;margin:0;">Conversation Export &bull; AI-Assisted Help Desk</div>
+    </td>
+    <td style="padding:24px 32px 20px 0;text-align:right;vertical-align:top;white-space:nowrap;">
+      <div style="font-size:12px;font-weight:700;color:#fff;">${timestamp}</div>
+      <div style="font-size:10px;color:#B9D7EB;margin-top:4px;">Generated by VehaHelp AI</div>
+    </td>
+  </tr>
+</table>
+
+<!-- ── SESSION SUMMARY CARD ──────────────────────────────────── -->
+<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:20px 0 0 0;">
+  <tr>
+    <td style="padding:0 32px;">
+      <table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#fff;border:1px solid #D4E2EE;border-left:4px solid #3D5A80;border-radius:8px;">
+        <tr>
+          <td colspan="4" style="padding:14px 20px 8px;color:#3D5A80;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;border-bottom:1px solid #E8F0F8;">
+            SESSION SUMMARY
+          </td>
+        </tr>
+        <tr>
+          <td width="25%" style="padding:12px 20px 14px;">
+            <div style="color:#9CA3AF;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">Chat Title</div>
+            <div style="color:#111827;font-size:13px;font-weight:700;">${chatTitle.substring(0, 35)}</div>
+          </td>
+          <td width="25%" style="padding:12px 20px 14px;border-left:1px solid #E8F0F8;">
+            <div style="color:#9CA3AF;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">Messages</div>
+            <div style="color:#111827;font-size:13px;font-weight:700;">${visibleMsgs.length} messages</div>
+          </td>
+          <td width="25%" style="padding:12px 20px 14px;border-left:1px solid #E8F0F8;">
+            <div style="color:#9CA3AF;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">Export Date</div>
+            <div style="color:#111827;font-size:13px;font-weight:700;">${timestamp}</div>
+          </td>
+          <td width="25%" style="padding:12px 20px 14px;border-left:1px solid #E8F0F8;">
+            <div style="color:#9CA3AF;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">Session ID</div>
+            <div style="color:#111827;font-size:11px;font-weight:700;word-break:break-all;">${chat.id}</div>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
+
+<!-- ── SECTION HEADER ─────────────────────────────────────────── -->
+<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:20px 0 0 0;">
+  <tr>
+    <td style="background:#1a6386;padding:10px 36px;color:#fff;font-size:11px;font-weight:700;letter-spacing:1px;">
+      CONVERSATION TRANSCRIPT
+      <span style="font-weight:400;font-size:10px;color:rgba(255,255,255,0.6);margin-left:12px;">${visibleMsgs.length} messages</span>
+    </td>
+  </tr>
+</table>
+
+<!-- ── MESSAGES ──────────────────────────────────────────────── -->
+<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#ECF2F8;">
+  <tr>
+    <td style="padding:20px 32px 8px;">
+      ${messagesHtml}
+    </td>
+  </tr>
+</table>
+
+<!-- ── FOOTER ────────────────────────────────────────────────── -->
+<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#12445c;border-top:4px solid #3D5A80;margin-top:8px;">
+  <tr>
+    <td style="padding:12px 32px;text-align:center;color:#93C5FD;font-size:10px;">
+      VehaHelp AI Chat Report &nbsp;&nbsp;|&nbsp;&nbsp; CONFIDENTIAL &nbsp;&nbsp;|&nbsp;&nbsp; Generated by VehaHelp Help Desk AI
+    </td>
+  </tr>
+</table>
+
+</body>
+</html>`;
+
+                    } else if (format === 'csv') {
                         // CSV format
                         content = 'Role,Timestamp,Content\n';
                         chat.messages.forEach((msg) => {
+                            if (msg.role === 'system') return;
                             const role = msg.role === 'user' ? 'You' : 'VegaBot';
                             const msgTime = new Date(chat.timestamp).toISOString();
                             const escapedContent = (msg.content || '').replace(/"/g, '""').replace(/\n/g, ' ');
                             content += `"${role}","${msgTime}","${escapedContent}"\n`;
                         });
-                    } else if (format === 'txt' || format === 'doc' || format === 'pdf') {
-                        // Text-based formats (fallback)
+                    } else if (format === 'txt') {
                         content = `=================================================================\n`;
-                        content += `  VEGAOPS AI CHAT EXPORT\n`;
+                        content += `  VEHAHELP AI CHAT EXPORT\n`;
                         content += `=================================================================\n\n`;
-                        content += `Chat Title: ${chat.title || 'Untitled Chat'}\n`;
+                        content += `Chat Title: ${chatTitle}\n`;
                         content += `Export Date: ${timestamp}\n`;
-                        content += `Session ID: ${chat.id}\n`;
-                        content += `Format: ${format.toUpperCase()}\n\n`;
+                        content += `Session ID: ${chat.id}\n\n`;
                         content += `-----------------------------------------------------------------\n\n`;
-                        
-                        chat.messages.forEach(msg => {
-                            const role = msg.role === 'user' ? 'YOU' : 'VEGA BOT';
+                        visibleMsgs.forEach(msg => {
+                            const role = msg.role === 'user' ? 'YOU' : 'VEHAHELP BOT';
                             const msgTime = new Date(chat.timestamp).toLocaleString();
-                            content += `[${msgTime}] ${role}:\n`;
-                            content += `${msg.content || ''}\n\n`;
+                            content += `[${msgTime}] ${role}:\n${msg.content || ''}\n\n`;
                         });
-                        
                         content += `-----------------------------------------------------------------\n`;
                         content += `  END OF CHAT EXPORT\n`;
                         content += `=================================================================\n`;
                     }
 
-                    const mimeTypes = {
-                        'csv': 'text/csv',
-                        'txt': 'text/plain',
-                        'doc': 'application/msword',
-                        'pdf': 'application/pdf'
-                    };
-                    
-                    const extensions = {
-                        'csv': 'csv',
-                        'txt': 'txt',
-                        'doc': 'doc',
-                        'pdf': 'txt'  // PDF can't be created client-side easily, fall back to txt
-                    };
+                    if (format !== 'pdf') {
+                        const mimeTypes = {
+                            'doc': 'application/msword',
+                            'csv': 'text/csv',
+                            'txt': 'text/plain',
+                        };
+                        const extensions = { 'doc': 'doc', 'csv': 'csv', 'txt': 'txt' };
 
-                    const blob = new Blob([content], { type: mimeTypes[format] || 'text/plain' });
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = `chat-export-${exportChatId}.${extensions[format] || format}`;
-                    document.body.appendChild(a);
-                    a.click();
-                    document.body.removeChild(a);
-                    URL.revokeObjectURL(url);
-                    
-                    if (format === 'pdf') {
-                        toast.success(`Chat exported as TXT (PDF requires server, using text fallback)`);
-                    } else {
-                        toast.success(`Chat exported as ${format.toUpperCase()} (local fallback)`);
+                        const blob = new Blob([content], { type: mimeTypes[format] || 'text/plain' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `vehahelp-chat-report-${exportChatId}.${extensions[format] || format}`;
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+
+                        toast.success(`Chat exported as ${format.toUpperCase()} successfully`);
                     }
                 } else {
                     toast.error('Failed to export chat. Please try again.');
@@ -659,7 +1159,7 @@ export function AiChatWidget() {
             setIsExporting(false);
             setExportChatId(null);
         }
-    }, [exportChatId, chats]);
+    }, [exportChatId, chats, chatHistory, currentChatId]);
 
     // Check if user message is an export command
     const checkExportCommand = useCallback((message) => {

@@ -22,6 +22,10 @@ public class AuthResponse {
     // Optional message for additional information (e.g., backup code usage warning)
     private String message;
     
+    // Indicates the account is awaiting admin approval (set on registration)
+    @Builder.Default
+    private Boolean pendingApproval = false;
+
     // ============== MFA Fields ==============
     
     // Indicates whether MFA verification is required to complete login. When true, the client must call /auth/mfa/verify wi...

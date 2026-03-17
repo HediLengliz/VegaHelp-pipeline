@@ -156,6 +156,16 @@ public class AssetController {
                 }
         }
 
+        @GetMapping("/all")
+        @Operation(summary = "Get all assets (cached)", description = "Returns complete asset list from Redis cache. Cache miss triggers a DB load and caches the result for 10 minutes.")
+        public ResponseEntity<List<AssetResponse>> getAllAssetsCached(
+                        @RequestHeader(value = "X-User-Role", defaultValue = "USER") String userRole) {
+                if ("USER".equals(userRole)) {
+                        return ResponseEntity.ok(List.of()); // users use /my-assets
+                }
+                return ResponseEntity.ok(assetService.getAllAssetsList());
+        }
+
         @GetMapping("/my-assets")
         @Operation(summary = "Get my assigned assets", description = "Retrieve all assets assigned to the currently authenticated user")
         @ApiResponses({

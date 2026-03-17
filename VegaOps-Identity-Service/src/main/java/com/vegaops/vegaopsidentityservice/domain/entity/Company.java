@@ -37,6 +37,14 @@ public class Company {
     @Column(name = "ad_group_id")
     private String adGroupId;
 
+    @Column(name = "superops_client_id")
+    private String superOpsClientId;
+
+    /** MANUAL = created in VegaOps UI, SUPEROPS = imported from SuperOps portal */
+    @Column(name = "source", nullable = false)
+    @Builder.Default
+    private String source = "MANUAL";
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private CompanyStatus status;

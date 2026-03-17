@@ -158,8 +158,21 @@ export const TICKET_CATEGORIES = [
   'DATA_RECOVERY', 'NEW_REQUEST', 'CHANGE_REQUEST', 'OTHER'
 ];
 export const TICKET_STATUSES = [
-  'NEW', 'OPEN', 'IN_PROGRESS', 'PENDING_USER', 'PENDING_VENDOR',
-  'ON_HOLD', 'RESOLVED', 'CLOSED', 'CANCELLED'
+  // Active
+  'NEW', 'UNASSIGNED', 'ASSIGNED', 'WORK_IN_PROGRESS',
+  // Waiting / on hold
+  'ON_HOLD', 'CLIENT_UPDATED',
+  'FOLLOW_UP', 'FOLLOW_UP_01', 'FOLLOW_UP_02', 'FOLLOW_UP_03',
+  'WAITING_CLIENT_RESPONSE', 'WAITING_CLIENT_APPROVAL', 'WAITING_CLIENT_VERIFICATION',
+  'WAITING_3RD_PARTY_VENDOR', 'WAITING_PARTS_SPARES', 'WAITING_QUOTE_REQUEST_RMA',
+  'WAITING_TECH_NEXT_ACTION',
+  // Scheduled
+  'SCHEDULED_MAINTENANCE', 'SCHEDULED_ON_SITE', 'SCHEDULED_ONBOARDING',
+  'SCHEDULED_WITH_CLIENT', 'SCHEDULED_WITH_VENDOR',
+  // Escalation
+  'ESCALATE_MANAGER_REVIEW',
+  // Terminal
+  'RESOLVED', 'RESOLVED_NO_USER_RESPONSE', 'CLOSED', 'CANCELLED',
 ];
 
 export const ticketService = {
@@ -195,7 +208,29 @@ export const ticketService = {
   getSuperOpsStatus: async () => {
     const response = await api.get('/superops/tickets/status');
     return response.data;
-  }
+  },
+  getSuperOpsClients: async () => {
+    const response = await api.get('/superops/clients');
+    return response.data?.clients || [];
+  },
+  getSuperOpsClientUsers: async (clientId) => {
+    const response = await api.get(`/superops/clients/${clientId}/users`);
+    return response.data?.users || [];
+  },
+  getSuperOpsTechnicians: async () => {
+    const response = await api.get('/superops/technicians');
+    return response.data?.technicians || [];
+  },
+  syncCompaniesFromPortal: async () => {
+    const response = await api.post('/superops/companies/sync-from-portal');
+    return response.data;
+  },
+  getTicketsByClient: async (superOpsClientId, page = 0, size = 20) => {
+    const response = await api.get('/tickets/byclient', {
+      params: { superOpsClientId, page, size }
+    });
+    return response.data;
+  },
 };
 
 export default ticketService;

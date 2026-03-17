@@ -24,10 +24,22 @@ spring:
                 regexp: /(identity-service|identityservice)/(?<remaining>.*)
                 replacement: /identity/${remaining}
 
+        # SuperOps asset endpoints must match BEFORE the /superops/** catch-all below,
+        # otherwise the gateway sends /superops/assets/** to the ticket-service.
+        - id: superops-asset-service
+          uri: lb://VEGAOPS-ASSET-SERVICE
+          predicates:
+            - Path=/superops/assets/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: assetServiceCB
+                fallbackUri: forward:/fallback/asset
+
         - id: ticket-service
           uri: lb://VEGAOPS-TICKET-SERVICE
           predicates:
-            - Path=/tickets/**, /ticketservice/**, /superops/tickets/**, /ticket-service/**
+            - Path=/tickets/**, /ticketservice/**, /superops/**, /ticket-service/**
           filters:
             - name: CircuitBreaker
               args:
@@ -51,7 +63,7 @@ spring:
         - id: asset-service
           uri: lb://VEGAOPS-ASSET-SERVICE
           predicates:
-            - Path=/assets/**, /superops/**, /asset-service/**
+            - Path=/assets/**, /asset-service/**
           filters:
             - name: CircuitBreaker
               args:
@@ -79,7 +91,7 @@ spring:
         - id: user-service
           uri: lb://VEGAOPS-USER-SERVICE
           predicates:
-            - Path=/auth/**, /users/**, /uploads/**, /mfa/**, /user-service/swagger-ui/**, /user-service/v3/api-docs/**, /user-service/**
+            - Path=/auth/**, /users/**, /uploads/**, /mfa/**, /dashboard/**, /user-service/swagger-ui/**, /user-service/v3/api-docs/**, /user-service/**
           filters:
             - name: CircuitBreaker
               args:
@@ -133,6 +145,8 @@ spring:
             allowedOrigins:
               - "http://localhost:4200"
               - "http://localhost:3000"
+              - "https://localhost:3000"
+              - "https://localhost"
               - "https://vegaops.company.local"
             allowedMethods:
               - GET
@@ -208,6 +222,11 @@ resilience4j:
     configs:
       default:
         timeoutDuration: 10s
+    instances:
+      userServiceCB:
+        timeoutDuration: 30s
+      assetServiceCB:
+        timeoutDuration: 30s
 
 logging:
   level:

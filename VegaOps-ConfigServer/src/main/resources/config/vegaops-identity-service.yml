@@ -74,8 +74,8 @@ integration:
     api-token: ${USERS_SERVICE_TOKEN:}
 
   user-sync:
-    enabled: ${USERS_SYNC_ENABLED:false}
-    cron: ${USERS_SYNC_CRON:0 */30 * * * *}
+    enabled: ${USERS_SYNC_ENABLED:true}
+    cron: ${USERS_SYNC_CRON:0 */5 * * * *}
 
 identity:
   password:

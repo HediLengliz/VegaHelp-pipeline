@@ -241,6 +241,17 @@ public class TicketController {
         return ResponseEntity.ok(ticketService.getTicketsByTeam(teamId, pageable));
     }
 
+    @GetMapping("/byclient")
+    @Operation(summary = "Get tickets by SuperOps client ID")
+    public ResponseEntity<Page<TicketResponse>> getTicketsByClient(
+            @RequestParam String superOpsClientId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size) {
+
+        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "createdAt"));
+        return ResponseEntity.ok(ticketService.getTicketsByClient(superOpsClientId, pageable));
+    }
+
     @GetMapping("/getunassignedtickets")
     @Operation(summary = "Get unassigned tickets")
     public ResponseEntity<Page<TicketResponse>> getUnassignedTickets(

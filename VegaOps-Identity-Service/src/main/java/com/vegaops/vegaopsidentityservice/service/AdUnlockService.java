@@ -51,7 +51,23 @@ public class AdUnlockService {
     }
 
     public UserStatusResult getLiveUserStatus(String userIdentifier) {
-        User user = findUser(userIdentifier);
+        User user;
+        try {
+            user = findUser(userIdentifier);
+        } catch (UserNotFoundException e) {
+            // User not in local Identity Service DB — they may have registered via VegaOps
+            // directly (not provisioned through Identity Service). If the identifier looks like
+            // a real Azure AD UPN/email (not a .local domain), try querying Azure AD directly.
+            if (!isLocalDomain(userIdentifier)) {
+                log.info("User '{}' not in local Identity DB; querying Azure AD directly", userIdentifier);
+                UserStatusResult direct = graphClient.getUserStatus(userIdentifier);
+                if (direct != null && direct.isFound()) {
+                    log.info("Found '{}' directly in Azure AD (objectId={})", userIdentifier, direct.getObjectGuid());
+                    return direct;
+                }
+            }
+            throw e;
+        }
         log.info("Fetching live Azure AD status for: {}", user.getUsername());
 
         String identifier = resolveAdIdentifier(user);
@@ -293,13 +309,39 @@ public class AdUnlockService {
     @Transactional
     public OperationResponse linkAdAccount(String userId, String upn,
             String performedBy, String performedByName) {
-        User user = findUserById(userId);
+        UUID uid = UUID.fromString(userId);
+
+        // Bootstrap a minimal identity record if this SSO user was never provisioned
+        // through the identity service. Use saveAndFlush so the INSERT is immediately
+        // visible to the subsequent findById re-fetch (avoids Hibernate flush ordering
+        // issues with the double-save pattern).
+        if (!userRepository.existsById(uid)) {
+            boolean emailTaken = userRepository.findByEmail(upn).isPresent();
+            if (!emailTaken) {
+                User bootstrapped = User.builder()
+                        .id(uid)
+                        .username(upn)
+                        .email(upn)
+                        .userPrincipalName(upn)
+                        .status(UserStatus.ACTIVE)
+                        .build();
+                log.info("Bootstrapping identity record for SSO user {} ({})", upn, userId);
+                userRepository.saveAndFlush(bootstrapped);
+            }
+        }
 
         try {
             UserStatusResult adStatus = graphClient.getUserStatus(upn);
             if (adStatus == null || !adStatus.isFound()) {
                 throw new OperationFailedException("AD_LINK", "Azure AD user not found: " + upn);
             }
+
+            // Re-fetch a fresh entity — the Azure AD call takes time and the sync
+            // scheduler may have modified or replaced the row in the interim.
+            User user = userRepository.findById(uid)
+                    .or(() -> userRepository.findByEmail(upn))
+                    .orElseThrow(() -> new OperationFailedException("AD_LINK",
+                            "Identity record disappeared during operation — please retry"));
 
             user.setUserPrincipalName(upn);
             if (adStatus.getDisplayName() != null) user.setDisplayName(adStatus.getDisplayName());

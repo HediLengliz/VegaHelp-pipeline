@@ -5,7 +5,7 @@ const dashboardService = {
     // Get complete dashboard statistics
     async getDashboardStats() {
         try {
-            const response = await api.get('/user-service/dashboard/stats');
+            const response = await api.get('/dashboard/stats');
             return response.data;
         } catch (error) {
             console.error('Error fetching dashboard stats:', error);
@@ -16,7 +16,7 @@ const dashboardService = {
     // Get ticket timeline data
     async getTicketTimeline(days = 7) {
         try {
-            const response = await api.get(`/user-service/dashboard/tickets/timeline?days=${days}`);
+            const response = await api.get(`/dashboard/tickets/timeline?days=${days}`);
             return response.data;
         } catch (error) {
             console.error('Error fetching ticket timeline:', error);
@@ -27,7 +27,7 @@ const dashboardService = {
     // Get ticket chart data
     async getTicketCharts() {
         try {
-            const response = await api.get('/user-service/dashboard/tickets/charts');
+            const response = await api.get('/dashboard/tickets/charts');
             return response.data;
         } catch (error) {
             console.error('Error fetching ticket charts:', error);
@@ -38,7 +38,7 @@ const dashboardService = {
     // Get asset statistics
     async getAssetStats() {
         try {
-            const response = await api.get('/user-service/dashboard/assets');
+            const response = await api.get('/dashboard/assets');
             return response.data;
         } catch (error) {
             console.error('Error fetching asset stats:', error);
@@ -49,7 +49,7 @@ const dashboardService = {
     // Get audit statistics
     async getAuditStats() {
         try {
-            const response = await api.get('/user-service/dashboard/audits');
+            const response = await api.get('/dashboard/audits');
             return response.data;
         } catch (error) {
             console.error('Error fetching audit stats:', error);
@@ -60,7 +60,7 @@ const dashboardService = {
     // Get BitLocker statistics
     async getBitLockerStats() {
         try {
-            const response = await api.get('/user-service/dashboard/bitlocker');
+            const response = await api.get('/dashboard/bitlocker');
             return response.data;
         } catch (error) {
             console.error('Error fetching BitLocker stats:', error);
@@ -71,7 +71,7 @@ const dashboardService = {
     // Get user activity statistics
     async getUserActivity() {
         try {
-            const response = await api.get('/user-service/dashboard/user-activity');
+            const response = await api.get('/dashboard/user-activity');
             return response.data;
         } catch (error) {
             console.error('Error fetching user activity:', error);

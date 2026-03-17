@@ -63,6 +63,14 @@ public class User {
     @Column(name = "company_id")
     private UUID companyId;
 
+    @Column(name = "superops_user_id")
+    private String superOpsUserId;
+
+    /** MANUAL = registered in VegaOps, SUPEROPS = imported from SuperOps portal */
+    @Column(name = "source", nullable = false)
+    @Builder.Default
+    private String source = "MANUAL";
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

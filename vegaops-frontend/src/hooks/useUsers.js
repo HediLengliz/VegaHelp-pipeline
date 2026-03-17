@@ -3,20 +3,42 @@ import { userService } from '@/services/userService';
 import { identityService } from '@/services/identityService';
 import { toast } from 'react-hot-toast';
 
+const CACHE_KEY = 'vegaops_users_cache';
+
+const getCachedUsers = () => {
+  try {
+    const raw = sessionStorage.getItem(CACHE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+};
+
+const setCachedUsers = (list) => {
+  try {
+    sessionStorage.setItem(CACHE_KEY, JSON.stringify(list));
+  } catch {
+    // sessionStorage may be unavailable in some contexts
+  }
+};
+
 // Custom hook for managing users
 export function useUsers() {
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const cached = getCachedUsers();
+  const [users, setUsers] = useState(cached || []);
+  // No loading spinner if we have cached data (stale-while-revalidate)
+  const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState(null);
 
-  const fetchUsers = useCallback(async () => {
-    setLoading(true);
+  const fetchUsers = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) setLoading(true);
     setError(null);
     try {
       const response = await userService.getAllUsers(0, 100);
       // Handle different response formats
       const userList = response.data?.content || response.content || response.data || response || [];
       setUsers(userList);
+      setCachedUsers(userList);
     } catch (err) {
       console.error('Failed to fetch users:', err);
       setError(err.message || 'Failed to fetch users');
@@ -37,7 +59,11 @@ export function useUsers() {
         // User may not exist in Identity Service — not a blocker
         console.warn('Identity/AD cleanup skipped (user may not be synced):', identityErr.message);
       }
-      setUsers(prev => prev.filter(u => u.id !== userId));
+      setUsers(prev => {
+        const next = prev.filter(u => u.id !== userId);
+        setCachedUsers(next);
+        return next;
+      });
       toast.success('User permanently deleted');
       return true;
     } catch (err) {
@@ -309,15 +335,23 @@ export function useUsers() {
 
   // Update user
   const updateUser = useCallback(async (userId, userData) => {
+    // Optimistic: reflect changes immediately in UI and cache
+    setUsers(prev => {
+      const next = prev.map(u => u.id === userId ? { ...u, ...userData } : u);
+      setCachedUsers(next);
+      return next;
+    });
     try {
       const result = await userService.updateUser(userId, userData);
       toast.success('User updated successfully');
-      // Refresh users list
-      await fetchUsers();
+      // Reconcile with server state (silent — no loading spinner)
+      fetchUsers({ silent: true });
       return result;
     } catch (err) {
       console.error('Failed to update user:', err);
       toast.error(err.message || 'Failed to update user');
+      // Revert optimistic update
+      fetchUsers({ silent: true });
       throw err;
     }
   }, [fetchUsers]);
@@ -351,8 +385,8 @@ export function useUsers() {
     }
   }, [fetchUsers]);
 
-  const refreshUsers = useCallback(() => {
-    return fetchUsers();
+  const refreshUsers = useCallback(({ silent = false } = {}) => {
+    return fetchUsers({ silent });
   }, [fetchUsers]);
 
   useEffect(() => {

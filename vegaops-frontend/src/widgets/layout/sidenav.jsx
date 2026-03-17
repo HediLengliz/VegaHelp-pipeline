@@ -1,7 +1,7 @@
-import React from "react";
+import React, { useState } from "react";
 import PropTypes from "prop-types";
 import { NavLink } from "react-router-dom";
-import { XMarkIcon } from "@heroicons/react/24/outline";
+import { XMarkIcon, ExclamationTriangleIcon, EnvelopeIcon } from "@heroicons/react/24/outline";
 import {
   IconButton,
   Typography,
@@ -23,6 +23,19 @@ export function Sidenav({ brandImg, brandName, routes }) {
   const { sidenavType, openSidenav } = controller;
   const { user } = useAuth();
   const userRole = user?.role || 'USER';
+
+  const isEmailVerified = user?.emailVerified !== false;
+  const [showEmailWarning, setShowEmailWarning] = useState(false);
+
+  // Paths accessible even when email is unverified
+  const ALLOWED_PATHS = ['/home', '/profile'];
+
+  const handleNavClick = (e, path) => {
+    if (!isEmailVerified && !ALLOWED_PATHS.includes(path)) {
+      e.preventDefault();
+      setShowEmailWarning(true);
+    }
+  };
 
   return (
     <>
@@ -102,7 +115,11 @@ export function Sidenav({ brandImg, brandName, routes }) {
                 .filter(page => (!page.roles || page.roles.includes(userRole)) && !page.hidden)
                 .map(({ icon, name, path, prefetch }) => (
                   <li key={name}>
-                    <NavLink to={`/${layout}${path}`} onMouseEnter={() => prefetch && prefetch()}>
+                    <NavLink
+                      to={`/${layout}${path}`}
+                      onMouseEnter={() => prefetch && prefetch()}
+                      onClick={(e) => handleNavClick(e, path)}
+                    >
                       {({ isActive }) => (
                         <div
                           className={`relative flex items-center gap-3.5 px-4 py-2.5 rounded-xl cursor-pointer transition-all duration-200 group
@@ -141,6 +158,43 @@ export function Sidenav({ brandImg, brandName, routes }) {
       {/* Bottom gradient fade */}
       <div className="absolute bottom-0 left-0 right-0 h-16 bg-gradient-to-t from-white dark:from-[#0a0f1a] to-transparent pointer-events-none" />
     </aside>
+
+    {/* Email verification warning modal */}
+    {showEmailWarning && (
+      <div
+        className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+        onClick={() => setShowEmailWarning(false)}
+      >
+        <div
+          className="w-full max-w-sm rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-2xl p-6"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex flex-col items-center text-center gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">
+              <ExclamationTriangleIcon className="w-7 h-7 text-amber-500" />
+            </div>
+            <div>
+              <Typography variant="h6" className="font-bold text-gray-900 dark:text-white">
+                Email Verification Required
+              </Typography>
+              <Typography variant="small" className="text-gray-500 dark:text-gray-400 mt-2 leading-relaxed">
+                You need to verify your email address before accessing this feature. Please check your inbox for the verification link.
+              </Typography>
+            </div>
+            <div className="flex items-center gap-2 text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 rounded-xl px-4 py-2.5 w-full justify-center">
+              <EnvelopeIcon className="w-4 h-4 shrink-0" />
+              <span>Check your email inbox for the verification link</span>
+            </div>
+            <button
+              onClick={() => setShowEmailWarning(false)}
+              className="w-full py-2.5 rounded-xl bg-[#1a6386] hover:bg-[#165370] text-white text-sm font-semibold transition-colors"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
     </>
   );
 }

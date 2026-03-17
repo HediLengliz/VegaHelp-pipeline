@@ -10,6 +10,8 @@ import {
   LockClosedIcon,
   CpuChipIcon,
   BuildingOfficeIcon,
+  QuestionMarkCircleIcon,
+  LinkIcon,
 } from "@heroicons/react/24/solid";
 
 const lazyWithPreload = (importFn) => {
@@ -21,6 +23,8 @@ const lazyWithPreload = (importFn) => {
 const Home = lazyWithPreload(() => import("@/pages/dashboard/home.jsx"));
 const Tickets = lazyWithPreload(() => import("@/pages/dashboard/tickets.jsx"));
 const TicketCreate = lazyWithPreload(() => import("@/pages/dashboard/ticket-create.jsx"));
+const TicketDetail = lazyWithPreload(() => import("@/pages/dashboard/ticket-detail.jsx"));
+const TicketAudits = lazyWithPreload(() => import("@/pages/dashboard/ticket-audits.jsx"));
 const TicketCompliance = lazyWithPreload(() => import("@/pages/dashboard/ticket-compliance.jsx"));
 const TicketCompliancePick = lazyWithPreload(() => import("@/pages/dashboard/ticket-compliance-pick.jsx"));
 const Audits = lazyWithPreload(() => import("@/pages/dashboard/audits.jsx"));
@@ -31,12 +35,21 @@ const AssetsActive = lazyWithPreload(() => import("@/pages/dashboard/assets-acti
 const AssetsInactive = lazyWithPreload(() => import("@/pages/dashboard/assets-inactive.jsx"));
 const AssetCreate = lazyWithPreload(() => import("@/pages/dashboard/asset-create.jsx"));
 const AssetDetail = lazyWithPreload(() => import("@/pages/dashboard/asset-detail.jsx"));
+const AssetHardware = lazyWithPreload(() => import("@/pages/dashboard/asset-hardware.jsx"));
 const AssetEdit = lazyWithPreload(() => import("@/pages/dashboard/asset-edit.jsx"));
 const Users = lazyWithPreload(() => import("@/pages/dashboard/users.jsx"));
+const UserApprovals = lazyWithPreload(() => import("@/pages/dashboard/user-approvals.jsx"));
 const Bitlocker = lazyWithPreload(() => import("@/pages/dashboard/bitlocker.jsx"));
 const MyDevice = lazyWithPreload(() => import("@/pages/dashboard/my-device.jsx"));
 const Companies = lazyWithPreload(() => import("@/pages/dashboard/companies.jsx"));
+const CompanyDetail = lazyWithPreload(() => import("@/pages/dashboard/company-detail.jsx"));
 const UserDetail = lazyWithPreload(() => import("@/pages/dashboard/user-detail.jsx"));
+const MsUserEdit = lazyWithPreload(() => import("@/pages/dashboard/ms-user-edit.jsx"));
+const IdentityResetPassword = lazyWithPreload(() => import("@/pages/dashboard/identity-reset-password.jsx"));
+const TicketEdit = lazyWithPreload(() => import("@/pages/dashboard/ticket-edit.jsx"));
+const Support    = lazyWithPreload(() => import("@/pages/dashboard/support.jsx"));
+const ProfileEdit = lazyWithPreload(() => import("@/pages/dashboard/profile-edit.jsx"));
+const SuperOpsSync = lazyWithPreload(() => import("@/pages/dashboard/superops-sync.jsx"));
 
 const SignIn = lazyWithPreload(() => import("@/pages/auth/sign-in.jsx"));
 const SignUp = lazyWithPreload(() => import("@/pages/auth/sign-up.jsx"));
@@ -44,6 +57,7 @@ const ForgotPassword = lazyWithPreload(() => import("@/pages/auth/forgot-passwor
 const ResetPassword = lazyWithPreload(() => import("@/pages/auth/reset-password.jsx"));
 const VerifyEmail = lazyWithPreload(() => import("@/pages/auth/verify-email.jsx"));
 const VerifyPhone = lazyWithPreload(() => import("@/pages/auth/verify-phone.jsx"));
+const PendingApproval = lazyWithPreload(() => import("@/pages/auth/pending-approval.jsx"));
 
 const icon = {
   className: "w-5 h-5 text-inherit",
@@ -120,6 +134,14 @@ export const routes = [
       },
       {
         icon: <ComputerDesktopIcon {...icon} />,
+        name: "asset hardware",
+        path: "/assets/:id/hardware",
+        element: <AssetHardware />,
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        hidden: true,
+      },
+      {
+        icon: <ComputerDesktopIcon {...icon} />,
         name: "asset edit",
         path: "/assets/:id/edit",
         element: <AssetEdit />,
@@ -140,6 +162,30 @@ export const routes = [
         path: "/tickets/create",
         element: <TicketCreate />,
         roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT', 'USER'],
+        hidden: true,
+      },
+      {
+        icon: <TicketIcon {...icon} />,
+        name: "ticket detail",
+        path: "/tickets/:id",
+        element: <TicketDetail />,
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT', 'USER'],
+        hidden: true,
+      },
+      {
+        icon: <TicketIcon {...icon} />,
+        name: "ticket edit",
+        path: "/tickets/:id/edit",
+        element: <TicketEdit />,
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        hidden: true,
+      },
+      {
+        icon: <TicketIcon {...icon} />,
+        name: "ticket audits",
+        path: "/tickets/:id/audits",
+        element: <TicketAudits />,
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
         hidden: true,
       },
       {
@@ -167,6 +213,14 @@ export const routes = [
         prefetch: Users.preload,
       },
       {
+        icon: <UsersIcon {...icon} />,
+        name: "approvals",
+        path: "/user-approvals",
+        element: <UserApprovals />,
+        roles: ['ADMIN', 'SUPERADMIN'],
+        prefetch: UserApprovals.preload,
+      },
+      {
         icon: <ClipboardDocumentCheckIcon {...icon} />,
         name: "audits",
         path: "/audits",
@@ -191,6 +245,31 @@ export const routes = [
         prefetch: Companies.preload,
       },
       {
+        icon: <BuildingOfficeIcon {...icon} />,
+        name: "company detail",
+        path: "/companies/:id",
+        element: <CompanyDetail />,
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        hidden: true,
+      },
+      {
+        icon: <QuestionMarkCircleIcon {...icon} />,
+        name: "support",
+        path: "/support",
+        element: <Support />,
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT', 'USER'],
+        prefetch: Support.preload,
+      },
+      {
+        icon: <LinkIcon {...icon} />,
+        name: "superops sync",
+        path: "/superops-sync",
+        element: <SuperOpsSync />,
+        roles: ['ADMIN', 'SUPERADMIN'],
+        hidden: true,
+        prefetch: SuperOpsSync.preload,
+      },
+      {
         icon: <UserCircleIcon {...icon} />,
         name: "profile",
         path: "/profile",
@@ -201,10 +280,34 @@ export const routes = [
       },
       {
         icon: <UserCircleIcon {...icon} />,
+        name: "profile edit",
+        path: "/profile/edit",
+        element: <ProfileEdit />,
+        roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        hidden: true,
+      },
+      {
+        icon: <UserCircleIcon {...icon} />,
         name: "user detail",
         path: "/user/:userId",
         element: <UserDetail />,
         roles: ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'],
+        hidden: true,
+      },
+      {
+        icon: <IdentificationIcon {...icon} />,
+        name: "ms user edit",
+        path: "/identity/ms-user/:userId/edit",
+        element: <MsUserEdit />,
+        roles: ['ADMIN', 'SUPERADMIN'],
+        hidden: true,
+      },
+      {
+        icon: <IdentificationIcon {...icon} />,
+        name: "identity reset password",
+        path: "/identity/reset-password",
+        element: <IdentityResetPassword />,
+        roles: ['ADMIN', 'SUPERADMIN'],
         hidden: true,
       },
     ],
@@ -257,6 +360,13 @@ export const authRoutes = [
         path: "/verify-phone",
         element: <VerifyPhone />,
         prefetch: VerifyPhone.preload,
+      },
+      {
+        icon: <HomeIcon {...icon} />,
+        name: "pending approval",
+        path: "/pending-approval",
+        element: <PendingApproval />,
+        prefetch: PendingApproval.preload,
       },
     ],
   },

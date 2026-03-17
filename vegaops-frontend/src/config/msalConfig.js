@@ -1,16 +1,20 @@
+const tenantId     = import.meta.env.VITE_MICROSOFT_TENANT_ID;
+const tenantDomain = import.meta.env.VITE_MICROSOFT_TENANT_DOMAIN || "";
+
 export const msalConfig = {
     auth: {
-        clientId: import.meta.env.VITE_MICROSOFT_CLIENT_ID,
-        authority: "https://login.microsoftonline.com/common", // Allows personal and organizational accounts
-        redirectUri: "http://localhost:3000",
+        clientId:    import.meta.env.VITE_MICROSOFT_CLIENT_ID,
+        authority:   `https://login.microsoftonline.com/${tenantId}`,
+        redirectUri: window.location.origin,
     },
     cache: {
-        cacheLocation: "sessionStorage",
+        cacheLocation:          "sessionStorage",
         storeAuthStateInCookie: false,
     },
 };
 
-// Add scopes here for ID token to be used at Microsoft identity platform endpoints.
 export const loginRequest = {
-    scopes: ["User.Read"],
+    scopes:     ["User.Read", "openid", "profile", "email"],
+    domainHint: tenantDomain || undefined,
+    prompt:     "select_account",
 };

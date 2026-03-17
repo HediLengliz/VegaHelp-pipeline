@@ -21,7 +21,7 @@ import {
 import { companyService } from '@/services/companyService';
 import { identityService } from '@/services/identityService';
 import { assetService } from '@/services/assetService';
-import { getAllTickets } from '@/services/ticketService';
+import { searchTickets } from '@/services/ticketService';
 import { AdStatusDialog } from '@/components/admin/IdentityDialogs';
 import api from '@/services/api';
 import { toast } from 'react-hot-toast';
@@ -99,11 +99,12 @@ function CopyBox({ label, value }) {
 }
 
 // ─── Identity Tab ─────────────────────────────────────────────────────────────
-function IdentityTab({ user }) {
+function IdentityTab({ user, onUserLinked }) {
   const identifier = user.userPrincipalName || user.email || user.username;
   const [result, setResult]           = useState(null);   // { type: 'success'|'error', message, data? }
   const [loading, setLoading]         = useState(null);   // action name currently loading
   const [adDialogOpen, setAdDialogOpen] = useState(false);
+  const [linking, setLinking]         = useState(false);
 
   const run = useCallback(async (actionName, fn) => {
     setLoading(actionName);
@@ -159,10 +160,46 @@ function IdentityTab({ user }) {
     },
   ];
 
+  const handleLinkToIdentity = async () => {
+    setLinking(true);
+    try {
+      await identityService.linkAdAccount(user.id, user.email);
+      toast.success(`${user.displayName || user.email} linked to Azure AD`);
+      if (onUserLinked) onUserLinked();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Failed to link to identity service');
+    } finally {
+      setLinking(false);
+    }
+  };
+
   return (
     <div className="space-y-5">
+      {/* Banner: user exists in AD but not yet registered in identity service */}
+      {user._fromUserService && (
+        <div className="flex items-start gap-3 p-4 bg-blue-50 dark:bg-blue-900/10 border border-blue-200 dark:border-blue-800 rounded-xl">
+          <LinkIcon className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+          <div className="flex-1">
+            <Typography variant="small" className="text-blue-800 dark:text-blue-300 text-xs font-semibold">
+              Not registered in Identity Service
+            </Typography>
+            <Typography variant="small" className="text-blue-700 dark:text-blue-400 text-xs mt-0.5">
+              This user authenticated via Microsoft SSO but is not yet linked in VegaOps Identity. Link them to enable AD operations (unlock, reset password, live status).
+            </Typography>
+          </div>
+          <button
+            onClick={handleLinkToIdentity}
+            disabled={linking}
+            className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition-colors"
+          >
+            {linking ? <Spinner className="h-3 w-3" /> : <LinkIcon className="w-3.5 h-3.5" />}
+            {linking ? 'Linking…' : 'Link to AD'}
+          </button>
+        </div>
+      )}
+
       {/* AD link info */}
-      {!user.adLinked && (
+      {!user.adLinked && !user._fromUserService && (
         <div className="flex items-start gap-3 p-4 bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800 rounded-xl">
           <ExclamationTriangleIcon className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
           <Typography variant="small" className="text-amber-800 dark:text-amber-300 text-xs">
@@ -264,108 +301,201 @@ function IdentityTab({ user }) {
 
 // ─── Assets Tab ───────────────────────────────────────────────────────────────
 function AssetsTab({ user }) {
+  const navigate = useNavigate();
   const [assets, setAssets] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let active = true;
-    assetService.getAllAssets(0, 200)
-      .then((res) => {
-        if (!active) return;
-        const all = res?.content || res?.data?.content || res?.data || [];
-        // Filter by assignedTo matching username or email
-        const userAssets = all.filter((a) =>
-          a.assignedTo === user.username ||
-          a.assignedTo === user.email ||
-          a.assignedUserEmail === user.email
-        );
-        setAssets(userAssets);
-      })
-      .catch(() => { if (active) setAssets([]); })
-      .finally(() => { if (active) setLoading(false); });
+    setLoading(true);
+
+    const uname     = (user.username || '').toLowerCase().trim();
+    const emailLow  = (user.email    || '').toLowerCase().trim();
+    const emailPart = emailLow.split('@')[0]; // "ryansantosleslie"
+    const nameLow   = (user.displayName || '').toLowerCase().trim();
+    // individual name tokens longer than 2 chars: ["ryan","santos","leslie"]
+    const nameParts = nameLow.split(/[\s\-]+/).filter(p => p.length > 2);
+
+    Promise.all([
+      assetService.fetchAllAssets().catch(() => []),
+      assetService.getAssetsByUser(user.id).catch(() => []),
+    ]).then(([all, assigned]) => {
+      if (!active) return;
+
+      const allList      = Array.isArray(all) ? all : (all?.content || all?.data || []);
+      const assignedList = Array.isArray(assigned) ? assigned : (assigned?.content || assigned?.data || []);
+
+      const isMatch = (a) => {
+        const raw      = (a.superopsLoggedInUser || a.loggedInUser || '').toLowerCase();
+        const stripped = raw.includes('\\') ? raw.split('\\').pop() : raw; // strip DOMAIN\ prefix
+        const assigned2 = (a.assignedTo || '').toLowerCase();
+        const reqEmail  = (a.superopsRequesterEmail || a.assignedUserEmail || '').toLowerCase();
+        const reqName   = (a.superopsRequesterName  || '').toLowerCase();
+
+        if (stripped.includes(emailPart) || stripped === uname)    return true;
+        if (raw      === emailLow)                                  return true;
+        if (assigned2 === uname || assigned2 === emailLow)         return true;
+        if (reqEmail  === emailLow)                                 return true;
+        // Name-based: all name tokens must appear in the requester name
+        if (nameParts.length > 1 && nameParts.every(p => reqName.includes(p))) return true;
+        if (reqName.includes(emailPart))                            return true;
+        return false;
+      };
+
+      const seen     = new Set();
+      const combined = [...assignedList, ...allList.filter(isMatch)].filter(a => {
+        if (seen.has(a.id)) return false;
+        seen.add(a.id);
+        return true;
+      });
+      setAssets(combined);
+    }).finally(() => { if (active) setLoading(false); });
+
     return () => { active = false; };
-  }, [user.username, user.email]);
+  }, [user.id, user.username, user.email, user.displayName]);
 
   if (loading) return (
     <div className="flex items-center justify-center py-16 gap-2">
       <Spinner className="h-5 w-5" color="cyan" />
-      <Typography variant="small" className="text-gray-500">Loading assets...</Typography>
+      <Typography variant="small" className="text-gray-500">Loading assets…</Typography>
     </div>
   );
 
   if (assets.length === 0) return (
     <div className="flex flex-col items-center justify-center py-16">
       <ComputerDesktopIcon className="w-12 h-12 text-gray-300 dark:text-gray-600 mb-3" />
-      <Typography variant="h6" className="text-gray-500 dark:text-gray-400 text-sm">No assets registered</Typography>
+      <Typography variant="h6" className="text-gray-500 dark:text-gray-400 text-sm">No devices found</Typography>
       <Typography variant="small" className="text-gray-400 text-xs text-center mt-1 max-w-xs">
-        No devices are currently assigned to {user.displayName || user.username}.
+        No SuperOps RMM assets matched <span className="font-medium">{user.email || user.username}</span>.
+        Assets are matched by logged-in user, assigned email, or requester.
       </Typography>
     </div>
   );
 
+  const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+
   return (
-    <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
-      <table className="w-full text-sm text-left">
-        <thead className="bg-gray-50 dark:bg-gray-800/50">
-          <tr>
-            {['Hostname', 'OS', 'Status', 'Health', 'Last Sync'].map((h) => (
-              <th key={h} className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-          {assets.map((asset) => (
-            <tr key={asset.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors">
-              <td className="px-4 py-3 font-medium text-gray-900 dark:text-white text-xs">{asset.hostname || asset.name || '—'}</td>
-              <td className="px-4 py-3 text-gray-600 dark:text-gray-300 text-xs">{asset.osName || asset.operatingSystem || '—'}</td>
-              <td className="px-4 py-3">
-                <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                  asset.status === 'DEPLOYED' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' : 'bg-gray-100 text-gray-600'
-                }`}>
-                  {asset.status || '—'}
-                </span>
-              </td>
-              <td className="px-4 py-3 text-xs text-gray-600 dark:text-gray-300">
-                {asset.batteryHealth != null ? `${asset.batteryHealth}%` : '—'}
-              </td>
-              <td className="px-4 py-3 text-xs text-gray-500">
-                {asset.lastSyncDate ? new Date(asset.lastSyncDate).toLocaleDateString() : '—'}
-              </td>
+    <div className="space-y-3">
+      <p className="text-xs text-gray-400 dark:text-gray-500">{assets.length} device{assets.length !== 1 ? 's' : ''} matched</p>
+      <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+        <table className="w-full text-sm text-left">
+          <thead className="bg-gray-50 dark:bg-gray-800/50">
+            <tr>
+              {['Device', 'Model / Platform', 'Status', 'CPU / RAM', 'Last Seen'].map((h) => (
+                <th key={h} className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">{h}</th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+            {assets.map((asset) => {
+              const isOnline = asset.status === 'ONLINE' || asset.status === 'DEPLOYED' || asset.status === 'ACTIVE';
+              return (
+                <tr
+                  key={asset.id}
+                  onClick={() => navigate(`/dashboard/assets/${asset.id}`)}
+                  className="hover:bg-gray-50 dark:hover:bg-gray-800/40 transition-colors cursor-pointer group"
+                >
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2">
+                      <ComputerDesktopIcon className="w-4 h-4 text-gray-400 shrink-0" />
+                      <span className="font-semibold text-gray-900 dark:text-white text-xs group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition-colors">
+                        {asset.hostname || asset.name || '—'}
+                      </span>
+                    </div>
+                    {asset.serialNumber && (
+                      <p className="text-[10px] text-gray-400 mt-0.5 ml-6 font-mono">{asset.serialNumber}</p>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-gray-600 dark:text-gray-300">
+                    <div>{asset.model || asset.manufacturer || '—'}</div>
+                    <div className="text-gray-400 text-[10px] mt-0.5">{asset.platformFamily || asset.osName || asset.operatingSystem || ''}</div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
+                      isOnline
+                        ? 'bg-green-100 text-green-700 dark:bg-green-500/10 dark:text-green-400'
+                        : 'bg-gray-100 text-gray-500 dark:bg-transparent dark:text-gray-500 dark:border dark:border-gray-600'
+                    }`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-green-500' : 'bg-gray-400'}`} />
+                      {asset.status || '—'}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-gray-600 dark:text-gray-300">
+                    {asset.cpuName
+                      ? <div className="truncate max-w-[140px]" title={asset.cpuName}>{asset.cpuName}</div>
+                      : <span className="text-gray-400">—</span>
+                    }
+                    {asset.totalMemoryGb != null && (
+                      <div className="text-gray-400 text-[10px] mt-0.5">{asset.totalMemoryGb} GB RAM</div>
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-gray-500">
+                    {fmtDate(asset.superopsLastCommunicatedTime || asset.lastSyncDate)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
 
 // ─── Tickets Tab ──────────────────────────────────────────────────────────────
 function TicketsTab({ user }) {
+  const navigate = useNavigate();
   const [tickets, setTickets] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [total, setTotal] = useState(0);
 
   useEffect(() => {
     let active = true;
-    getAllTickets(0, 200)
-      .then((res) => {
+    setLoading(true);
+
+    const run = async () => {
+      const email = (user.email || '').trim();
+      const name  = (user.displayName || '').trim();
+      const uname = (user.username   || '').trim();
+
+      // Helper: extract list + total from any response shape
+      const parse = (res) => ({
+        list:  res?.content || res?.data?.content || res?.data || [],
+        total: res?.totalElements || res?.data?.totalElements || 0,
+      });
+
+      try {
+        // Primary: search by email (most precise)
+        let result = parse(await searchTickets(email || name || uname, 0, 50));
+
+        // Fallback 1: search by display name if email returned nothing
+        if (result.list.length === 0 && name && name !== email) {
+          result = parse(await searchTickets(name, 0, 50));
+        }
+
+        // Fallback 2: search by username if still nothing
+        if (result.list.length === 0 && uname && uname !== email && uname !== name) {
+          result = parse(await searchTickets(uname, 0, 50));
+        }
+
         if (!active) return;
-        const all = res?.content || res?.data?.content || res?.data || [];
-        const userTickets = all.filter((t) =>
-          t.reporterEmail === user.email ||
-          t.assigneeEmail === user.email ||
-          t.createdBy === user.username
-        );
-        setTickets(userTickets);
-      })
-      .catch(() => { if (active) setTickets([]); })
-      .finally(() => { if (active) setLoading(false); });
+        setTickets(result.list);
+        setTotal(result.total || result.list.length);
+      } catch {
+        if (active) setTickets([]);
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+
+    run();
     return () => { active = false; };
-  }, [user.email, user.username]);
+  }, [user.email, user.username, user.displayName]);
 
   if (loading) return (
     <div className="flex items-center justify-center py-16 gap-2">
       <Spinner className="h-5 w-5" color="cyan" />
-      <Typography variant="small" className="text-gray-500">Loading tickets...</Typography>
+      <Typography variant="small" className="text-gray-500">Searching tickets…</Typography>
     </div>
   );
 
@@ -374,57 +504,86 @@ function TicketsTab({ user }) {
       <TicketIcon className="w-12 h-12 text-gray-300 dark:text-gray-600 mb-3" />
       <Typography variant="h6" className="text-gray-500 dark:text-gray-400 text-sm">No tickets found</Typography>
       <Typography variant="small" className="text-gray-400 text-xs text-center mt-1 max-w-xs">
-        No tickets are associated with {user.displayName || user.username}.
+        No tickets matched <span className="font-medium">{user.email || user.username}</span> in the ticket database.
       </Typography>
     </div>
   );
 
-  const priorityColors = {
-    HIGH:     'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
-    MEDIUM:   'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
-    LOW:      'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
-    CRITICAL: 'bg-red-200 text-red-800 dark:bg-red-900/50 dark:text-red-300',
+  const priorityStyle = {
+    HIGH:     'bg-red-50 text-red-700 dark:bg-transparent dark:text-red-400 dark:border dark:border-red-500/30',
+    URGENT:   'bg-red-100 text-red-800 dark:bg-transparent dark:text-red-300 dark:border dark:border-red-400/40',
+    MEDIUM:   'bg-amber-50 text-amber-700 dark:bg-transparent dark:text-amber-400 dark:border dark:border-amber-500/30',
+    LOW:      'bg-green-50 text-green-700 dark:bg-transparent dark:text-green-400 dark:border dark:border-green-500/30',
   };
 
-  const statusColors = {
-    OPEN:        'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-    IN_PROGRESS: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
-    RESOLVED:    'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
-    CLOSED:      'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+  const statusStyle = (s) => {
+    if (!s) return 'bg-gray-100 text-gray-500 dark:bg-transparent dark:text-gray-500 dark:border dark:border-gray-600';
+    const sl = s.toLowerCase();
+    if (sl.includes('resolved') || sl.includes('closed') || sl.includes('cancelled'))
+      return 'bg-green-50 text-green-700 dark:bg-transparent dark:text-green-400 dark:border dark:border-green-500/30';
+    if (sl.includes('progress') || sl.includes('assigned') || sl.includes('work'))
+      return 'bg-blue-50 text-blue-700 dark:bg-transparent dark:text-blue-400 dark:border dark:border-blue-500/30';
+    if (sl.includes('waiting') || sl.includes('hold') || sl.includes('follow'))
+      return 'bg-amber-50 text-amber-700 dark:bg-transparent dark:text-amber-400 dark:border dark:border-amber-500/30';
+    return 'bg-gray-100 text-gray-600 dark:bg-transparent dark:text-gray-400 dark:border dark:border-gray-600';
   };
+
+  const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
-      <table className="w-full text-sm text-left">
-        <thead className="bg-gray-50 dark:bg-gray-800/50">
-          <tr>
-            {['ID', 'Title', 'Priority', 'Status', 'Created'].map((h) => (
-              <th key={h} className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-          {tickets.map((ticket) => (
-            <tr key={ticket.id} className="hover:bg-gray-50 dark:hover:bg-gray-800/30 transition-colors">
-              <td className="px-4 py-3 text-xs text-gray-500 font-mono">#{ticket.id?.toString().slice(0, 8)}</td>
-              <td className="px-4 py-3 text-xs font-medium text-gray-900 dark:text-white max-w-[200px] truncate">{ticket.title || ticket.subject || '—'}</td>
-              <td className="px-4 py-3">
-                <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${priorityColors[ticket.priority] || 'bg-gray-100 text-gray-600'}`}>
-                  {ticket.priority || '—'}
-                </span>
-              </td>
-              <td className="px-4 py-3">
-                <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColors[ticket.status] || 'bg-gray-100 text-gray-600'}`}>
-                  {ticket.status || '—'}
-                </span>
-              </td>
-              <td className="px-4 py-3 text-xs text-gray-500">
-                {ticket.createdAt ? new Date(ticket.createdAt).toLocaleDateString() : '—'}
-              </td>
+    <div className="space-y-3">
+      <p className="text-xs text-gray-400 dark:text-gray-500">
+        {total > 50 ? `Showing 50 of ${total} tickets` : `${tickets.length} ticket${tickets.length !== 1 ? 's' : ''}`}
+        {' '}matching <span className="font-medium text-gray-600 dark:text-gray-300">{user.email || user.username}</span>
+      </p>
+      <div className="overflow-x-auto rounded-xl border border-gray-200 dark:border-gray-800">
+        <table className="w-full text-sm text-left">
+          <thead className="bg-gray-50 dark:bg-gray-800/50">
+            <tr>
+              {['#', 'Subject', 'Priority', 'Status', 'Client', 'Created'].map((h) => (
+                <th key={h} className="px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">{h}</th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+            {tickets.map((ticket) => (
+              <tr
+                key={ticket.id}
+                onClick={() => navigate(`/dashboard/tickets/${ticket.id}`)}
+                className="hover:bg-gray-50 dark:hover:bg-gray-800/40 transition-colors cursor-pointer group"
+              >
+                <td className="px-4 py-3 text-xs text-gray-400 font-mono whitespace-nowrap">
+                  {ticket.superOpsDisplayId || ticket.ticketNumber || `#${ticket.id?.toString().slice(0, 6)}`}
+                </td>
+                <td className="px-4 py-3 max-w-[220px]">
+                  <p className="font-medium text-gray-900 dark:text-white text-xs truncate group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition-colors">
+                    {ticket.subject || ticket.title || '—'}
+                  </p>
+                  {ticket.reporterEmail && ticket.reporterEmail !== user.email && (
+                    <p className="text-[10px] text-gray-400 mt-0.5 truncate">{ticket.reporterEmail}</p>
+                  )}
+                </td>
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${priorityStyle[(ticket.priority || '').toUpperCase()] || priorityStyle.LOW}`}>
+                    {ticket.priority || '—'}
+                  </span>
+                </td>
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${statusStyle(ticket.status)}`}>
+                    {(ticket.status || '—').replace(/_/g, ' ')}
+                  </span>
+                </td>
+                <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">
+                  {ticket.superOpsClientName || ticket.clientName || '—'}
+                </td>
+                <td className="px-4 py-3 text-xs text-gray-500 whitespace-nowrap">
+                  {fmtDate(ticket.createdAt)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -562,20 +721,48 @@ export function UserDetail() {
   const [error, setError]     = useState(null);
   const [activeTab, setActiveTab] = useState('identity');
 
-  useEffect(() => {
-    let active = true;
+  const loadUser = useCallback(async () => {
     setLoading(true);
     setError(null);
-    companyService.getUserSummary(userId)
-      .then((res) => {
-        if (active) setUser(res?.data || null);
-      })
-      .catch((err) => {
-        if (active) setError(err?.response?.data?.message || 'User not found');
-      })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
+    try {
+      const res = await companyService.getUserSummary(userId);
+      setUser(res?.data || null);
+    } catch (identityErr) {
+      // Identity service doesn't have this user (e.g. SSO/veganext.com user not yet synced)
+      // Fall back to user-service
+      if (identityErr?.response?.status === 404) {
+        try {
+          const res = await api.get(`/users/${userId}`);
+          const u = res?.data?.data || res?.data || res;
+          setUser({
+            id:                u.id,
+            displayName:       [u.firstName, u.lastName].filter(Boolean).join(' ') || u.username || u.email,
+            email:             u.email,
+            username:          u.username,
+            userPrincipalName: u.email,
+            jobTitle:          u.role || null,
+            department:        null,
+            companyName:       null,
+            status:            u.enabled === false ? 'DISABLED' : 'ACTIVE',
+            mfaEnabled:        u.mfaEnabled || false,
+            adLinked:          false,        // not yet registered in identity service
+            adObjectId:        u.providerId || null,
+            _fromUserService:  true,         // needs identity sync
+          });
+        } catch {
+          setError('User not found');
+        }
+      } else {
+        setError(identityErr?.response?.data?.message || 'User not found');
+      }
+    } finally {
+      setLoading(false);
+    }
   }, [userId]);
+
+  useEffect(() => {
+    loadUser();
+  }, [loadUser]);
 
   if (loading) return (
     <div className="flex items-center justify-center min-h-[60vh] gap-3">
@@ -679,7 +866,7 @@ export function UserDetail() {
 
       {/* Tab Content */}
       <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 shadow-sm min-h-[300px]">
-        {activeTab === 'identity'  && <IdentityTab  user={user} />}
+        {activeTab === 'identity'  && <IdentityTab  user={user} onUserLinked={loadUser} />}
         {activeTab === 'assets'    && <AssetsTab    user={user} />}
         {activeTab === 'tickets'   && <TicketsTab   user={user} />}
         {activeTab === 'bitlocker' && <BitLockerTab user={user} />}

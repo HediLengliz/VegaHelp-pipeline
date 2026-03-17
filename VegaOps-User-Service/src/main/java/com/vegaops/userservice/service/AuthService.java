@@ -1,6 +1,7 @@
 package com.vegaops.userservice.service;
 
 import com.vegaops.userservice.domain.entity.User;
+import com.vegaops.userservice.domain.enums.ApprovalStatus;
 import com.vegaops.userservice.domain.enums.Role;
 import com.vegaops.userservice.dto.request.LoginRequest;
 import com.vegaops.userservice.dto.request.RegisterRequest;
@@ -19,7 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 // Authentication Service
 @Service
@@ -44,10 +48,20 @@ public class AuthService {
     private static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
     private static final int ACCOUNT_LOCKOUT_DURATION_MINUTES = 30;
 
+    private static final String ALLOWED_EMAIL_DOMAIN = "@veganext.com";
+
     // Register new user
     @Transactional
     public AuthResponse register(RegisterRequest request) {
         log.info("Registering new user: {}", request.getUsername());
+
+        // Enforce corporate email domain
+        String emailLower = request.getEmail().toLowerCase().trim();
+        if (!emailLower.endsWith(ALLOWED_EMAIL_DOMAIN)) {
+            log.warn("Registration blocked: email domain not allowed for {}", request.getUsername());
+            throw new IllegalArgumentException(
+                "Registration is restricted to @veganext.com email addresses");
+        }
 
         // Check if user exists
         if (userRepository.existsByUsername(request.getUsername())) {
@@ -60,7 +74,7 @@ public class AuthService {
         // Create user in Keycloak first
         String keycloakId = keycloakService.createUser(request);
 
-        // Create user in local database
+        // Create user in local database — pending admin approval
         User user = User.builder()
                 .username(request.getUsername())
                 .email(request.getEmail())
@@ -71,59 +85,65 @@ public class AuthService {
                 .role(request.getRole() != null ? request.getRole() : Role.USER)
                 .emailVerified(false)
                 .phoneVerified(false)
-                .enabled(true)
+                .enabled(false)
+                .approvalStatus(ApprovalStatus.PENDING)
                 .build();
 
         user = userRepository.save(user);
         log.info("User registered successfully: {} with ID: {}", user.getUsername(), user.getId());
 
-        // Create AD user via SuperOps script
-        boolean adCreationAttempted = false;
-        try {
-            log.info("Triggering AD user creation for: {}", user.getUsername());
-            adCreationAttempted = true;
-            IdentityServiceClient.AdUserCreationResponse adResponse = identityServiceClient.createAdUser(
-                    user.getUsername(),
-                    user.getEmail(),
-                    user.getFirstName() + " " + user.getLastName());
+        // AD provisioning runs asynchronously after this transaction commits so it never
+        // blocks the registration response (identity-service calls can take several seconds).
+        final UUID savedUserId = user.getId();
+        final String adUname = user.getUsername();
+        final String adEmail = user.getEmail();
+        final String adDisplayName = user.getFirstName() + " " + user.getLastName();
 
-            if (adResponse != null && adResponse.isSuccess()) {
-                // Only mark as fully linked if we have an objectGuid
-                if (adResponse.getObjectGuid() != null && !adResponse.getObjectGuid().isEmpty()) {
-                    user.setAdObjectGuid(adResponse.getObjectGuid());
-                    user.setAdUsername(adResponse.getAdUsername());
-                    user.setAdLinked(true);
-                    user.setAdLinkedAt(LocalDateTime.now());
-                    user = userRepository.save(user);
-                    log.info("AD user created and linked: {}", adResponse.getObjectGuid());
-                } else {
-                    // Script ran successfully but no GUID captured - user likely exists in AD
-                    user.setAdUsername(adResponse.getAdUsername());
-                    user = userRepository.save(user);
-                    log.warn("AD user creation succeeded but objectGuid not captured for: {}. " +
-                            "Will attempt to fetch via auto-link.", user.getUsername());
-                }
-            } else {
-                String error = adResponse != null ? adResponse.getErrorMessage() : "Unknown error";
-                log.warn("AD user creation failed for {}: {}. Continuing registration...",
-                        user.getUsername(), error);
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                CompletableFuture.runAsync(() -> {
+                    try {
+                        log.info("Async AD provisioning: creating AD user for: {}", adUname);
+                        IdentityServiceClient.AdUserCreationResponse adResponse =
+                                identityServiceClient.createAdUser(adUname, adEmail, adDisplayName);
+                        if (adResponse != null && adResponse.isSuccess()) {
+                            userRepository.findById(savedUserId).ifPresent(u -> {
+                                if (adResponse.getObjectGuid() != null && !adResponse.getObjectGuid().isEmpty()) {
+                                    u.setAdObjectGuid(adResponse.getObjectGuid());
+                                    u.setAdUsername(adResponse.getAdUsername());
+                                    u.setAdLinked(true);
+                                    u.setAdLinkedAt(LocalDateTime.now());
+                                    log.info("Async AD provisioning: linked {} (guid: {})", adUname, adResponse.getObjectGuid());
+                                } else {
+                                    u.setAdUsername(adResponse.getAdUsername());
+                                    log.warn("Async AD provisioning: no objectGuid for {}, will try auto-link", adUname);
+                                }
+                                userRepository.save(u);
+                            });
+                        } else {
+                            log.warn("Async AD provisioning: creation failed for {} — {}",
+                                    adUname, adResponse != null ? adResponse.getErrorMessage() : "unknown");
+                        }
+                    } catch (Exception e) {
+                        log.error("Async AD provisioning: exception for {}: {}", adUname, e.getMessage());
+                    }
+                    // Fallback auto-link + identity sync
+                    userRepository.findById(savedUserId).ifPresent(u -> {
+                        if (!Boolean.TRUE.equals(u.getAdLinked())) {
+                            adLinkingService.autoLinkByEmail(u);
+                        }
+                        identityServiceClient.syncUser(u);
+                    });
+                });
             }
-        } catch (Exception e) {
-            log.error("Exception during AD user creation for {}: {}", user.getUsername(), e.getMessage());
-            // Continue registration despite error
-        }
+        });
 
-        // Fallback: try to link with existing AD account (but don't re-create)
-        if (!Boolean.TRUE.equals(user.getAdLinked())) {
-            adLinkingService.autoLinkByEmail(user);
-        }
-
-        // Auto-login after registration
-        AuthResponse authResponse = keycloakService.login(request.getUsername(), request.getPassword(), false);
+        // Do NOT auto-login — account requires admin approval before access is granted
+        AuthResponse authResponse = new AuthResponse();
         authResponse.setUser(UserDto.fromEntity(user));
-
-        // Cache token in Redis
-        cacheToken(user.getId().toString(), authResponse.getAccessToken(), TOKEN_CACHE_TTL_SECONDS);
+        authResponse.setPendingApproval(true);
+        log.info("User {} registered and is pending admin approval", user.getUsername());
 
         return authResponse;
     }
@@ -147,6 +167,20 @@ public class AuthService {
                     httpRequest, "Account is locked until " + user.getAccountLockedUntil());
             throw new org.springframework.security.authentication.BadCredentialsException(
                     "Account is locked. Please try again later or contact support.");
+        }
+
+        // Check approval status before anything else
+        if (user.getApprovalStatus() == ApprovalStatus.PENDING) {
+            loginHistoryService.recordFailedLogin(user.getId(), user.getUsername(),
+                    httpRequest, "Account pending admin approval");
+            throw new org.springframework.security.authentication.BadCredentialsException(
+                    "Your account is pending admin approval. You will be notified once access is granted.");
+        }
+        if (user.getApprovalStatus() == ApprovalStatus.REJECTED) {
+            loginHistoryService.recordFailedLogin(user.getId(), user.getUsername(),
+                    httpRequest, "Account rejected by admin");
+            throw new org.springframework.security.authentication.BadCredentialsException(
+                    "Your registration was rejected. Please contact support for more information.");
         }
 
         if (!user.getEnabled()) {
@@ -398,7 +432,9 @@ public class AuthService {
                 .enabled(true)
                 .build();
 
-        return userRepository.save(user);
+        User saved = userRepository.save(user);
+        identityServiceClient.syncUser(saved);
+        return saved;
     }
 
     // Refresh access token

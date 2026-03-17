@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "VegaOps Portal Cookie Sync",
+  "version": "1.0",
+  "description": "Automatically syncs SuperOps portal session cookies to the local hardware service when you log in.",
+  "permissions": ["cookies", "storage", "alarms", "tabs"],
+  "host_permissions": [
+    "https://*.veganext.com/*",
+    "https://*.superops.ai/*",
+    "http://localhost:3099/*",
+    "http://localhost:8084/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "48": "icon.png"
+  }
+}

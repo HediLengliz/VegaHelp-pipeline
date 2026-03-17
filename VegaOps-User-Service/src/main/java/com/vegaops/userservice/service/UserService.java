@@ -1,6 +1,7 @@
 package com.vegaops.userservice.service;
 
 import com.vegaops.userservice.domain.entity.User;
+import com.vegaops.userservice.domain.enums.ApprovalStatus;
 import com.vegaops.userservice.domain.enums.Role;
 import com.vegaops.userservice.dto.request.UpdateUserRequest;
 import com.vegaops.userservice.dto.response.UserDto;
@@ -8,8 +9,10 @@ import com.vegaops.userservice.exception.AccessDeniedException;
 import com.vegaops.userservice.exception.UserNotFoundException;
 import com.vegaops.userservice.repository.UserRepository;
 import com.vegaops.userservice.security.CurrentUser;
+import com.vegaops.userservice.service.email.EmailService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -30,6 +33,12 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final KeycloakService keycloakService;
+    private final EmailService emailService;
+    private final SmsService smsService;
+    private final IdentityServiceClient identityServiceClient;
+
+    @Value("${app.base-url:http://localhost:3000}")
+    private String appBaseUrl;
 
     // Get current authenticated user
     public UserDto getCurrentUser() {
@@ -168,6 +177,61 @@ public class UserService {
 
         log.info("User {} updated their profile picture", user.getUsername());
         return UserDto.fromEntity(user);
+    }
+
+    // Get all users pending admin approval
+    public Page<UserDto> getPendingUsers(Pageable pageable) {
+        return userRepository.findByApprovalStatus(ApprovalStatus.PENDING, pageable).map(UserDto::fromEntity);
+    }
+
+    // Approve a pending user — enables their account, notifies via email + SMS, syncs to identity
+    @Transactional
+    public UserDto approveUser(UUID id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new UserNotFoundException("User not found: " + id));
+
+        user.setApprovalStatus(ApprovalStatus.APPROVED);
+        user.setEnabled(true);
+        user = userRepository.save(user);
+        log.info("User {} approved by admin", user.getUsername());
+
+        // Notify user via email (async)
+        String loginUrl = appBaseUrl + "/auth/sign-in";
+        emailService.sendAccountApprovedNotification(
+                user.getEmail(), user.getFirstName(), user.getUsername(), loginUrl);
+
+        // Notify via SMS if phone number available (async)
+        smsService.sendAccountApprovedSms(user.getPhoneNumber(), user.getFirstName(), user.getUsername());
+
+        // Sync approved user to identity service (fire-and-forget)
+        identityServiceClient.syncUser(user);
+
+        return UserDto.fromEntity(user);
+    }
+
+    // Reject a pending user — keeps account disabled, notifies via email + SMS
+    @Transactional
+    public UserDto rejectUser(UUID id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new UserNotFoundException("User not found: " + id));
+
+        user.setApprovalStatus(ApprovalStatus.REJECTED);
+        user.setEnabled(false);
+        user = userRepository.save(user);
+        log.info("User {} rejected by admin", user.getUsername());
+
+        // Notify user via email (async)
+        emailService.sendAccountRejectedNotification(user.getEmail(), user.getFirstName());
+
+        // Notify via SMS if phone number available (async)
+        smsService.sendAccountRejectedSms(user.getPhoneNumber(), user.getFirstName());
+
+        return UserDto.fromEntity(user);
+    }
+
+    // Count users by approval status (used by bell notification polling)
+    public long countPendingUsers() {
+        return userRepository.countByApprovalStatus(ApprovalStatus.PENDING);
     }
 
     // Helper method to update user field

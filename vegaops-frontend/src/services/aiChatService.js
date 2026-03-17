@@ -319,12 +319,18 @@ const aiChatService = {
                 params: { format },
                 responseType: 'blob'
             });
-            
+
             // Check if response is valid
             if (!response.data || response.data.size === 0) {
                 throw new Error('Empty response from server');
             }
-            
+
+            // Validate the server actually returned the expected content type
+            const contentType = response.headers?.['content-type'] || '';
+            if (format === 'pdf' && !contentType.includes('pdf')) {
+                throw new Error('Server did not return a valid PDF. Using local fallback.');
+            }
+
             // Create download link with proper MIME type
             const mimeTypes = {
                 'pdf': 'application/pdf',
@@ -332,7 +338,8 @@ const aiChatService = {
                 'csv': 'text/csv',
                 'txt': 'text/plain'
             };
-            
+
+            // response.data is already a Blob when responseType:'blob' — use it directly
             const blob = new Blob([response.data], { type: mimeTypes[format] || 'application/octet-stream' });
             const url = window.URL.createObjectURL(blob);
             const link = document.createElement('a');
@@ -342,7 +349,7 @@ const aiChatService = {
             link.click();
             document.body.removeChild(link);
             window.URL.revokeObjectURL(url);
-            
+
             return true;
         } catch (error) {
             // Handle specific error cases silently (expected during development)

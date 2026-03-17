@@ -11,4 +11,5 @@ import java.util.UUID;
 public interface CompanyRepository extends JpaRepository<Company, UUID> {
     Optional<Company> findByName(String name);
     boolean existsByName(String name);
+    Optional<Company> findBySuperOpsClientId(String superOpsClientId);
 }

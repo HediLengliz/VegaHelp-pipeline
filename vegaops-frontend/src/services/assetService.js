@@ -32,6 +32,30 @@ export const assetService = {
         return response.data;
     },
 
+    // Fetch ALL assets — served from Redis cache (fast), falls back to DB on miss
+    fetchAllAssets: async () => {
+        const response = await api.get(`${ASSETS_API}/all`);
+        return response.data || [];
+    },
+
+    // Paginated fetch (used for filtered / paginated views)
+    fetchAssetsPaged: async (pageSize = 500, sort = 'createdAt,desc') => {
+        let page = 0;
+        let allAssets = [];
+        let totalPages = 1;
+        do {
+            const response = await api.get(`${ASSETS_API}`, {
+                params: { page, size: pageSize, sort }
+            });
+            const data = response.data;
+            const content = data.content || data || [];
+            allAssets = allAssets.concat(content);
+            totalPages = data.totalPages ?? 1;
+            page++;
+        } while (page < totalPages);
+        return allAssets;
+    },
+
     searchAssets: async (query, page = 0, size = 20) => {
         const response = await api.get(`${ASSETS_API}/search`, {
             params: { query, page, size }
@@ -181,6 +205,19 @@ export const assetService = {
         return response.data;
     },
 
+    // Live hardware data from portal via Puppeteer proxy (portal-hardware.js must be running)
+    getPortalHardware: async (superOpsId, section = 'all', windows = false) => {
+        const response = await api.get(`/superops/assets/${superOpsId}/hardware`, {
+            params: { section, windows }
+        });
+        return response.data;
+    },
+
+    getPortalHardwareHealth: async () => {
+        const response = await api.get('/superops/assets/hardware/health');
+        return response.data;
+    },
+
     getAssetLiveMetrics: async (assetId) => {
         const response = await api.get(`/superops/assets/${assetId}/live-metrics`);
         return response.data;
@@ -275,6 +312,31 @@ export const assetService = {
 
     getSuperOpsAssetById: async (assetId) => {
         const response = await api.get(`/superops/assets/${assetId}`);
+        return response.data;
+    },
+
+    // ── Company → SuperOps mapping (via Ticket Service) ──
+    getCompanyMapping: async (vegaOpsCompanyId) => {
+        const response = await api.get(`/superops/company-mapping/${vegaOpsCompanyId}`);
+        return response.data;
+    },
+
+    saveCompanyMapping: async ({ vegaOpsCompanyId, vegaOpsCompanyName, superOpsClientId, superOpsClientName }) => {
+        const response = await api.post('/superops/company-mapping', {
+            vegaOpsCompanyId, vegaOpsCompanyName, superOpsClientId, superOpsClientName
+        });
+        return response.data;
+    },
+
+    // ── Pull assets from SuperOps for a specific client ──
+    getSuperOpsAssetsByClient: async (superOpsClientId) => {
+        const response = await api.get(`/superops/assets/by-client/${superOpsClientId}`);
+        return response.data;
+    },
+
+    // ── SuperOps client list (for the "Link" picker) ──
+    getSuperOpsClients: async () => {
+        const response = await api.get('/superops/cache/clients');
         return response.data;
     },
 

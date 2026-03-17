@@ -59,4 +59,9 @@ public class CreateTicketRequest {
 
     // Custom fields (JSON)
     private Map<String, Object> customFields;
+
+    // SuperOps integration — per-ticket client, requester and technician selection (optional)
+    private String superOpsClientId;
+    private String superOpsRequesterId;
+    private String superOpsTechnicianId;
 }

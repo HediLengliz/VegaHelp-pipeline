@@ -143,6 +143,26 @@ public class Ticket {
     @Column(length = 100)
     private String superOpsTicketId;
 
+    /** Human-readable SuperOps ticket number, e.g. "TKT-0042" */
+    @Column(name = "superops_display_id", length = 50)
+    private String superOpsDisplayId;
+
+    @Column(name = "superops_client_id", length = 100)
+    private String superOpsClientId;
+
+    @Column(name = "superops_requester_id", length = 100)
+    private String superOpsRequesterId;
+
+    @Column(name = "superops_technician_id", length = 100)
+    private String superOpsTechnicianId;
+
+    /** PENDING_PUSH | SYNCED | PUSH_FAILED — updated by OutboxProcessor */
+    @Column(name = "superops_sync_status", length = 20)
+    private String superOpsSyncStatus;
+
+    @Column(name = "superops_sync_error", columnDefinition = "TEXT")
+    private String superOpsSyncError;
+
     // ESCALATION
     @Column(nullable = false)
     @Builder.Default

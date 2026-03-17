@@ -14,4 +14,10 @@ public interface EmailService {
 
     // send password changed notification email
     void sendPasswordChangedNotification(String recipientEmail, String recipientName);
+
+    // send account approved notification email
+    void sendAccountApprovedNotification(String recipientEmail, String recipientName, String username, String loginUrl);
+
+    // send account rejected notification email
+    void sendAccountRejectedNotification(String recipientEmail, String recipientName);
 }

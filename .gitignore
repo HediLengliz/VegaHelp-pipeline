@@ -44,3 +44,9 @@ tools/*.bin
 
 # Environment variables with sensitive data
 .env
+
+# Database backups
+/backups/
+*.dump
+*_backup.sql
+vegaops_full_backup_*.sql

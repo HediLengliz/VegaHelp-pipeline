@@ -34,6 +34,7 @@ public class AssetService {
     private final StorageDeviceRepository storageDeviceRepository;
     private final AssetEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
+    private final AssetCacheService cache;
 
     private static final AtomicLong assetTagCounter = new AtomicLong(System.currentTimeMillis() % 100000);
 
@@ -118,6 +119,7 @@ public class AssetService {
                 .build();
 
         asset = assetRepository.save(asset);
+        cache.evict();
 
         // Add storage devices
         if (request.getStorageDevices() != null) {
@@ -259,6 +261,7 @@ public class AssetService {
 
         asset.setUpdatedBy(userId);
         asset = assetRepository.save(asset);
+        cache.evict();
 
         if (!changes.isEmpty()) {
             recordHistory(asset, "UPDATED", "multiple", null, changes.toString(), userId, userName, "Asset updated");
@@ -288,6 +291,7 @@ public class AssetService {
         asset.setUpdatedBy(userId);
 
         asset = assetRepository.save(asset);
+        cache.evict();
 
         recordHistory(asset, "ASSIGNED", "assignedUser", previousUser, request.getUserName(),
                 userId, userName, "Asset assigned to " + request.getUserName());
@@ -310,6 +314,7 @@ public class AssetService {
         asset.setUpdatedBy(userId);
 
         asset = assetRepository.save(asset);
+        cache.evict();
 
         recordHistory(asset, "UNASSIGNED", "assignedUser", previousUser, null,
                 userId, userName, "Asset unassigned from " + previousUser);
@@ -323,6 +328,22 @@ public class AssetService {
     @Transactional(readOnly = true)
     public Page<AssetResponse> getAllAssets(Pageable pageable) {
         return assetRepository.findAll(pageable).map(this::mapToResponse);
+    }
+
+    /**
+     * Returns ALL assets as a flat list — served from Redis cache.
+     * On cache miss, loads from DB, stores in Redis (TTL 10 min), returns result.
+     */
+    @Transactional(readOnly = true)
+    public List<AssetResponse> getAllAssetsList() {
+        return cache.getList().orElseGet(() -> {
+            log.info("[AssetCache] Cache miss — loading {} assets from DB", assetRepository.count());
+            List<AssetResponse> list = assetRepository.findAll().stream()
+                    .map(this::mapToResponse)
+                    .toList();
+            cache.putList(list);
+            return list;
+        });
     }
 
     @Transactional(readOnly = true)
@@ -363,6 +384,15 @@ public class AssetService {
     // STATISTICS
     @Transactional(readOnly = true)
     public AssetStatsResponse getStats() {
+        return cache.getStats().orElseGet(() -> {
+            AssetStatsResponse stats = computeStats();
+            cache.putStats(stats);
+            return stats;
+        });
+    }
+
+    @Transactional(readOnly = true)
+    AssetStatsResponse computeStats() {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime thirtyDaysLater = now.plusDays(30);
 
@@ -442,6 +472,7 @@ public class AssetService {
         recordHistory(asset, "DELETED", "asset", asset.getAssetTag(), null, userId, userName, "Asset deleted");
 
         assetRepository.delete(asset);
+        cache.evict();
 
         eventPublisher.publishAssetDeleted(asset);
     }
@@ -561,7 +592,11 @@ public class AssetService {
                 .cpuSummary(cpuSummary)
                 .memorySummary(memorySummary)
                 .storageSummary(storageSummary)
-                .gpuSummary(asset.getGpuName())
+                .gpuSummary(asset.getGpuName() != null
+                        ? (asset.getGpuMemoryGB() != null
+                            ? asset.getGpuName() + " (" + asset.getGpuMemoryGB() + " GB)"
+                            : asset.getGpuName())
+                        : null)
                 // Hardware details
                 .cpuName(asset.getCpuName())
                 .cpuManufacturer(asset.getCpuManufacturer())
@@ -573,6 +608,7 @@ public class AssetService {
                 .totalStorageGB(asset.getTotalStorageGB())
                 .primaryStorageType(asset.getPrimaryStorageType())
                 .gpuName(asset.getGpuName())
+                .gpuManufacturer(asset.getGpuManufacturer())
                 .gpuMemoryGB(asset.getGpuMemoryGB())
                 // Storage devices
                 .storageDevices(storageDevices.stream().map(this::mapStorageDevice).toList())
@@ -618,6 +654,24 @@ public class AssetService {
                 .tags(asset.getTags())
                 .customFields(deserializeCustomFields(asset.getCustomFields()))
                 .notes(asset.getNotes())
+                // SuperOps RMM
+                .superOpsId(asset.getSuperOpsId())
+                .superOpsClientId(asset.getSuperOpsClientId())
+                .superOpsClientName(asset.getSuperOpsClientName())
+                .superOpsSiteId(asset.getSuperOpsSiteId())
+                .superOpsSiteName(asset.getSuperOpsSiteName())
+                .superOpsAgentVersion(asset.getSuperOpsAgentVersion())
+                .superOpsPatchStatus(asset.getSuperOpsPatchStatus())
+                .superOpsLoggedInUser(asset.getSuperOpsLoggedInUser())
+                .superOpsRequesterName(asset.getSuperOpsRequesterName())
+                .superOpsRequesterEmail(asset.getSuperOpsRequesterEmail())
+                .superOpsUptime(asset.getSuperOpsUptime())
+                .superOpsAssetClass(asset.getSuperOpsAssetClass())
+                .superOpsDeviceCategory(asset.getSuperOpsDeviceCategory())
+                .superOpsLastCommunicatedTime(asset.getSuperOpsLastCommunicatedTime())
+                .gateway(asset.getGateway())
+                .platformFamily(asset.getPlatformFamily())
+                .platformCategory(asset.getPlatformCategory())
                 // Audit
                 .createdAt(asset.getCreatedAt())
                 .updatedAt(asset.getUpdatedAt())

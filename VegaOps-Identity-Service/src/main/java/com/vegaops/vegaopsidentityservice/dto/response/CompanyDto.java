@@ -16,6 +16,8 @@ public class CompanyDto {
     private String description;
     private String status;
     private String adGroupId;
+    private String superOpsClientId;
+    private String source;
     private long userCount;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

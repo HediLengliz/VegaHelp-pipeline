@@ -64,6 +64,24 @@ public class EmailServiceImpl implements EmailService {
 
     @Override
     @Async
+    public void sendAccountApprovedNotification(String recipientEmail, String recipientName, String username, String loginUrl) {
+        String emailSubject = "Your VegaOps account has been approved!";
+        String emailContent = emailTemplateService.buildAccountApprovedTemplate(recipientName, username, loginUrl);
+        sendHtmlEmail(recipientEmail, emailSubject, emailContent);
+        log.info("Account approved notification sent to: {}", recipientEmail);
+    }
+
+    @Override
+    @Async
+    public void sendAccountRejectedNotification(String recipientEmail, String recipientName) {
+        String emailSubject = "VegaOps account registration update";
+        String emailContent = emailTemplateService.buildAccountRejectedTemplate(recipientName);
+        sendHtmlEmail(recipientEmail, emailSubject, emailContent);
+        log.info("Account rejected notification sent to: {}", recipientEmail);
+    }
+
+    @Override
+    @Async
     public void sendPasswordChangedNotification(String recipientEmail, String recipientName) {
         String emailSubject = "Your password has been changed - VegaOps";
         String emailContent = emailTemplateService.buildPasswordChangedTemplate(recipientName);

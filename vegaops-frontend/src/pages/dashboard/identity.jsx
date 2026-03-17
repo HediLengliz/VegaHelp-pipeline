@@ -60,6 +60,8 @@ import {
   CartesianGrid,
   Tooltip as RechartsTooltip,
   Legend,
+  RadialBarChart,
+  RadialBar,
 } from "recharts";
 import { useUsers } from "@/hooks/useUsers";
 import { useNotifications } from "@/contexts/NotificationContext";
@@ -171,6 +173,245 @@ function StatCard({ title, value, icon: Icon, color, subtitle, delay = 0 }) {
             }}
           />
         </div>
+      </div>
+    </GlassCard>
+  );
+}
+
+// ── Security Score Card ────────────────────────────────────────────────────────
+function SecurityScoreCard({ securityScore, securityRadialData, mounted, chartFilter, chartUsers }) {
+  const [hovered, setHovered] = useState(null);
+  const [expanded, setExpanded] = useState(false);
+
+  const grade = securityScore >= 90 ? 'A+' : securityScore >= 80 ? 'A' : securityScore >= 70 ? 'B'
+    : securityScore >= 60 ? 'C' : securityScore >= 50 ? 'D' : 'F';
+
+  const scoreColor = securityScore >= 80 ? COLORS.success
+    : securityScore >= 65 ? COLORS.warning
+    : securityScore >= 50 ? '#f97316'
+    : COLORS.danger;
+
+  const scoreLabel = securityScore >= 80 ? 'Excellent'
+    : securityScore >= 65 ? 'Good'
+    : securityScore >= 50 ? 'Fair'
+    : 'At Risk';
+
+  const METRIC_META = {
+    Active:   {
+      icon: CheckCircleIcon,
+      desc: 'Accounts currently enabled',
+      hint: 'Disabled accounts lower your score',
+      users: chartUsers.filter(u => u.enabled !== false).length,
+      weight: '33%',
+    },
+    Verified: {
+      icon: ShieldCheckIcon,
+      desc: 'Email addresses verified',
+      hint: 'Unverified emails are a phishing risk',
+      users: chartUsers.filter(u => u.emailVerified).length,
+      weight: '33%',
+    },
+    MFA: {
+      icon: LockClosedIcon,
+      desc: 'Multi-factor authentication enabled',
+      hint: 'MFA prevents 99% of account takeovers',
+      users: chartUsers.filter(u => u.mfaEnabled).length,
+      weight: '33%',
+    },
+  };
+
+  const filterLabel = chartFilter === 'all' ? 'All users' : chartFilter === 'staff' ? 'Staff only' : 'Microsoft users';
+  const totalUsers = chartUsers.length;
+
+  return (
+    <GlassCard className={`transition-all duration-500 delay-200 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"} overflow-visible`}>
+
+      {/* Top gradient accent */}
+      <div className={`absolute top-0 left-0 right-0 h-1 rounded-t-2xl bg-gradient-to-r`}
+        style={{ background: `linear-gradient(90deg, ${scoreColor}cc, ${scoreColor}44)` }} />
+
+      {/* Header */}
+      <div className="px-6 pt-5 pb-3 flex items-center justify-between">
+        <div>
+          <div className="flex items-center gap-2">
+            <ShieldCheckIcon className="w-4 h-4" style={{ color: scoreColor }} />
+            <Typography variant="h6" className="font-bold text-gray-900 dark:text-white">Security Score</Typography>
+          </div>
+          <Typography variant="small" className="text-gray-400 dark:text-gray-500 text-xs mt-0.5 ml-6">
+            {filterLabel} · {totalUsers} account{totalUsers !== 1 ? 's' : ''}
+          </Typography>
+        </div>
+        <div className="flex items-center gap-2">
+          <span
+            className="text-xs font-bold px-2.5 py-1 rounded-full"
+            style={{ backgroundColor: `${scoreColor}18`, color: scoreColor, border: `1px solid ${scoreColor}40` }}
+          >
+            {scoreLabel}
+          </span>
+          <span
+            className="text-sm font-black px-2 py-0.5 rounded-lg"
+            style={{ backgroundColor: `${scoreColor}20`, color: scoreColor }}
+            title="Letter grade"
+          >
+            {grade}
+          </span>
+        </div>
+      </div>
+
+      <div className="px-5 pb-5">
+        {/* Flat score display */}
+        <div className="flex items-center gap-4 mb-4">
+          {/* Big number */}
+          <div className="shrink-0 w-16 h-16 rounded-2xl flex flex-col items-center justify-center"
+            style={{ backgroundColor: `${scoreColor}15`, border: `2px solid ${scoreColor}30` }}>
+            <span className="text-2xl font-black leading-none tabular-nums" style={{ color: scoreColor }}>
+              <AnimatedCounter value={mounted ? securityScore : 0} />
+            </span>
+            <span className="text-[9px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider mt-0.5">/ 100</span>
+          </div>
+
+          {/* Flat bar + labels */}
+          <div className="flex-1 min-w-0">
+            {/* Zone labels */}
+            <div className="flex justify-between text-[9px] font-semibold mb-1 px-0.5">
+              <span style={{ color: COLORS.danger }}>At Risk</span>
+              <span style={{ color: '#f97316' }}>Fair</span>
+              <span style={{ color: COLORS.warning }}>Good</span>
+              <span style={{ color: COLORS.success }}>Excellent</span>
+            </div>
+
+            {/* Track */}
+            <div className="relative h-3 rounded-full overflow-hidden bg-gray-100 dark:bg-gray-800">
+              {/* Segmented background zones */}
+              <div className="absolute inset-0 flex">
+                <div className="h-full" style={{ width: '50%', background: `${COLORS.danger}20` }} />
+                <div className="h-full" style={{ width: '15%', background: `${'#f97316'}20` }} />
+                <div className="h-full" style={{ width: '15%', background: `${COLORS.warning}20` }} />
+                <div className="h-full" style={{ width: '20%', background: `${COLORS.success}20` }} />
+              </div>
+              {/* Fill */}
+              <div
+                className="absolute left-0 top-0 h-full rounded-full transition-all duration-1000 ease-out"
+                style={{
+                  width: mounted ? `${securityScore}%` : '0%',
+                  background: `linear-gradient(90deg, ${COLORS.danger}, ${scoreColor})`,
+                  boxShadow: `0 0 8px ${scoreColor}60`,
+                  transitionDelay: '200ms',
+                }}
+              />
+              {/* Threshold ticks */}
+              {[50, 65, 80].map(t => (
+                <div key={t} className="absolute top-0 bottom-0 w-px"
+                  style={{ left: `${t}%`, backgroundColor: 'rgba(255,255,255,0.5)' }} />
+              ))}
+            </div>
+
+            {/* Tick labels */}
+            <div className="flex text-[9px] text-gray-400 dark:text-gray-600 mt-0.5 px-0.5" style={{ position: 'relative', height: 12 }}>
+              {[0, 50, 65, 80, 100].map(t => (
+                <span key={t} className="absolute" style={{ left: `${t}%`, transform: 'translateX(-50%)' }}>{t}</span>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* Context hint */}
+        <div className="mb-3 rounded-xl px-3 py-2 text-xs flex items-center justify-between"
+          style={{ backgroundColor: `${scoreColor}0d`, border: `1px solid ${scoreColor}25` }}>
+          <span className="text-gray-500 dark:text-gray-400">Avg of 3 security pillars</span>
+          <span className="font-bold" style={{ color: scoreColor }}>
+            {securityScore < 80 ? `+${80 - securityScore} pts to reach Good` : 'Target reached ✓'}
+          </span>
+        </div>
+
+        {/* Interactive metric rows */}
+        <div className="space-y-2">
+          {securityRadialData.map((item, i) => {
+            const meta = METRIC_META[item.name] || {};
+            const MetaIcon = meta.icon || ShieldCheckIcon;
+            const isHov = hovered === i;
+            const userCount = meta.users ?? 0;
+            const missing = totalUsers - userCount;
+
+            return (
+              <div
+                key={i}
+                className="rounded-xl px-3 py-2.5 cursor-default select-none transition-all duration-200"
+                style={{
+                  backgroundColor: isHov ? `${item.fill}12` : 'rgba(0,0,0,0)',
+                  border: `1px solid ${isHov ? item.fill + '40' : 'transparent'}`,
+                  transform: isHov ? 'translateX(2px)' : 'none',
+                }}
+                onMouseEnter={() => setHovered(i)}
+                onMouseLeave={() => setHovered(null)}
+              >
+                {/* Row header */}
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
+                    <div className="w-6 h-6 rounded-lg flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: `${item.fill}20` }}>
+                      <MetaIcon className="w-3.5 h-3.5" style={{ color: item.fill }} />
+                    </div>
+                    <div>
+                      <span className="text-xs font-bold text-gray-800 dark:text-gray-200">{item.name}</span>
+                      <span className={`ml-1.5 text-[10px] text-gray-400 dark:text-gray-500 transition-opacity duration-200 ${isHov ? 'opacity-100' : 'opacity-0'}`}>
+                        {meta.desc}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-xs font-extrabold tabular-nums" style={{ color: item.fill }}>
+                      {item.value}%
+                    </span>
+                  </div>
+                </div>
+
+                {/* Progress bar */}
+                <div className="h-2 rounded-full overflow-hidden" style={{ backgroundColor: `${item.fill}15` }}>
+                  <div
+                    className="h-full rounded-full transition-all duration-700 ease-out"
+                    style={{
+                      width: mounted ? `${item.value}%` : '0%',
+                      background: `linear-gradient(90deg, ${item.fill}99, ${item.fill})`,
+                      transitionDelay: `${i * 120 + 400}ms`,
+                      boxShadow: isHov ? `0 0 10px ${item.fill}60` : 'none',
+                    }}
+                  />
+                </div>
+
+                {/* Expanded detail on hover */}
+                <div className={`overflow-hidden transition-all duration-200 ${isHov ? 'max-h-12 opacity-100 mt-2' : 'max-h-0 opacity-0'}`}>
+                  <div className="flex items-center justify-between text-[10px]">
+                    <span className="text-gray-400 dark:text-gray-500">{meta.hint}</span>
+                    <div className="flex items-center gap-2 shrink-0 ml-2">
+                      <span className="font-semibold" style={{ color: item.fill }}>{userCount} ✓</span>
+                      {missing > 0 && (
+                        <span className="text-red-400 font-semibold">{missing} missing</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Expandable info */}
+        <button
+          className="mt-3 w-full text-center text-[10px] text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300 transition-colors duration-150 flex items-center justify-center gap-1"
+          onClick={() => setExpanded(v => !v)}
+        >
+          <span>{expanded ? '▲ Less info' : '▼ How is this calculated?'}</span>
+        </button>
+        {expanded && (
+          <div className="mt-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 p-3 text-[10px] text-gray-500 dark:text-gray-400 space-y-1">
+            <p>Score = <span className="font-semibold text-gray-700 dark:text-gray-300">(Active% + Verified% + MFA%) ÷ 3</span></p>
+            <p>Each pillar is weighted equally at <span className="font-semibold">33.3%</span>.</p>
+            <p className="pt-1 border-t border-gray-200 dark:border-gray-700">
+              Grades: <span style={{ color: COLORS.success }}>A ≥80</span> · <span style={{ color: COLORS.warning }}>B 65–79</span> · <span style={{ color: '#f97316' }}>C 50–64</span> · <span style={{ color: COLORS.danger }}>F &lt;50</span>
+            </p>
+          </div>
+        )}
       </div>
     </GlassCard>
   );
@@ -389,7 +630,6 @@ export function Identity() {
     getUserStatus,
     unlockAccount,
     lockAccount,
-    resetPassword,
     syncAdInfo,
     createUser,
     updateUser,
@@ -417,11 +657,6 @@ export function Identity() {
   const [adStatusDialogOpen, setAdStatusDialogOpen] = useState(false);
   const [selectedUserForStatus, setSelectedUserForStatus] = useState(null);
 
-  const [resetPasswordDialogOpen, setResetPasswordDialogOpen] = useState(false);
-  const [userToResetPassword, setUserToResetPassword] = useState(null);
-  const [requirePasswordChange, setRequirePasswordChange] = useState(true);
-  const [resettingPassword, setResettingPassword] = useState(false);
-  const [generatedPassword, setGeneratedPassword] = useState(null);
 
   // User form dialog states
   const [userFormOpen, setUserFormOpen] = useState(false);
@@ -469,15 +704,28 @@ export function Identity() {
   const [companyUserToDelete, setCompanyUserToDelete] = useState(null);
   const [deletingCompanyUser, setDeletingCompanyUser] = useState(false);
 
+  // Microsoft user action dialogs
+  const [msUserEditOpen, setMsUserEditOpen] = useState(false);
+  const [msUserToEdit, setMsUserToEdit] = useState(null);
+  const [savingMsUser, setSavingMsUser] = useState(false);
+  const [msUserEditForm, setMsUserEditForm] = useState({ firstName: '', lastName: '', role: 'USER' });
+
+  const [msUserDeleteOpen, setMsUserDeleteOpen] = useState(false);
+  const [msUserToDelete, setMsUserToDelete] = useState(null);
+  const [deletingMsUser, setDeletingMsUser] = useState(false);
+
+  // Chart filter: 'all' | 'staff' | 'microsoft'
+  const [chartFilter, setChartFilter] = useState('all');
+
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  // Auto-refresh every 30 seconds
+  // Auto-refresh every 15 seconds (silent — no loading spinner)
   useEffect(() => {
     const interval = setInterval(() => {
-      refreshUsers();
-    }, 30000);
+      refreshUsers({ silent: true });
+    }, 15000);
     return () => clearInterval(interval);
   }, [refreshUsers]);
 
@@ -607,51 +855,13 @@ export function Identity() {
   }, []);
 
   const handleResetPasswordClick = useCallback((user) => {
-    setUserToResetPassword(user);
-    setRequirePasswordChange(true);
-    setGeneratedPassword(null);
-    setResetPasswordDialogOpen(true);
-  }, []);
-
-  const handleConfirmResetPassword = useCallback(async () => {
-    if (!userToResetPassword) return;
-    setResettingPassword(true);
-    try {
-      const result = await resetPassword(
-        userToResetPassword.id,
-        userToResetPassword.username || userToResetPassword.email || userToResetPassword.id,
-        null,
-        requirePasswordChange
-      );
-      if (result?.temporaryPassword) {
-        setGeneratedPassword(result.temporaryPassword);
-        addNotification({ type: 'user', title: 'Password Reset', message: `Password reset for "${userToResetPassword.username}". Temporary password generated.`, priority: 'normal' });
-      } else {
-        addNotification({ type: 'user', title: 'Password Reset', message: `Password reset for "${userToResetPassword.username}" completed.`, priority: 'normal' });
-        setResetPasswordDialogOpen(false);
-        setUserToResetPassword(null);
-      }
-    } catch (error) {
-      console.error("Failed to reset password:", error);
-      // Surface the backend error message to the user
-      const errMsg = error?.response?.data?.message || error?.message || 'Password reset failed.';
-      const isNotLinked = errMsg.toLowerCase().includes('no azure ad link') || errMsg.toLowerCase().includes('link ad account');
-      toast.error(
-        isNotLinked
-          ? `${userToResetPassword.username} is not linked to Azure AD. Use "Link AD Account" from the Actions menu first.`
-          : errMsg,
-        { duration: 6000 }
-      );
-    } finally {
-      setResettingPassword(false);
-    }
-  }, [userToResetPassword, requirePasswordChange, resetPassword, addNotification]);
-
-  const handleClosePasswordDialog = useCallback(() => {
-    setResetPasswordDialogOpen(false);
-    setUserToResetPassword(null);
-    setGeneratedPassword(null);
-  }, []);
+    const params = new URLSearchParams({
+      userId: user.id,
+      username: user.username || user.email || user.id,
+      displayName: user.displayName || user.username || user.email || user.id,
+    });
+    navigate(`/dashboard/identity/reset-password?${params.toString()}`);
+  }, [navigate]);
 
   const handleLinkAd = useCallback((user) => {
     setSelectedUserForAd(user);
@@ -664,7 +874,7 @@ export function Identity() {
   }, []);
 
   const handleAdOperationSuccess = useCallback(() => {
-    refreshUsers();
+    refreshUsers({ silent: true });
     toast.success('Operation completed successfully');
   }, [refreshUsers]);
 
@@ -850,59 +1060,162 @@ export function Identity() {
     }
   }, [companyUserToDelete, addNotification]);
 
-  // Filter to staff accounts (Admins & IT Support)
+  // ── Microsoft user handlers ──────────────────────────────────────────────────
+
+  const MS_ROLE_OPTIONS = [
+    { value: 'IT_SUPPORT',  label: 'IT Support',        jobTitle: 'IT Support' },
+    { value: 'ADMIN',       label: 'Admin',              jobTitle: 'Administrator' },
+    { value: 'SUPER_ADMIN', label: 'SuperOps Admin',     jobTitle: 'Super Administrator' },
+    { value: 'USER',        label: 'User',               jobTitle: 'User' },
+  ];
+
+  const handleOpenMsUserEdit = useCallback((user) => {
+    setMsUserToEdit(user);
+    setMsUserEditForm({
+      firstName: user.firstName || '',
+      lastName: user.lastName || '',
+      role: user.role || 'USER',
+    });
+    setMsUserEditOpen(true);
+  }, []);
+
+  const handleSaveMsUser = useCallback(async () => {
+    if (!msUserToEdit) return;
+    setSavingMsUser(true);
+    try {
+      // 1. Update VegaOps User Service
+      await updateUser(msUserToEdit.id, {
+        firstName: msUserEditForm.firstName,
+        lastName: msUserEditForm.lastName,
+        role: msUserEditForm.role,
+      });
+
+      // 2. Sync jobTitle + displayName to Azure AD (best-effort — uses providerId = Azure AD Object ID)
+      if (msUserToEdit.providerId) {
+        const roleOption = MS_ROLE_OPTIONS.find(r => r.value === msUserEditForm.role);
+        const displayName = [msUserEditForm.firstName, msUserEditForm.lastName].filter(Boolean).join(' ')
+          || msUserToEdit.username;
+        try {
+          await adUserService.updateAdUser(msUserToEdit.providerId, {
+            jobTitle: roleOption?.jobTitle || msUserEditForm.role,
+            displayName,
+          });
+        } catch (adErr) {
+          console.warn('Azure AD profile update failed (non-blocking):', adErr.message);
+        }
+      }
+
+      addNotification({ type: 'user', title: 'User Updated', message: `Microsoft user "${msUserToEdit.email}" updated and synced to Azure AD.`, priority: 'normal' });
+      setMsUserEditOpen(false);
+      setMsUserToEdit(null);
+    } catch (err) {
+      console.error('Failed to update Microsoft user:', err);
+      toast.error(err.response?.data?.message || err.message || 'Failed to update user');
+    } finally {
+      setSavingMsUser(false);
+    }
+  }, [msUserToEdit, msUserEditForm, updateUser, addNotification]);
+
+  const handleOpenMsUserDelete = useCallback((user) => {
+    setMsUserToDelete(user);
+    setMsUserDeleteOpen(true);
+  }, []);
+
+  const handleConfirmMsUserDelete = useCallback(async () => {
+    if (!msUserToDelete) return;
+    setDeletingMsUser(true);
+    try {
+      await deleteUser(msUserToDelete.id);
+      addNotification({ type: 'warning', title: 'User Deleted', message: `Microsoft user "${msUserToDelete.email}" removed from VegaOps.`, priority: 'high' });
+      setMsUserDeleteOpen(false);
+      setMsUserToDelete(null);
+    } catch (err) {
+      console.error('Failed to delete Microsoft user:', err);
+      toast.error(err.response?.data?.message || err.message || 'Failed to delete user');
+    } finally {
+      setDeletingMsUser(false);
+    }
+  }, [msUserToDelete, deleteUser, addNotification]);
+
+  // Filter to staff accounts (Admins & IT Support) — exclude Microsoft SSO users (shown in separate section)
   const STAFF_ROLES = ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT', 'ROLE_ADMIN', 'ROLE_SUPERADMIN', 'ROLE_IT_SUPPORT'];
   const staffUsers = users?.filter(u => {
+    if (u.authProvider === 'MICROSOFT') return false;
     const role = (u.role || '').toUpperCase();
     return STAFF_ROLES.some(r => role.includes(r.replace('ROLE_', '')));
   }) || users || [];
 
-  // Calculate statistics from staff user data
+  // Microsoft / VegaNext users — registered via Microsoft SSO with @veganext.com domain
+  const microsoftUsers = (users || []).filter(u =>
+    u.authProvider === 'MICROSOFT' && u.email?.toLowerCase().endsWith('@veganext.com')
+  );
+
+  // All users (staff + microsoft + regular)
+  const allUsers = users || [];
+
+  // Calculate statistics from ALL users
+  const weekAgo = new Date();
+  weekAgo.setDate(weekAgo.getDate() - 7);
   const stats = {
-    total: staffUsers?.length || 0,
-    enabled: staffUsers?.filter(u => u.enabled !== false)?.length || 0,
-    disabled: staffUsers?.filter(u => u.enabled === false)?.length || 0,
-    emailVerified: staffUsers?.filter(u => u.emailVerified)?.length || 0,
-    mfaEnabled: staffUsers?.filter(u => u.mfaEnabled)?.length || 0,
-    recentUsers: staffUsers?.filter(u => {
-      const created = u.createdTimestamp ? new Date(u.createdTimestamp) : null;
-      const weekAgo = new Date();
-      weekAgo.setDate(weekAgo.getDate() - 7);
+    total: allUsers.length,
+    staff: staffUsers.length,
+    microsoftUsers: microsoftUsers.length,
+    enabled: allUsers.filter(u => u.enabled !== false).length,
+    disabled: allUsers.filter(u => u.enabled === false).length,
+    emailVerified: allUsers.filter(u => u.emailVerified).length,
+    mfaEnabled: allUsers.filter(u => u.mfaEnabled).length,
+    adLinked: allUsers.filter(u => u.adLinked).length,
+    recentUsers: allUsers.filter(u => {
+      const created = u.createdAt ? new Date(u.createdAt) : null;
       return created && created > weekAgo;
-    })?.length || 0,
+    }).length,
   };
 
-  // Role distribution data
-  const roleDistribution = staffUsers?.reduce((acc, user) => {
-    const roles = user.role?.split(",") || ["USER"];
-    roles.forEach(role => {
-      const cleanRole = role.trim();
-      acc[cleanRole] = (acc[cleanRole] || 0) + 1;
-    });
+  // Chart filtered dataset
+  const chartUsers = chartFilter === 'staff' ? staffUsers
+    : chartFilter === 'microsoft' ? microsoftUsers
+    : allUsers;
+
+  // User breakdown donut (always uses allUsers for the composition chart)
+  const userBreakdownData = [
+    { name: 'Staff', value: staffUsers.length, color: COLORS.primary },
+    { name: 'Microsoft', value: microsoftUsers.length, color: '#0078d4' },
+    { name: 'Others', value: Math.max(0, allUsers.length - staffUsers.length - microsoftUsers.length), color: COLORS.success },
+  ].filter(d => d.value > 0);
+
+  // Role distribution (filtered)
+  const roleDistribution = chartUsers.reduce((acc, user) => {
+    const role = (user.role || 'USER').trim().toUpperCase().replace('ROLE_', '');
+    acc[role] = (acc[role] || 0) + 1;
     return acc;
   }, {});
 
-  const roleData = Object.entries(roleDistribution || {})
+  const ROLE_LABEL = { IT_SUPPORT: 'IT Support', SUPERADMIN: 'Super Admin', ADMIN: 'Admin', USER: 'User', MANAGER: 'Manager' };
+  const roleData = Object.entries(roleDistribution)
     .map(([name, value]) => ({
-      name: name.replace("ROLE_", ""),
+      name: ROLE_LABEL[name] || name,
+      rawName: name,
       value,
-      color: name.includes("ADMIN") ? COLORS.danger :
-             name.includes("MANAGER") ? COLORS.warning :
-             name.includes("TECH") ? COLORS.info : COLORS.success
+      color: name.includes('SUPER') ? COLORS.danger
+           : name.includes('ADMIN') ? COLORS.warning
+           : name.includes('IT') || name.includes('SUPPORT') ? COLORS.info
+           : name.includes('MANAGER') ? COLORS.purple
+           : COLORS.success,
     }))
     .sort((a, b) => b.value - a.value);
 
-  // User status data for pie chart
-  const statusData = [
-    { name: "Active", value: stats.enabled, color: COLORS.success },
-    { name: "Disabled", value: stats.disabled, color: COLORS.danger },
-  ].filter(item => item.value > 0);
+  // Security radial data (filtered, percentages 0-100)
+  const total = Math.max(chartUsers.length, 1);
+  const activePct  = Math.round((chartUsers.filter(u => u.enabled !== false).length / total) * 100);
+  const verifiedPct = Math.round((chartUsers.filter(u => u.emailVerified).length / total) * 100);
+  const mfaPct     = Math.round((chartUsers.filter(u => u.mfaEnabled).length / total) * 100);
+  const securityScore = Math.round((activePct + verifiedPct + mfaPct) / 3);
 
-  // MFA status data
-  const mfaData = [
-    { name: "MFA Enabled", value: stats.mfaEnabled, color: COLORS.primary },
-    { name: "MFA Disabled", value: stats.total - stats.mfaEnabled, color: COLORS.warning },
-  ].filter(item => item.value > 0);
+  const securityRadialData = [
+    { name: 'Active',    value: activePct,   fill: COLORS.success },
+    { name: 'Verified',  value: verifiedPct, fill: COLORS.info    },
+    { name: 'MFA',       value: mfaPct,      fill: COLORS.purple  },
+  ];
 
   const getRoleColor = (role) => {
     if (!role) return "blue-gray";
@@ -967,7 +1280,7 @@ export function Identity() {
           value={stats.total}
           icon={UserGroupIcon}
           color={COLORS.primary}
-          subtitle={`${stats.recentUsers} new this week`}
+          subtitle={`${stats.staff} staff · ${stats.microsoftUsers} Microsoft`}
           delay={100}
         />
         <StatCard
@@ -979,129 +1292,163 @@ export function Identity() {
           delay={200}
         />
         <StatCard
+          title="MFA Protected"
+          value={stats.mfaEnabled}
+          icon={LockClosedIcon}
+          color={COLORS.purple}
+          subtitle={`${Math.round((stats.mfaEnabled / Math.max(stats.total, 1)) * 100)}% secured`}
+          delay={300}
+        />
+        <StatCard
           title="Email Verified"
           value={stats.emailVerified}
           icon={ShieldCheckIcon}
           color={COLORS.info}
           subtitle={`${Math.round((stats.emailVerified / Math.max(stats.total, 1)) * 100)}% verified`}
-          delay={300}
-        />
-        <StatCard
-          title="MFA Enabled"
-          value={stats.mfaEnabled}
-          icon={LockClosedIcon}
-          color={COLORS.purple}
-          subtitle={`${Math.round((stats.mfaEnabled / Math.max(stats.total, 1)) * 100)}% secured`}
           delay={400}
         />
       </div>
 
       {/* Charts Section */}
+      {/* Filter Tabs */}
+      <div className={`flex items-center gap-1 p-1 bg-gray-100 dark:bg-gray-800 rounded-xl w-fit transition-all duration-500 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
+        {[
+          { key: 'all',       label: `All Users (${allUsers.length})` },
+          { key: 'staff',     label: `Staff (${staffUsers.length})` },
+          { key: 'microsoft', label: `Microsoft (${microsoftUsers.length})` },
+        ].map(tab => (
+          <button
+            key={tab.key}
+            onClick={() => setChartFilter(tab.key)}
+            className={`px-4 py-1.5 rounded-lg text-sm font-medium transition-all duration-200 ${
+              chartFilter === tab.key
+                ? 'bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm'
+                : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* User Status Distribution */}
+
+        {/* Chart 1 — User Breakdown Donut */}
         <GlassCard className={`transition-all duration-500 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
-          <div className="p-6 border-b border-gray-200 dark:border-gray-800">
-            <Typography variant="h6" className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
-              <div className="w-1 h-5 rounded-full" style={{ backgroundColor: COLORS.success }} />
-              Account Status
-            </Typography>
+          <div className="px-6 pt-5 pb-3 flex items-center justify-between">
+            <div>
+              <Typography variant="h6" className="font-bold text-gray-900 dark:text-white">User Breakdown</Typography>
+              <Typography variant="small" className="text-gray-400 dark:text-gray-500 text-xs mt-0.5">All registered accounts</Typography>
+            </div>
+            <div className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ backgroundColor: `${COLORS.primary}20` }}>
+              <UserGroupIcon className="w-4 h-4" style={{ color: COLORS.primary }} />
+            </div>
           </div>
-          <div className="p-6">
-            <ResponsiveContainer width="100%" height={200}>
-              <PieChart>
-                <Pie
-                  data={statusData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={50}
-                  outerRadius={80}
-                  paddingAngle={4}
-                  dataKey="value"
-                >
-                  {statusData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} strokeWidth={0} />
-                  ))}
-                </Pie>
-                <RechartsTooltip content={<CustomTooltip />} />
-                <Legend
-                  verticalAlign="bottom"
-                  height={36}
-                  iconType="circle"
-                  formatter={(value) => <span className="text-gray-600 dark:text-gray-400 text-xs">{value}</span>}
-                />
-              </PieChart>
-            </ResponsiveContainer>
+          <div className="px-6 pb-5">
+            <div className="relative">
+              <ResponsiveContainer width="100%" height={210}>
+                <PieChart>
+                  <Pie
+                    data={userBreakdownData}
+                    cx="50%"
+                    cy="48%"
+                    innerRadius={58}
+                    outerRadius={85}
+                    paddingAngle={3}
+                    dataKey="value"
+                    isAnimationActive
+                    animationDuration={900}
+                    animationEasing="ease-out"
+                    stroke="none"
+                  >
+                    {userBreakdownData.map((entry, i) => (
+                      <Cell key={i} fill={entry.color} />
+                    ))}
+                  </Pie>
+                  <RechartsTooltip
+                    content={<CustomTooltip />}
+                    cursor={false}
+                  />
+                </PieChart>
+              </ResponsiveContainer>
+              {/* Center label */}
+              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none" style={{ top: '-10px' }}>
+                <span className="text-3xl font-bold text-gray-900 dark:text-white leading-none">
+                  <AnimatedCounter value={allUsers.length} />
+                </span>
+                <span className="text-xs text-gray-400 dark:text-gray-500 mt-1 font-medium">Total</span>
+              </div>
+            </div>
+            {/* Legend */}
+            <div className="flex flex-wrap justify-center gap-3 mt-2">
+              {userBreakdownData.map((item, i) => (
+                <div key={i} className="flex items-center gap-1.5">
+                  <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
+                  <span className="text-xs text-gray-500 dark:text-gray-400">{item.name}</span>
+                  <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">{item.value}</span>
+                </div>
+              ))}
+            </div>
           </div>
         </GlassCard>
 
-        {/* Role Distribution */}
-        <GlassCard className={`transition-all duration-500 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
-          <div className="p-6 border-b border-gray-200 dark:border-gray-800">
-            <Typography variant="h6" className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
-              <div className="w-1 h-5 rounded-full" style={{ backgroundColor: COLORS.warning }} />
-              Role Distribution
-            </Typography>
+        {/* Chart 2 — Role Distribution (animated horizontal bars) */}
+        <GlassCard className={`transition-all duration-500 delay-100 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
+          <div className="px-6 pt-5 pb-3 flex items-center justify-between">
+            <div>
+              <Typography variant="h6" className="font-bold text-gray-900 dark:text-white">Role Distribution</Typography>
+              <Typography variant="small" className="text-gray-400 dark:text-gray-500 text-xs mt-0.5">
+                {chartFilter === 'all' ? 'All users' : chartFilter === 'staff' ? 'Staff only' : 'Microsoft users'}
+              </Typography>
+            </div>
+            <div className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ backgroundColor: `${COLORS.warning}20` }}>
+              <ShieldCheckIcon className="w-4 h-4" style={{ color: COLORS.warning }} />
+            </div>
           </div>
-          <div className="p-6">
-            <ResponsiveContainer width="100%" height={200}>
-              <BarChart data={roleData} layout="vertical">
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(100, 116, 139, 0.15)" horizontal={false} />
-                <XAxis type="number" hide />
-                <YAxis
-                  type="category"
-                  dataKey="name"
-                  stroke="#64748b"
-                  fontSize={11}
-                  tickLine={false}
-                  axisLine={false}
-                  width={60}
-                />
-                <RechartsTooltip content={<CustomTooltip />} />
-                <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={20}>
-                  {roleData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+          <div className="px-6 pb-5">
+            {roleData.length === 0 ? (
+              <div className="flex items-center justify-center h-[210px] text-gray-400 dark:text-gray-600 text-sm">No data</div>
+            ) : (
+              <div className="space-y-3 mt-2">
+                {roleData.map((role, i) => (
+                  <div key={i}>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs font-medium text-gray-600 dark:text-gray-400">{role.name}</span>
+                      <span className="text-xs font-bold text-gray-900 dark:text-white">{role.value}</span>
+                    </div>
+                    <div className="h-2 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-700 ease-out"
+                        style={{
+                          width: mounted ? `${Math.round((role.value / Math.max(chartUsers.length, 1)) * 100)}%` : '0%',
+                          backgroundColor: role.color,
+                          transitionDelay: `${i * 80 + 200}ms`,
+                          boxShadow: `0 0 8px ${role.color}60`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+                <div className="pt-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between">
+                  <span className="text-xs text-gray-400 dark:text-gray-500">Total in view</span>
+                  <span className="text-sm font-bold text-gray-900 dark:text-white">
+                    <AnimatedCounter value={chartUsers.length} />
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
         </GlassCard>
 
-        {/* Security Overview */}
-        <GlassCard className={`transition-all duration-500 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
-          <div className="p-6 border-b border-gray-200 dark:border-gray-800">
-            <Typography variant="h6" className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
-              <div className="w-1 h-5 rounded-full" style={{ backgroundColor: COLORS.purple }} />
-              Security Status
-            </Typography>
-          </div>
-          <div className="p-6">
-            <ResponsiveContainer width="100%" height={200}>
-              <PieChart>
-                <Pie
-                  data={mfaData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={50}
-                  outerRadius={80}
-                  paddingAngle={4}
-                  dataKey="value"
-                >
-                  {mfaData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} strokeWidth={0} />
-                  ))}
-                </Pie>
-                <RechartsTooltip content={<CustomTooltip />} />
-                <Legend
-                  verticalAlign="bottom"
-                  height={36}
-                  iconType="circle"
-                  formatter={(value) => <span className="text-gray-600 dark:text-gray-400 text-xs">{value}</span>}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        </GlassCard>
+        {/* Chart 3 — Security Score (modern SVG gauge) */}
+        <SecurityScoreCard
+          securityScore={securityScore}
+          securityRadialData={securityRadialData}
+          mounted={mounted}
+          chartFilter={chartFilter}
+          chartUsers={chartUsers}
+        />
+
       </div>
 
       {/* Users Table — company users when company selected, staff otherwise */}
@@ -1431,6 +1778,135 @@ export function Identity() {
         </GlassCard>
       )}
 
+      {/* Microsoft / VegaNext Users Section */}
+      {microsoftUsers.length > 0 && (
+        <GlassCard className={`transition-all duration-500 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}>
+          <div className="p-6 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
+            <div>
+              <Typography variant="h6" className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                <div className="w-1 h-5 rounded-full bg-blue-500" />
+                Microsoft / VegaNext Users
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-900 rounded-full border border-blue-200 dark:border-blue-700">
+                  <img src="https://upload.wikimedia.org/wikipedia/commons/4/44/Microsoft_logo.svg" className="h-3 w-3" alt="" />
+                  @veganext.com
+                </span>
+              </Typography>
+              <Typography variant="small" className="text-gray-500 dark:text-gray-400 mt-0.5">
+                {microsoftUsers.length} user{microsoftUsers.length !== 1 ? 's' : ''} registered via Microsoft SSO
+              </Typography>
+            </div>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px]">
+              <thead>
+                <tr className="bg-gray-50/50 dark:bg-gray-800/30">
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">User</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Role</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Status</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">MFA</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Provider</th>
+                  <th className="px-6 py-4 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Joined</th>
+                  <th className="px-6 py-4 text-center text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+                {microsoftUsers.map((user) => (
+                  <tr key={user.id} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/30 transition-colors">
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-3">
+                        <div className="relative">
+                          <Avatar
+                            src={user.avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent((user.firstName && user.lastName) ? `${user.firstName}+${user.lastName}` : user.username || "U")}&background=0078d4&color=fff`}
+                            alt={user.username}
+                            size="sm"
+                            className="border-2 border-blue-100 dark:border-blue-900"
+                          />
+                          <div className="absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full bg-white dark:bg-gray-900 flex items-center justify-center shadow-sm">
+                            <div className="w-2.5 h-2.5 rounded-full bg-blue-500" />
+                          </div>
+                        </div>
+                        <div>
+                          <Typography className="font-medium text-gray-900 dark:text-white text-sm">
+                            {user.firstName && user.lastName ? `${user.firstName} ${user.lastName}` : user.username}
+                          </Typography>
+                          <Typography className="text-xs text-gray-500 dark:text-gray-400">{user.email}</Typography>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4">
+                      <Chip
+                        value={(user.role || "USER").replace("ROLE_", "")}
+                        color={getRoleColor(user.role)}
+                        size="sm"
+                        className="w-fit text-xs"
+                        variant="ghost"
+                      />
+                    </td>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-2">
+                        {user.enabled !== false ? (
+                          <CheckCircleIcon className="w-4 h-4 text-green-500" />
+                        ) : (
+                          <XCircleIcon className="w-4 h-4 text-red-500" />
+                        )}
+                        <span className={`text-sm ${user.enabled !== false ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}>
+                          {user.enabled !== false ? "Active" : "Disabled"}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-2">
+                        {user.mfaEnabled ? (
+                          <><LockClosedIcon className="w-4 h-4 text-cyan-500" /><span className="text-sm text-cyan-600 dark:text-cyan-400">Enabled</span></>
+                        ) : (
+                          <><EyeIcon className="w-4 h-4 text-gray-400" /><span className="text-sm text-gray-500">Disabled</span></>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center gap-2">
+                        <img src="https://upload.wikimedia.org/wikipedia/commons/4/44/Microsoft_logo.svg" className="h-4 w-4" alt="Microsoft" />
+                        <span className="text-sm text-blue-600 dark:text-blue-400 font-medium">Microsoft SSO</span>
+                      </div>
+                    </td>
+                    <td className="px-6 py-4">
+                      <Typography className="text-sm text-gray-600 dark:text-gray-400">
+                        {user.createdAt ? formatDistanceToNow(new Date(user.createdAt)) : "Unknown"}
+                      </Typography>
+                    </td>
+                    <td className="px-6 py-4">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <button
+                          onClick={() => navigate(`/dashboard/user/${user.id}`)}
+                          className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-cyan-700 bg-cyan-50 hover:bg-cyan-100 dark:text-cyan-300 dark:bg-cyan-900 dark:hover:bg-cyan-800 rounded-lg transition-colors"
+                        >
+                          <EyeIcon className="w-3.5 h-3.5" />
+                          View
+                        </button>
+                        <button
+                          onClick={() => navigate(`/dashboard/identity/ms-user/${user.id}/edit`)}
+                          className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 dark:text-blue-300 dark:bg-blue-900 dark:hover:bg-blue-800 rounded-lg transition-colors"
+                        >
+                          <PencilIcon className="w-3.5 h-3.5" />
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => handleOpenMsUserDelete(user)}
+                          className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 dark:text-red-300 dark:bg-red-900 dark:hover:bg-red-800 rounded-lg transition-colors"
+                        >
+                          <TrashIcon className="w-3.5 h-3.5" />
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </GlassCard>
+      )}
+
       {/* Action Progress Dialog */}
       <ActionProgressDialog
         open={actionDialog.open}
@@ -1479,88 +1955,12 @@ export function Identity() {
         </DialogFooter>
       </Dialog>
 
-      {/* Reset Password Dialog */}
-      <Dialog
-        open={resetPasswordDialogOpen}
-        handler={() => !resettingPassword && handleClosePasswordDialog()}
-        size="sm"
-      >
-        <DialogHeader className="flex items-center gap-3 text-purple-600">
-          <KeyIcon className="w-6 h-6" />
-          {generatedPassword ? "Password Generated" : "Reset Password"}
-        </DialogHeader>
-        <DialogBody>
-          {generatedPassword ? (
-            <div className="space-y-4">
-              <Typography className="text-gray-600 dark:text-gray-300">
-                Temporary password for <strong>{userToResetPassword?.username}</strong>:
-              </Typography>
-              <div className="bg-gray-100 dark:bg-gray-800 p-4 rounded-lg border border-gray-200 dark:border-gray-700">
-                <code className="text-lg font-mono text-purple-600 dark:text-purple-400 break-all">
-                  {generatedPassword}
-                </code>
-              </div>
-              <Typography className="text-sm text-amber-600 dark:text-amber-400">
-                Please copy this password now. It won't be shown again.
-              </Typography>
-            </div>
-          ) : (
-            <>
-              <Typography className="text-gray-600 dark:text-gray-300 mb-4">
-                Generate a temporary password for <strong>{userToResetPassword?.username}</strong>?
-              </Typography>
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  checked={requirePasswordChange}
-                  onChange={(e) => setRequirePasswordChange(e.target.checked)}
-                />
-                <Typography className="text-sm text-gray-600 dark:text-gray-400">
-                  Require password change on next login
-                </Typography>
-              </div>
-            </>
-          )}
-        </DialogBody>
-        <DialogFooter className="flex gap-3">
-          {generatedPassword ? (
-            <Button
-              color="purple"
-              onClick={handleClosePasswordDialog}
-              className="flex items-center gap-2"
-            >
-              <CheckCircleIcon className="w-4 h-4" />
-              Done
-            </Button>
-          ) : (
-            <>
-              <Button
-                variant="text"
-                color="gray"
-                onClick={handleClosePasswordDialog}
-                disabled={resettingPassword}
-              >
-                Cancel
-              </Button>
-              <Button
-                color="purple"
-                onClick={handleConfirmResetPassword}
-                loading={resettingPassword ? true : undefined}
-                className="flex items-center gap-2"
-              >
-                <KeyIcon className="w-4 h-4" />
-                Generate Password
-              </Button>
-            </>
-          )}
-        </DialogFooter>
-      </Dialog>
-
       {/* Add Staff User Wizard (only for new users; edit still uses inline form) */}
       {!userToEdit && (
         <AddUserWizard
           open={userFormOpen}
           onClose={handleCloseUserForm}
-          onSuccess={() => { refreshUsers(); handleCloseUserForm(); }}
+          onSuccess={() => { refreshUsers({ silent: true }); handleCloseUserForm(); }}
         />
       )}
 
@@ -1807,6 +2207,119 @@ export function Identity() {
           username={selectedUserForStatus.username}
         />
       )}
+
+      {/* Edit Microsoft User Dialog */}
+      <Dialog open={msUserEditOpen} handler={() => !savingMsUser && setMsUserEditOpen(false)} size="md">
+        <DialogHeader className="flex items-center gap-3 text-blue-600">
+          <img src="https://upload.wikimedia.org/wikipedia/commons/4/44/Microsoft_logo.svg" className="h-5 w-5" alt="" />
+          Edit Microsoft / VegaNext User
+        </DialogHeader>
+        <DialogBody>
+          <div className="space-y-4">
+            {/* Azure AD sync notice */}
+            <div className="flex items-start gap-2 p-3 bg-blue-50 dark:bg-blue-900 rounded-lg border border-blue-200 dark:border-blue-700">
+              <img src="https://upload.wikimedia.org/wikipedia/commons/4/44/Microsoft_logo.svg" className="h-4 w-4 mt-0.5 shrink-0" alt="" />
+              <Typography variant="small" className="text-blue-700 dark:text-blue-300">
+                Role and display name changes will be synced to the user's Azure AD profile (jobTitle + displayName).
+              </Typography>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <Input
+                label="First Name"
+                value={msUserEditForm.firstName}
+                onChange={(e) => setMsUserEditForm(prev => ({ ...prev, firstName: e.target.value }))}
+              />
+              <Input
+                label="Last Name"
+                value={msUserEditForm.lastName}
+                onChange={(e) => setMsUserEditForm(prev => ({ ...prev, lastName: e.target.value }))}
+              />
+            </div>
+
+            <div>
+              <Typography variant="small" className="font-medium text-gray-700 dark:text-gray-300 mb-2">
+                Role (synced bidirectionally to Azure AD)
+              </Typography>
+              <div className="grid grid-cols-2 gap-2">
+                {MS_ROLE_OPTIONS.map(opt => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setMsUserEditForm(prev => ({ ...prev, role: opt.value }))}
+                    className={`flex items-center gap-2 px-4 py-3 rounded-xl border-2 text-sm font-medium transition-all ${
+                      msUserEditForm.role === opt.value
+                        ? 'border-blue-500 bg-blue-50 dark:bg-blue-900 text-blue-700 dark:text-blue-300'
+                        : 'border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:border-blue-300 dark:hover:border-blue-700'
+                    }`}
+                  >
+                    <div className={`w-2 h-2 rounded-full ${msUserEditForm.role === opt.value ? 'bg-blue-500' : 'bg-gray-300 dark:bg-gray-600'}`} />
+                    <span>{opt.label}</span>
+                    <span className="ml-auto text-[10px] text-gray-400 dark:text-gray-500">{opt.jobTitle}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
+              <Typography variant="small" className="text-gray-500 dark:text-gray-400">
+                <strong>Email:</strong> {msUserToEdit?.email}
+              </Typography>
+              {msUserToEdit?.providerId && (
+                <Typography variant="small" className="text-gray-400 dark:text-gray-500 mt-1">
+                  <strong>Azure AD ID:</strong> {msUserToEdit.providerId}
+                </Typography>
+              )}
+            </div>
+          </div>
+        </DialogBody>
+        <DialogFooter className="flex gap-3">
+          <Button variant="text" color="gray" onClick={() => setMsUserEditOpen(false)} disabled={savingMsUser}>
+            Cancel
+          </Button>
+          <Button
+            style={{ backgroundColor: COLORS.secondary }}
+            onClick={handleSaveMsUser}
+            loading={savingMsUser ? true : undefined}
+            className="flex items-center gap-2"
+          >
+            <CheckCircleIcon className="w-4 h-4" />
+            Save & Sync to Azure AD
+          </Button>
+        </DialogFooter>
+      </Dialog>
+
+      {/* Delete Microsoft User Confirmation Dialog */}
+      <Dialog open={msUserDeleteOpen} handler={() => !deletingMsUser && setMsUserDeleteOpen(false)} size="sm">
+        <DialogHeader className="flex items-center gap-3 text-red-600">
+          <ExclamationTriangleIcon className="w-6 h-6" />
+          Remove Microsoft User
+        </DialogHeader>
+        <DialogBody>
+          <Typography className="text-gray-600 dark:text-gray-300">
+            Remove <strong>{msUserToDelete?.firstName && msUserToDelete?.lastName
+              ? `${msUserToDelete.firstName} ${msUserToDelete.lastName}`
+              : msUserToDelete?.email}</strong> from VegaOps?
+          </Typography>
+          <Typography variant="small" className="text-amber-600 dark:text-amber-400 mt-2">
+            This removes the user's VegaOps account. Their Azure AD account in VegaNext will remain unchanged.
+          </Typography>
+        </DialogBody>
+        <DialogFooter className="flex gap-3">
+          <Button variant="text" color="gray" onClick={() => setMsUserDeleteOpen(false)} disabled={deletingMsUser}>
+            Cancel
+          </Button>
+          <Button
+            color="red"
+            onClick={handleConfirmMsUserDelete}
+            loading={deletingMsUser ? true : undefined}
+            className="flex items-center gap-2"
+          >
+            <TrashIcon className="w-4 h-4" />
+            Remove from VegaOps
+          </Button>
+        </DialogFooter>
+      </Dialog>
     </div>
   );
 }

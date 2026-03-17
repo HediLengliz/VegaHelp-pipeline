@@ -77,8 +77,8 @@ export function AssetsActive() {
     const fetchAssets = useCallback(async () => {
         try {
             setLoading(true);
-            const data = await assetService.getAllAssets(0, 500);
-            setAssets(Array.isArray(data) ? data : (data?.content || []));
+            const all = await assetService.fetchAllAssets(500);
+            setAssets(all);
         } catch {
             toast.error("Failed to load assets");
             setAssets([]);
@@ -133,9 +133,10 @@ export function AssetsActive() {
     const tabFilteredAssets = useMemo(() => {
         if (filter === "all") return companyAssets;
         return companyAssets.filter(a => {
-            const s = (a.statusDisplayName || a.status || "").toLowerCase();
-            if (filter === "active")   return s.includes("deployed") || s.includes("active");
-            if (filter === "inactive") return !s.includes("deployed") && !s.includes("active");
+            const s = (a.status || "").toUpperCase();
+            const isActive = s === "ACTIVE" || s === "DEPLOYED";
+            if (filter === "active")   return isActive;
+            if (filter === "inactive") return !isActive;
             return true;
         });
     }, [companyAssets, filter]);
@@ -190,8 +191,8 @@ export function AssetsActive() {
     // Tab counts
     const counts = useMemo(() => {
         const active = companyAssets.filter(a => {
-            const s = (a.statusDisplayName || a.status || "").toLowerCase();
-            return s.includes("deployed") || s.includes("active");
+            const s = (a.status || "").toUpperCase();
+            return s === "ACTIVE" || s === "DEPLOYED";
         }).length;
         return { all: companyAssets.length, active, inactive: companyAssets.length - active };
     }, [companyAssets]);
@@ -373,8 +374,7 @@ export function AssetsActive() {
                                 const td = `py-3.5 px-5 ${isLast ? "" : "border-b border-gray-100 dark:border-gray-800/60"}`;
                                 const isConfirming = confirmDeleteId === asset.id;
                                 const initials = (asset.assignedUserName || "U").split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
-                                const s = (asset.statusDisplayName || asset.status || "").toLowerCase();
-                                const isActiveAsset = s.includes("deployed") || s.includes("active");
+                                const isActiveAsset = ["ACTIVE", "DEPLOYED"].includes((asset.status || "").toUpperCase());
                                 return (
                                     <tr key={asset.id} className="hover:bg-gray-50/50 dark:hover:bg-gray-800/30 transition-colors group">
                                         <td className={td}>

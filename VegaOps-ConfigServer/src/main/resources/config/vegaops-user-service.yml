@@ -74,19 +74,22 @@ eureka:
         jwt:
           jwk-set-uri: http://keycloak:8080/realms/${KEYCLOAK_REALM:vegaops}/protocol/openid-connect/certs
 
-  # Email Configuration
+  # Email Configuration — Office 365
   mail:
-    host: ${MAIL_HOST:smtp.gmail.com}
+    host: ${MAIL_HOST:smtp.office365.com}
     port: ${MAIL_PORT:587}
-    username: ${MAIL_USERNAME:lengliz01hedi@gmail.com}
-    password: ${MAIL_PASSWORD:oizxrkqfrblkdswv}
+    username: ${OFFICE365_USER:noreply@veganext.com}
+    password: ${OFFICE365_APP_PASSWORD:xbnjbjthzngyjdgt}
     properties:
       mail:
         smtp:
-          auth: ${MAIL_SMTP_AUTH:true}
+          auth: true
           starttls:
-            enable: ${MAIL_STARTTLS:true}
-            required: ${MAIL_STARTTLS:true}
+            enable: true
+            required: true
+          connectiontimeout: 10000
+          timeout: 10000
+          writetimeout: 10000
 
 # Keycloak Admin Configuration (for user management)
 keycloak:
@@ -125,8 +128,8 @@ app:
     email-verification-required: true
     phone-verification-required: true
   mail:
-    from: "${MAIL_FROM:lengliz01hedi@gmail.com}"
-    from-name: "${MAIL_FROM_NAME:VegaHelp Team}"
+    from: "${OFFICE365_USER:noreply@veganext.com}"
+    from-name: "${MAIL_FROM_NAME:VegaNext IT Support}"
 
 # OpenAPI/Swagger
 springdoc:

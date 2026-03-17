@@ -1,6 +1,7 @@
 package com.vegaops.userservice.dto.response;
 
 import com.vegaops.userservice.domain.entity.User;
+import com.vegaops.userservice.domain.enums.ApprovalStatus;
 import com.vegaops.userservice.domain.enums.Role;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -30,6 +31,7 @@ public class UserDto {
     private Boolean phoneVerified;
     private Boolean enabled;
     private String authProvider;
+    private String providerId;
     private String profilePictureUrl;
     private LocalDateTime lastLogin;
     private LocalDateTime createdAt;
@@ -41,6 +43,9 @@ public class UserDto {
     private String adDepartment;
     private String adJobTitle;
     private Boolean adLinked;
+
+    // Approval status
+    private ApprovalStatus approvalStatus;
 
     // MFA fields (read-only status, not secrets)
     private Boolean mfaEnabled;
@@ -66,6 +71,7 @@ public class UserDto {
                 .phoneVerified(user.getPhoneVerified())
                 .enabled(user.getEnabled())
                 .authProvider(user.getAuthProvider())
+                .providerId(user.getProviderId())
                 .profilePictureUrl(user.getProfilePictureUrl())
                 .lastLogin(user.getLastLogin())
                 .createdAt(user.getCreatedAt())
@@ -75,6 +81,7 @@ public class UserDto {
                 .adDepartment(user.getAdDepartment())
                 .adJobTitle(user.getAdJobTitle())
                 .adLinked(user.getAdLinked())
+                .approvalStatus(user.getApprovalStatus())
                 .mfaEnabled(user.getMfaEnabled())
                 .mfaVerifiedAt(user.getMfaVerifiedAt())
                 .build();

@@ -67,7 +67,7 @@ public class SocialAuthService {
             ResponseEntity<Map> response = restTemplate.exchange(url, HttpMethod.GET, entity, Map.class);
             Map<String, Object> body = response.getBody();
 
-            if (body != null && body.containsKey("mail") || body.containsKey("userPrincipalName")) {
+            if (body != null && (body.containsKey("mail") || body.containsKey("userPrincipalName"))) {
                 String email = (String) body.get("mail");
                 if (email == null)
                     email = (String) body.get("userPrincipalName");

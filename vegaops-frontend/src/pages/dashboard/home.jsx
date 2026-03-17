@@ -8,7 +8,7 @@ import { Typography, Button, Spinner } from "@material-tailwind/react";
 import {
   BuildingOfficeIcon, UsersIcon, ComputerDesktopIcon, TicketIcon,
   XMarkIcon, EyeIcon, CheckCircleIcon, ShieldCheckIcon,
-  ArrowRightIcon, ArrowPathIcon,
+  ArrowRightIcon, ArrowPathIcon, ExclamationTriangleIcon, EnvelopeIcon,
 } from "@heroicons/react/24/solid";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCompany } from "@/contexts/CompanyContext";
@@ -111,7 +111,7 @@ function CompanyCard({ company, idx, onView }) {
         <button
           onClick={() => onView(company)}
           className="flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-xl transition-colors"
-          style={{ color, background: `${color}15` }}
+          style={{ color, background: `${color}30` }}
         >
           <EyeIcon className="w-3 h-3" /> View
         </button>
@@ -158,6 +158,54 @@ function SectionHeader({ title, color = C.cyan, action, actionLabel }) {
   );
 }
 
+// ─── Email Verification Banner ────────────────────────────────────────────────
+function EmailVerificationBanner() {
+  const { user, resendVerification } = useAuth();
+  const [sent, setSent] = useState(false);
+  const [sending, setSending] = useState(false);
+
+  if (user?.emailVerified !== false) return null;
+
+  const handleResend = async () => {
+    setSending(true);
+    await resendVerification(user.email);
+    setSending(false);
+    setSent(true);
+  };
+
+  return (
+    <div className="flex items-start gap-4 rounded-2xl border border-amber-200 dark:border-amber-700/50 bg-amber-50 dark:bg-amber-900/10 p-5 shadow-sm">
+      <div className="shrink-0 w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-800/30 flex items-center justify-center">
+        <ExclamationTriangleIcon className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="font-semibold text-amber-800 dark:text-amber-300 text-sm">
+          Verify your email address to continue
+        </p>
+        <p className="text-xs text-amber-700 dark:text-amber-400 mt-1">
+          A verification link was sent to <span className="font-medium">{user?.email}</span>.
+          Check your inbox and click the link to activate your account. Until then, access to platform features is restricted.
+        </p>
+        {!sent ? (
+          <button
+            onClick={handleResend}
+            disabled={sending}
+            className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:text-amber-900 dark:hover:text-amber-100 transition-colors disabled:opacity-60"
+          >
+            <EnvelopeIcon className="w-3.5 h-3.5" />
+            {sending ? "Sending…" : "Resend verification email"}
+          </button>
+        ) : (
+          <p className="mt-3 flex items-center gap-1.5 text-xs font-semibold text-green-600 dark:text-green-400">
+            <CheckCircleIcon className="w-3.5 h-3.5" />
+            Verification email sent! Check your inbox.
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ─── User Home (for USER role) ────────────────────────────────────────────────
 function UserHome({ user }) {
   const navigate = useNavigate();
@@ -181,6 +229,9 @@ function UserHome({ user }) {
 
   return (
     <div className="flex flex-col gap-6 pb-10">
+      {/* Email verification banner */}
+      <EmailVerificationBanner />
+
       {/* Welcome */}
       <div className={`transition-all duration-400 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
         <Typography variant="h4" className="font-extrabold text-gray-900 dark:text-white tracking-tight">
@@ -280,11 +331,20 @@ export function Home() {
   const { user } = useAuth();
   const { selectedCompany, clearCompany, companies, loadingCompanies } = useCompany();
   const navigate = useNavigate();
-  const { stats, timeline, charts, loading: dashLoading, refresh } = useDashboardData(30000);
+  const isUserRole = !user || user?.role === 'USER';
+  const { stats, timeline, charts, loading: dashLoading, refresh } = useDashboardData(30000, { skip: isUserRole });
 
-  const [assetStats, setAssetStats]     = useState(null);
+  const [assetStats, setAssetStats]       = useState(null);
+  const [directTicketStats, setDirectTicketStats] = useState(null);
   const [recentTickets, setRecentTickets] = useState([]);
-  const [mounted, setMounted]           = useState(false);
+  const [mounted, setMounted]             = useState(false);
+  const [showVerifyWarning, setShowVerifyWarning] = useState(false);
+
+  // Navigate only if email is verified, otherwise show the warning
+  const guardedNavigate = (path) => {
+    if (user?.emailVerified === false) { setShowVerifyWarning(true); return; }
+    navigate(path);
+  };
 
   useEffect(() => { setMounted(true); }, []);
 
@@ -295,13 +355,23 @@ export function Home() {
     ticketService.getMySubmittedTickets(0, 6)
       .then(r => setRecentTickets(r.content || r.data?.content || []))
       .catch(() => {});
-  }, []);
+    // Direct ticket stats — guaranteed live count from ticket service
+    if (!isUserRole) {
+      ticketService.getTicketStats()
+        .then(r => setDirectTicketStats(r?.data || r))
+        .catch(() => {});
+    }
+  }, [isUserRole]);
 
   // ── Derived data ─────────────────────────────────────────────────────────
   const statsPayload  = stats?.data?.data || stats?.data || stats || {};
-  const ticketStats   = statsPayload.ticketStats || {};
+  const dashTicketStats = statsPayload.ticketStats || {};
+  // directTicketStats is the guaranteed source; dashboard hook is fallback
+  const ticketStats = directTicketStats || dashTicketStats;
   const totalUsers    = companies.reduce((s, c) => s + (c.userCount || 0), 0);
   const activeComps   = companies.filter(c => c.status === 'ACTIVE').length;
+  const selectedCompanyIdx = selectedCompany ? companies.findIndex(c => c.id === selectedCompany.id) : 0;
+  const selectedCompanyColor = COMPANY_PALETTE[selectedCompanyIdx >= 0 ? selectedCompanyIdx % COMPANY_PALETTE.length : 0];
 
   const usersByCompany = companies.map((c, i) => ({
     name:  c.displayName.split(' ')[0],
@@ -349,7 +419,11 @@ export function Home() {
   if (user?.role === 'USER') return <UserHome user={user} />;
 
   return (
+    <>
     <div className="flex flex-col gap-7 pb-10">
+
+      {/* ── Email verification banner ───────────────────────────────────── */}
+      <EmailVerificationBanner />
 
       {/* ── Company selection banner ────────────────────────────────────── */}
       {selectedCompany && (
@@ -362,7 +436,7 @@ export function Home() {
           </button>
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-cyan-500 flex items-center justify-center text-white font-bold text-lg shadow-lg shadow-cyan-200 dark:shadow-cyan-900">
+              <div className="w-12 h-12 rounded-xl flex items-center justify-center text-white font-bold text-lg shadow-lg" style={{ background: selectedCompanyColor }}>
                 {(selectedCompany.displayName || '?').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
               </div>
               <div>
@@ -374,12 +448,22 @@ export function Home() {
               </div>
             </div>
             <div className="sm:ml-auto flex gap-2 flex-wrap">
-              <Button size="sm" color="cyan" variant="filled" className="normal-case text-xs" onClick={() => navigate('/dashboard/identity')}>
-                View Staff Users
-              </Button>
-              <Button size="sm" color="blue" variant="outlined" className="normal-case text-xs" onClick={() => navigate('/dashboard/companies')}>
+              {(user?.role === 'ADMIN' || user?.role === 'SUPERADMIN') && (
+                <button
+                  onClick={() => guardedNavigate('/dashboard/identity')}
+                  className="flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-xl text-white transition-all hover:opacity-90 active:scale-[0.97]"
+                  style={{ background: selectedCompanyColor }}
+                >
+                  View Staff Users
+                </button>
+              )}
+              <button
+                onClick={() => guardedNavigate('/dashboard/companies')}
+                className="flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-xl border-2 transition-all hover:opacity-90 active:scale-[0.97]"
+                style={{ color: selectedCompanyColor, borderColor: selectedCompanyColor, background: `${selectedCompanyColor}18` }}
+              >
                 Manage Company
-              </Button>
+              </button>
             </div>
           </div>
         </div>
@@ -398,25 +482,25 @@ export function Home() {
         <StatCard
           title="Companies" value={companies.length} icon={BuildingOfficeIcon} color={C.cyan}
           subtitle={`${activeComps} active`} loading={loadingCompanies}
-          onClick={() => navigate('/dashboard/companies')}
+          onClick={() => guardedNavigate('/dashboard/companies')}
         />
         <StatCard
           title="Total Users" value={totalUsers} icon={UsersIcon} color={C.primary}
           subtitle="Across all companies" loading={loadingCompanies}
-          onClick={() => navigate('/dashboard/identity')}
+          onClick={() => guardedNavigate((user?.role === 'ADMIN' || user?.role === 'SUPERADMIN') ? '/dashboard/identity' : '/dashboard/companies')}
         />
         <StatCard
           title="Assets" value={assetStats?.totalAssets ?? assetStats?.total ?? 0}
           icon={ComputerDesktopIcon} color={C.success}
           subtitle={`${assetStats?.activeAssets ?? 0} active`}
-          onClick={() => navigate('/dashboard/assets')}
-          onSubtitleClick={() => navigate('/dashboard/assets?filter=active')}
+          onClick={() => guardedNavigate('/dashboard/assets')}
+          onSubtitleClick={() => guardedNavigate('/dashboard/assets?filter=active')}
         />
         <StatCard
           title="Open Tickets" value={ticketStats.openTickets ?? 0}
           icon={TicketIcon} color={C.warning}
           subtitle={`${ticketStats.totalTickets ?? 0} total`} loading={dashLoading}
-          onClick={() => navigate('/dashboard/tickets')}
+          onClick={() => guardedNavigate('/dashboard/tickets')}
         />
       </div>
 
@@ -426,7 +510,7 @@ export function Home() {
           <SectionHeader
             title="Company Overview"
             color={C.cyan}
-            action={() => navigate('/dashboard/companies')}
+            action={() => guardedNavigate('/dashboard/companies')}
             actionLabel="Manage companies"
           />
           {loadingCompanies ? (
@@ -441,7 +525,7 @@ export function Home() {
                   key={company.id}
                   company={company}
                   idx={i}
-                  onView={() => navigate('/dashboard/identity')}
+                  onView={() => guardedNavigate(`/dashboard/companies/${company.id}`)}
                 />
               ))}
             </div>
@@ -546,39 +630,62 @@ export function Home() {
 
       {/* ── Security Overview ───────────────────────────────────────────── */}
       <div className={`grid grid-cols-1 md:grid-cols-3 gap-4 transition-all duration-500 delay-500 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
-        <div className="rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 p-6 text-white shadow-lg shadow-cyan-200 dark:shadow-cyan-900/30">
+
+        {/* Managed Devices — cyan/sky */}
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-cyan-500 to-sky-600 p-6 text-white shadow-md shadow-cyan-500/25 dark:shadow-cyan-900/40">
+          <div className="absolute top-0 right-0 w-32 h-32 rounded-full bg-white/5 -translate-y-8 translate-x-8" />
           <ShieldCheckIcon className="w-8 h-8 mb-3 opacity-90" />
           <p className="text-3xl font-extrabold">{assetStats?.totalAssets ?? '—'}</p>
           <p className="text-sm font-medium opacity-80 mt-1">Managed Devices</p>
           <div className="mt-4 flex items-center gap-3">
-            <button onClick={() => navigate('/dashboard/assets?filter=active')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
+            <button onClick={() => guardedNavigate('/dashboard/assets?filter=active')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
               Active <ArrowRightIcon className="w-3 h-3" />
             </button>
             <span className="text-white/30">·</span>
-            <button onClick={() => navigate('/dashboard/assets?filter=inactive')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
-              Inactive <ArrowRightIcon className="w-3 h-3" />
-            </button>
-            <span className="text-white/30">·</span>
-            <button onClick={() => navigate('/dashboard/assets')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
+            <button onClick={() => guardedNavigate('/dashboard/assets')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
               All <ArrowRightIcon className="w-3 h-3" />
             </button>
           </div>
         </div>
-        <div className="rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 p-6 text-white shadow-lg shadow-emerald-200 dark:shadow-emerald-900/30">
-          <CheckCircleIcon className="w-8 h-8 mb-3 opacity-90" />
+
+        {/* Staff Users — blue/indigo */}
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 p-6 text-white shadow-md shadow-blue-500/25 dark:shadow-blue-900/40">
+          <div className="absolute top-0 right-0 w-32 h-32 rounded-full bg-white/5 -translate-y-8 translate-x-8" />
+          <UsersIcon className="w-8 h-8 mb-3 opacity-90" />
           <p className="text-3xl font-extrabold">{totalUsers}</p>
           <p className="text-sm font-medium opacity-80 mt-1">Staff Users Managed</p>
-          <button onClick={() => navigate('/dashboard/identity')} className="mt-4 text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
-            Manage identity <ArrowRightIcon className="w-3 h-3" />
-          </button>
+          <div className="mt-4 flex items-center gap-3">
+            {(user?.role === 'ADMIN' || user?.role === 'SUPERADMIN') && (
+              <button onClick={() => guardedNavigate('/dashboard/identity')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
+                Identity <ArrowRightIcon className="w-3 h-3" />
+              </button>
+            )}
+            <span className="text-white/30">·</span>
+            <button onClick={() => guardedNavigate('/dashboard/companies')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
+              {companies.length} {companies.length === 1 ? 'Company' : 'Companies'} <ArrowRightIcon className="w-3 h-3" />
+            </button>
+          </div>
         </div>
-        <div className="rounded-2xl bg-gradient-to-br from-violet-500 to-purple-600 p-6 text-white shadow-lg shadow-violet-200 dark:shadow-violet-900/30">
+
+        {/* Total Tickets — amber/orange */}
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 p-6 text-white shadow-md shadow-amber-500/25 dark:shadow-amber-900/40">
+          <div className="absolute top-0 right-0 w-32 h-32 rounded-full bg-white/5 -translate-y-8 translate-x-8" />
           <TicketIcon className="w-8 h-8 mb-3 opacity-90" />
-          <p className="text-3xl font-extrabold">{ticketStats.totalTickets ?? '—'}</p>
+          <p className="text-3xl font-extrabold">
+            {directTicketStats ? (directTicketStats.totalTickets ?? directTicketStats.total ?? '—') : (ticketStats.totalTickets ?? '—')}
+          </p>
           <p className="text-sm font-medium opacity-80 mt-1">Total Tickets</p>
-          <button onClick={() => navigate('/dashboard/tickets')} className="mt-4 text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
-            View tickets <ArrowRightIcon className="w-3 h-3" />
-          </button>
+          <div className="mt-4 flex items-center gap-3">
+            <button onClick={() => guardedNavigate('/dashboard/tickets')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
+              All tickets <ArrowRightIcon className="w-3 h-3" />
+            </button>
+            {(ticketStats.openTickets ?? 0) > 0 && (
+              <>
+                <span className="text-white/30">·</span>
+                <span className="text-xs font-semibold text-white/90">{ticketStats.openTickets} open</span>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
@@ -589,7 +696,7 @@ export function Home() {
             <SectionHeader
               title="Recent Tickets"
               color={C.warning}
-              action={() => navigate('/dashboard/tickets')}
+              action={() => guardedNavigate('/dashboard/tickets')}
               actionLabel="View all"
             />
           </div>
@@ -598,7 +705,7 @@ export function Home() {
               <div
                 key={ticket.id}
                 className="flex items-center gap-4 px-6 py-3.5 hover:bg-gray-50 dark:hover:bg-gray-800/40 transition-colors cursor-pointer"
-                onClick={() => navigate('/dashboard/tickets')}
+                onClick={() => guardedNavigate('/dashboard/tickets')}
               >
                 <TicketIcon className="w-4 h-4 text-gray-300 dark:text-gray-600 shrink-0" />
                 <div className="flex-1 min-w-0">
@@ -620,6 +727,42 @@ export function Home() {
       )}
 
     </div>
+
+    {/* Email verification warning modal (triggered by guardedNavigate) */}
+    {showVerifyWarning && (
+      <div
+        className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
+        onClick={() => setShowVerifyWarning(false)}
+      >
+        <div
+          className="w-full max-w-sm rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 shadow-2xl p-6"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="flex flex-col items-center text-center gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">
+              <ExclamationTriangleIcon className="w-7 h-7 text-amber-500" />
+            </div>
+            <div>
+              <p className="font-bold text-gray-900 dark:text-white text-base">Email Verification Required</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-2 leading-relaxed">
+                Please verify your email address to access this feature.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 rounded-xl px-4 py-2.5 w-full justify-center">
+              <EnvelopeIcon className="w-4 h-4 shrink-0" />
+              <span>Check your inbox for the verification link</span>
+            </div>
+            <button
+              onClick={() => setShowVerifyWarning(false)}
+              className="w-full py-2.5 rounded-xl bg-[#1a6386] hover:bg-[#165370] text-white text-sm font-semibold transition-colors"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   );
 }
 

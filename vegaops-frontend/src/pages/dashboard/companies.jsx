@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Typography,
@@ -7,6 +7,7 @@ import {
 } from '@material-tailwind/react';
 import {
   BuildingOfficeIcon,
+  BuildingOffice2Icon,
   PlusIcon,
   PencilIcon,
   TrashIcon,
@@ -15,15 +16,20 @@ import {
   CheckCircleIcon,
   XCircleIcon,
   ChevronUpIcon,
+  ChevronDownIcon,
   EyeIcon,
   LockClosedIcon,
   ShieldCheckIcon,
   CloudArrowUpIcon,
   UserPlusIcon,
   LinkIcon,
+  UserIcon,
+  EnvelopeIcon,
+  ComputerDesktopIcon,
 } from '@heroicons/react/24/solid';
 import { companyService } from '@/services/companyService';
 import { identityService } from '@/services/identityService';
+import { assetService } from '@/services/assetService';
 import { useCompany } from '@/contexts/CompanyContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNotifications } from '@/contexts/NotificationContext';
@@ -188,7 +194,8 @@ function LinkAdGroupDialog({ open, onClose, onLink, company }) {
 }
 
 // ─── Company Card ─────────────────────────────────────────────────────────────
-function CompanyCard({ company, onViewUsers, onEdit, onDelete, onCreateAdGroup, onLinkAdGroup, onUnlinkAdGroup, adGroupLoading, userRole }) {
+function CompanyCard({ company, onEdit, onDelete, onCreateAdGroup, onLinkAdGroup, onUnlinkAdGroup, adGroupLoading, userRole, assetCount }) {
+  const navigate = useNavigate();
   const isAdmin = ['ADMIN', 'SUPERADMIN'].includes(userRole);
   const isSuperAdmin = userRole === 'SUPERADMIN';
 
@@ -201,8 +208,11 @@ function CompanyCard({ company, onViewUsers, onEdit, onDelete, onCreateAdGroup, 
 
   return (
     <div className="flex flex-col bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-sm hover:shadow-md transition-shadow duration-200 overflow-hidden">
-      {/* Card Header */}
-      <div className="p-5 flex items-start gap-4">
+      {/* Card Header — click to view company detail */}
+      <div
+        className="p-5 flex items-start gap-4 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/40 transition-colors"
+        onClick={() => navigate(`/dashboard/companies/${company.id}`)}
+      >
         <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center text-white font-bold text-sm shrink-0">
           {initials}
         </div>
@@ -212,6 +222,12 @@ function CompanyCard({ company, onViewUsers, onEdit, onDelete, onCreateAdGroup, 
               {company.displayName}
             </Typography>
             <StatusBadge status={company.status} />
+            {company.source === 'SUPEROPS' && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800">
+                <LinkIcon className="w-2.5 h-2.5" />
+                SuperOps
+              </span>
+            )}
           </div>
           {company.domain && (
             <Typography variant="small" className="text-gray-500 dark:text-gray-400 text-xs mt-0.5">
@@ -234,6 +250,14 @@ function CompanyCard({ company, onViewUsers, onEdit, onDelete, onCreateAdGroup, 
             {company.userCount} {company.userCount === 1 ? 'user' : 'users'}
           </Typography>
         </div>
+        {assetCount > 0 && (
+          <div className="flex items-center gap-1.5">
+            <ComputerDesktopIcon className="w-4 h-4 text-gray-400" />
+            <Typography variant="small" className="text-gray-600 dark:text-gray-300 text-xs font-medium">
+              {assetCount} {assetCount === 1 ? 'device' : 'devices'}
+            </Typography>
+          </div>
+        )}
         {company.adGroupId ? (
           <div className="flex items-center gap-1.5">
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
@@ -285,19 +309,28 @@ function CompanyCard({ company, onViewUsers, onEdit, onDelete, onCreateAdGroup, 
       <div className="px-4 py-3 border-t border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/30 flex items-center gap-2 flex-wrap">
         <Button
           size="sm"
+          variant="filled"
+          className="flex items-center gap-1.5 text-xs py-1.5 px-3 bg-cyan-600 hover:bg-cyan-700 text-white rounded-lg normal-case shadow-sm"
+          onClick={() => navigate(`/dashboard/companies/${company.id}`)}
+        >
+          <EyeIcon className="w-3.5 h-3.5" />
+          Details
+        </Button>
+        <Button
+          size="sm"
           variant="outlined"
           className="flex items-center gap-1.5 text-xs py-1.5 px-3 border-cyan-300 text-cyan-700 hover:bg-cyan-50 dark:border-cyan-700 dark:text-cyan-400 dark:hover:bg-cyan-900/20 rounded-lg normal-case"
-          onClick={() => onViewUsers(company)}
+          onClick={(e) => { e.stopPropagation(); navigate(`/dashboard/companies/${company.id}?tab=users`); }}
         >
           <UsersIcon className="w-3.5 h-3.5" />
-          View Users
+          Users
         </Button>
         {isAdmin && (
           <Button
             size="sm"
             variant="text"
             className="flex items-center gap-1.5 text-xs py-1.5 px-3 text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800 rounded-lg normal-case"
-            onClick={() => onEdit(company)}
+            onClick={(e) => { e.stopPropagation(); onEdit(company); }}
           >
             <PencilIcon className="w-3.5 h-3.5" />
             Edit
@@ -308,7 +341,7 @@ function CompanyCard({ company, onViewUsers, onEdit, onDelete, onCreateAdGroup, 
             size="sm"
             variant="text"
             className="flex items-center gap-1.5 text-xs py-1.5 px-3 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/10 rounded-lg normal-case ml-auto"
-            onClick={() => onDelete(company)}
+            onClick={(e) => { e.stopPropagation(); onDelete(company); }}
           >
             <TrashIcon className="w-3.5 h-3.5" />
             Delete
@@ -1211,8 +1244,8 @@ export function Companies() {
   const [companies, setCompanies] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [allAssets, setAllAssets] = useState([]);
 
-  const [expandedCompany, setExpandedCompany] = useState(null);
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [editTarget, setEditTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
@@ -1235,6 +1268,24 @@ export function Companies() {
 
   useEffect(() => { fetchCompanies(); }, [fetchCompanies]);
 
+  // Load all assets once (Redis-cached) to compute per-company device counts
+  useEffect(() => {
+    assetService.fetchAllAssets()
+      .then((data) => setAllAssets(Array.isArray(data) ? data : []))
+      .catch(() => {});
+  }, []);
+
+  // Map superOpsClientId → asset count
+  const assetCountByClientId = useMemo(() => {
+    const map = new Map();
+    allAssets.forEach((a) => {
+      if (a.superOpsClientId) {
+        map.set(a.superOpsClientId, (map.get(a.superOpsClientId) || 0) + 1);
+      }
+    });
+    return map;
+  }, [allAssets]);
+
   const filtered = companies.filter((c) => {
     if (!search) return true;
     const q = search.toLowerCase();
@@ -1248,10 +1299,7 @@ export function Companies() {
 
   const totalUsers = companies.reduce((sum, c) => sum + (c.userCount || 0), 0);
   const activeCount = companies.filter((c) => c.status === 'ACTIVE').length;
-
-  const handleViewUsers = (company) => {
-    setExpandedCompany((prev) => (prev?.id === company.id ? null : company));
-  };
+  const superOpsCount = companies.filter((c) => c.source === 'SUPEROPS').length;
 
   const handleCreate = async (form) => {
     try {
@@ -1295,7 +1343,6 @@ export function Companies() {
       await companyService.deleteCompany(deleteTarget.id);
       toast.success(`Company "${deleteTarget.displayName}" deleted`);
       addNotification({ type: 'warning', title: 'Company Deleted', message: `Company "${deleteTarget.displayName}" was permanently deleted.`, priority: 'high' });
-      if (expandedCompany?.id === deleteTarget.id) setExpandedCompany(null);
       await fetchCompanies();
       refreshCompanies();
     } catch (err) {
@@ -1359,24 +1406,27 @@ export function Companies() {
             Manage client organizations and their staff accounts
           </Typography>
         </div>
-        {isAdmin && (
-          <Button
-            size="sm"
-            onClick={() => setShowAddDialog(true)}
-            className="flex items-center gap-2 bg-cyan-600 hover:bg-cyan-700 text-white normal-case rounded-xl px-4 py-2 shadow-sm"
-          >
-            <PlusIcon className="w-4 h-4" />
-            Add Company
-          </Button>
-        )}
+        <div className="flex items-center gap-2 flex-wrap">
+          {isAdmin && (
+            <Button
+              size="sm"
+              onClick={() => setShowAddDialog(true)}
+              className="flex items-center gap-2 bg-cyan-600 hover:bg-cyan-700 text-white normal-case rounded-xl px-4 py-2 shadow-sm"
+            >
+              <PlusIcon className="w-4 h-4" />
+              Add Company
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Stats Bar */}
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
           { label: 'Total Companies', value: companies.length, icon: BuildingOfficeIcon, color: 'text-cyan-600' },
           { label: 'Active', value: activeCount, icon: CheckCircleIcon, color: 'text-green-600' },
           { label: 'Total Staff Users', value: totalUsers, icon: UsersIcon, color: 'text-blue-600' },
+          { label: 'From SuperOps', value: superOpsCount, icon: LinkIcon, color: 'text-indigo-600' },
         ].map(({ label, value, icon: Icon, color }) => (
           <div
             key={label}
@@ -1439,7 +1489,6 @@ export function Companies() {
             <CompanyCard
               key={company.id}
               company={company}
-              onViewUsers={handleViewUsers}
               onEdit={(c) => setEditTarget(c)}
               onDelete={(c) => setDeleteTarget(c)}
               onCreateAdGroup={handleCreateAdGroup}
@@ -1447,17 +1496,10 @@ export function Companies() {
               onUnlinkAdGroup={handleUnlinkAdGroup}
               adGroupLoading={adGroupLoadingSet.has(company.id)}
               userRole={userRole}
+              assetCount={company.superOpsClientId ? (assetCountByClientId.get(company.superOpsClientId) || 0) : 0}
             />
           ))}
         </div>
-      )}
-
-      {/* Expanded Users Panel */}
-      {expandedCompany && (
-        <CompanyUsersPanel
-          company={expandedCompany}
-          onClose={() => setExpandedCompany(null)}
-        />
       )}
 
       {/* Add Dialog */}

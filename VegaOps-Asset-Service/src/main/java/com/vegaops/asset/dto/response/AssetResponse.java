@@ -4,8 +4,10 @@ import com.vegaops.asset.entity.enums.AssetStatus;
 import com.vegaops.asset.entity.enums.AssetType;
 import com.vegaops.asset.entity.enums.BitlockerStatus;
 import com.vegaops.asset.entity.enums.FormFactor;
+import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -14,6 +16,8 @@ import java.util.UUID;
 
 @Data
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class AssetResponse {
 
     private UUID id;
@@ -53,6 +57,7 @@ public class AssetResponse {
     private Long totalStorageGB;
     private String primaryStorageType;
     private String gpuName;
+    private String gpuManufacturer;
     private Long gpuMemoryGB;
 
     // Storage devices
@@ -105,12 +110,33 @@ public class AssetResponse {
     private Map<String, Object> customFields;
     private String notes;
 
+    // SuperOps RMM sync fields
+    private String superOpsId;
+    private String superOpsClientId;
+    private String superOpsClientName;
+    private String superOpsSiteId;
+    private String superOpsSiteName;
+    private String superOpsAgentVersion;
+    private String superOpsPatchStatus;
+    private String superOpsLoggedInUser;
+    private String superOpsRequesterName;
+    private String superOpsRequesterEmail;
+    private String superOpsUptime;
+    private String superOpsAssetClass;
+    private String superOpsDeviceCategory;
+    private LocalDateTime superOpsLastCommunicatedTime;
+    private String gateway;
+    private String platformFamily;
+    private String platformCategory;
+
     // Audit
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
     @Data
     @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
     public static class BatteryResponse {
         private boolean hasBattery;
         private int healthPercentage;
@@ -120,6 +146,8 @@ public class AssetResponse {
 
     @Data
     @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
     public static class StorageDeviceResponse {
         private UUID id;
         private String deviceName;

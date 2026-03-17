@@ -28,7 +28,7 @@ public class UserServiceClient {
 
     public PageResponse<UserServiceUserDto> fetchUsers(int page, int size) {
         RestClient.RequestHeadersSpec<?> spec = restClient.get()
-                .uri(String.format("%s/users?page=%d&size=%d", baseUrl, page, size));
+                .uri(String.format("%s/users/internal?page=%d&size=%d", baseUrl, page, size));
 
         if (apiToken != null && !apiToken.isBlank()) {
             spec = spec.header(HttpHeaders.AUTHORIZATION, "Bearer " + apiToken);

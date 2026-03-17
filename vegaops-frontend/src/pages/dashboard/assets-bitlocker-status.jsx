@@ -128,8 +128,7 @@ export function AssetsBitlockerStatus() {
         if (showRefreshing) setRefreshing(true);
         try {
             setLoading(true);
-            const data = await assetService.getAllAssets(0, 500);
-            const list = Array.isArray(data) ? data : (data?.content || []);
+            const list = await assetService.fetchAllAssets(500);
             setAssets(list);
         } catch {
             toast.error("Failed to load assets");

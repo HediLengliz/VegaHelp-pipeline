@@ -80,6 +80,16 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.success(users));
     }
 
+    // Internal endpoint for service-to-service sync (no user auth required)
+    @GetMapping("/internal")
+    @Operation(summary = "Internal: list all users for sync", description = "Used by identity service for bulk sync")
+    public ResponseEntity<ApiResponse<Page<UserDto>>> getAllUsersInternal(
+            @PageableDefault(size = 200) Pageable pageable) {
+
+        Page<UserDto> users = userService.getAllUsers(pageable);
+        return ResponseEntity.ok(ApiResponse.success(users));
+    }
+
     // Search users SuperAdmin, Admin, Manager, IT Support can access
     @GetMapping("/search")
     @Operation(summary = "Search users", description = "Search users by username, email, or name")
@@ -125,6 +135,21 @@ public class UserController {
         return ResponseEntity.ok(ApiResponse.success("User updated", user));
     }
 
+    // change user role
+    @PatchMapping("/{id}/role")
+    @Operation(summary = "Change user role", description = "Change a user's role")
+    @PreAuthorize("hasAnyRole('superadmin', 'Admin', 'Manager')")
+    public ResponseEntity<ApiResponse<UserDto>> changeUserRole(
+            @PathVariable UUID id,
+            @RequestParam String role) {
+
+        UpdateUserRequest request = UpdateUserRequest.builder()
+                .role(Role.valueOf(role.toUpperCase()))
+                .build();
+        UserDto user = userService.updateUser(id, request);
+        return ResponseEntity.ok(ApiResponse.success("Role updated to " + role, user));
+    }
+
     // enable / disable user
     @PatchMapping("/{id}/status")
     @Operation(summary = "Enable/Disable user", description = "Change user enabled status")
@@ -145,6 +170,40 @@ public class UserController {
     public ResponseEntity<ApiResponse<Void>> deleteUser(@PathVariable UUID id) {
         userService.deleteUser(id);
         return ResponseEntity.ok(ApiResponse.success("User deleted", null));
+    }
+
+    // ==================== APPROVAL MANAGEMENT ====================
+
+    @GetMapping("/pending")
+    @Operation(summary = "Get pending users", description = "Get users awaiting admin approval")
+    @PreAuthorize("hasAnyRole('superadmin', 'Admin', 'Manager')")
+    public ResponseEntity<ApiResponse<Page<UserDto>>> getPendingUsers(
+            @PageableDefault(size = 20) Pageable pageable) {
+        Page<UserDto> users = userService.getPendingUsers(pageable);
+        return ResponseEntity.ok(ApiResponse.success(users));
+    }
+
+    @PatchMapping("/{id}/approve")
+    @Operation(summary = "Approve user", description = "Approve a pending user registration")
+    @PreAuthorize("hasAnyRole('superadmin', 'Admin', 'Manager')")
+    public ResponseEntity<ApiResponse<UserDto>> approveUser(@PathVariable UUID id) {
+        UserDto user = userService.approveUser(id);
+        return ResponseEntity.ok(ApiResponse.success("User approved", user));
+    }
+
+    @PatchMapping("/{id}/reject")
+    @Operation(summary = "Reject user", description = "Reject a pending user registration")
+    @PreAuthorize("hasAnyRole('superadmin', 'Admin', 'Manager')")
+    public ResponseEntity<ApiResponse<UserDto>> rejectUser(@PathVariable UUID id) {
+        UserDto user = userService.rejectUser(id);
+        return ResponseEntity.ok(ApiResponse.success("User rejected", user));
+    }
+
+    @GetMapping("/pending/count")
+    @Operation(summary = "Count pending users", description = "Returns the number of users awaiting admin approval (for bell icon notification)")
+    @PreAuthorize("hasAnyRole('superadmin', 'Admin', 'Manager')")
+    public ResponseEntity<ApiResponse<Long>> getPendingCount() {
+        return ResponseEntity.ok(ApiResponse.success(userService.countPendingUsers()));
     }
 
     // ==================== AD LINKING ====================

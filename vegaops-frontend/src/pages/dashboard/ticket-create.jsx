@@ -16,6 +16,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { ticketService } from "@/services/ticketService";
 import { companyService } from "@/services/companyService";
+import { userService } from "@/services/authService";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCompany } from "@/contexts/CompanyContext";
 import { toast } from "react-toastify";
@@ -88,26 +89,26 @@ function computePriority(impact, urgency) {
 }
 
 const PRIORITY_STYLES = {
-  LOW:      { badge: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300",  bar: "bg-green-500" },
-  MEDIUM:   { badge: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300", bar: "bg-yellow-500" },
-  HIGH:     { badge: "bg-orange-100 text-orange-800 dark:bg-orange-900/40 dark:text-orange-300", bar: "bg-orange-500" },
-  CRITICAL: { badge: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",          bar: "bg-red-500" },
+  LOW:      { badge: "bg-green-100 text-green-800 border border-green-300 dark:bg-green-900/40 dark:text-green-300 dark:border-green-700/50",  bar: "bg-green-500" },
+  MEDIUM:   { badge: "bg-yellow-100 text-yellow-800 border border-yellow-300 dark:bg-yellow-900/40 dark:text-yellow-300 dark:border-yellow-700/50", bar: "bg-yellow-500" },
+  HIGH:     { badge: "bg-orange-100 text-orange-800 border border-orange-300 dark:bg-orange-900/40 dark:text-orange-300 dark:border-orange-700/50", bar: "bg-orange-500" },
+  CRITICAL: { badge: "bg-red-100 text-red-800 border border-red-300 dark:bg-red-900/40 dark:text-red-300 dark:border-red-700/50",          bar: "bg-red-500" },
 };
 
 // ─── Reusable form primitives (dark-mode native) ─────────────────────────────
 
 const inputCls =
-  "w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 dark:border-gray-700 " +
-  "bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 " +
-  "placeholder-gray-400 dark:placeholder-gray-500 " +
+  "w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 dark:border-gray-600 " +
+  "bg-white dark:bg-gray-700/50 text-gray-900 dark:text-gray-100 " +
+  "placeholder-gray-400 dark:placeholder-gray-400 " +
   "focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-transparent " +
-  "transition-colors";
+  "transition-colors [color-scheme:light] dark:[color-scheme:dark]";
 
 const selectCls =
-  "w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 dark:border-gray-700 " +
-  "bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 " +
+  "w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 dark:border-gray-600 " +
+  "bg-white dark:bg-gray-700/50 text-gray-900 dark:text-gray-100 " +
   "focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-transparent " +
-  "transition-colors cursor-pointer";
+  "transition-colors cursor-pointer [color-scheme:light] dark:[color-scheme:dark]";
 
 function Field({ label, required, children, className = "" }) {
   return (
@@ -124,7 +125,7 @@ function Field({ label, required, children, className = "" }) {
 
 function SectionCard({ icon: Icon, title, description, children }) {
   return (
-    <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm p-5">
+    <div className="bg-white dark:bg-gray-800/60 rounded-2xl border border-gray-200 dark:border-gray-700/60 shadow-sm dark:shadow-none p-5">
       <div className="flex items-start gap-3 mb-4">
         <div className="flex-shrink-0 w-8 h-8 rounded-lg bg-sky-50 dark:bg-sky-900/30 flex items-center justify-center mt-0.5">
           <Icon className="w-4 h-4 text-sky-600 dark:text-sky-400" />
@@ -146,15 +147,22 @@ export default function TicketCreatePage() {
   const { user }  = useAuth();
   const { companies, selectedCompany } = useCompany();
 
-  const [submitting,    setSubmitting]    = useState(false);
-  const [companyUsers,  setCompanyUsers]  = useState([]);
-  const [loadingUsers,  setLoadingUsers]  = useState(false);
-  const [tagInput,      setTagInput]      = useState("");
+  const [submitting,          setSubmitting]          = useState(false);
+  const [tagInput,            setTagInput]            = useState("");
+  const [companyUsers,        setCompanyUsers]        = useState([]);
+  const [vegaTechnicians,     setVegaTechnicians]     = useState([]);  // VegaOps IT_SUPPORT users
+  const [superOpsTechnicians, setSuperOpsTechnicians] = useState([]);  // SuperOps technicians
+
+  const isAdminOrSuperAdmin = ['ADMIN', 'SUPERADMIN'].includes(user?.role?.toUpperCase());
 
   const [form, setForm] = useState({
-    client:         selectedCompany?.id || "",
-    clientName:     selectedCompany?.displayName || selectedCompany?.name || "",
-    site:           "",
+    client:           selectedCompany?.id || "",
+    clientName:       selectedCompany?.displayName || selectedCompany?.name || "",
+    superOpsTechnicianId: "",  // SuperOps userId of assigned technician
+    site:                 "",
+    assigneeId:           "",  // VegaOps IT_SUPPORT user ID
+    assigneeName:         "",
+    assigneeEmail:        "",
     ticketType:     "Incident",
     template:       "",
     requesterName:  user?.name || user?.username || "",
@@ -170,14 +178,37 @@ export default function TicketCreatePage() {
     assetId:        "",
   });
 
+  // Sync selected company from navbar into form
   useEffect(() => {
-    if (!form.client) { setCompanyUsers([]); return; }
-    setLoadingUsers(true);
-    companyService.getCompanyUsers(form.client)
+    setForm((p) => ({
+      ...p,
+      client:     selectedCompany?.id || "",
+      clientName: selectedCompany?.displayName || selectedCompany?.name || "",
+    }));
+  }, [selectedCompany?.id]);
+
+  // Load users belonging to the selected company (requesters)
+  useEffect(() => {
+    const companyId = selectedCompany?.id;
+    if (!companyId) { setCompanyUsers([]); return; }
+    companyService.getCompanyUsers(companyId)
       .then((res) => { const d = res?.data; setCompanyUsers(Array.isArray(d) ? d : []); })
-      .catch(() => setCompanyUsers([]))
-      .finally(() => setLoadingUsers(false));
-  }, [form.client]);
+      .catch(() => setCompanyUsers([]));
+  }, [selectedCompany?.id]);
+
+  // Load technicians (admin/superadmin only): VegaOps IT_SUPPORT + SuperOps technicians
+  useEffect(() => {
+    if (!isAdminOrSuperAdmin) return;
+    userService.getUsersByRole('IT_SUPPORT', 0, 100)
+      .then((res) => {
+        const list = res?.content || res?.data?.content || (Array.isArray(res) ? res : []);
+        setVegaTechnicians(list);
+      })
+      .catch(() => setVegaTechnicians([]));
+    ticketService.getSuperOpsTechnicians()
+      .then(setSuperOpsTechnicians)
+      .catch(() => setSuperOpsTechnicians([]));
+  }, [isAdminOrSuperAdmin]);
 
   const set = (field, value) => setForm((p) => ({ ...p, [field]: value }));
 
@@ -214,6 +245,9 @@ export default function TicketCreatePage() {
         requesterPhone:      form.requesterPhone || undefined,
         requesterLocation:   form.site           || undefined,
         requesterDepartment: form.clientName     || undefined,
+        superOpsTechnicianId: form.superOpsTechnicianId || undefined,
+        assigneeId:           form.assigneeId           || undefined,
+        assigneeName:         form.assigneeName         || undefined,
         tags:                form.tags.length > 0 ? form.tags : undefined,
         customFields: {
           ticketType:  form.ticketType,
@@ -235,14 +269,14 @@ export default function TicketCreatePage() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-950 px-4 py-6 sm:px-6 lg:px-8">
+    <div className="px-0 py-2">
       <div className="max-w-4xl mx-auto">
 
         {/* ── Page Header ──────────────────────────────────────────────── */}
         <div className="flex items-center gap-4 mb-6">
           <button
             onClick={() => navigate(-1)}
-            className="flex items-center justify-center w-9 h-9 rounded-xl bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 shadow-sm hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+            className="flex items-center justify-center w-9 h-9 rounded-xl bg-white dark:bg-gray-700/60 border border-gray-200 dark:border-gray-600 shadow-sm hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
           >
             <ArrowLeftIcon className="w-4 h-4 text-gray-600 dark:text-gray-300" />
           </button>
@@ -282,27 +316,104 @@ export default function TicketCreatePage() {
           </SectionCard>
 
           {/* ── Client & Site ────────────────────────────────────────────── */}
-          <SectionCard icon={BuildingOfficeIcon} title="Client & Site" description="Select the company and site/location for this ticket">
+          <SectionCard icon={BuildingOfficeIcon} title="Client & Site" description="Select the requester and site for this ticket">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {companies.length > 0 ? (
-                <Field label="Client / Company">
+
+              {/* Client Company — synced from navbar */}
+              <Field label="Client Company">
+                <input
+                  className={`${inputCls} bg-gray-50 dark:bg-gray-700/40 cursor-not-allowed`}
+                  value={form.clientName || "No company selected"}
+                  readOnly
+                />
+              </Field>
+
+              {/* Requester — users belonging to the selected company */}
+              {companyUsers.length > 0 && (
+                <Field label="Requester">
                   <select
                     className={selectCls}
-                    value={form.client}
+                    value={form.requesterEmail}
                     onChange={(e) => {
-                      const c = companies.find((c) => c.id === e.target.value);
-                      setForm((p) => ({ ...p, client: e.target.value, clientName: c?.displayName || c?.name || "" }));
+                      const u = companyUsers.find((u) => u.email === e.target.value);
+                      setForm((p) => ({
+                        ...p,
+                        requesterName:  u ? `${u.firstName || ""} ${u.lastName || ""}`.trim() || u.username || u.email : p.requesterName,
+                        requesterEmail: u?.email || p.requesterEmail,
+                      }));
                     }}
                   >
-                    <option value="">— Select company —</option>
-                    {companies.map((c) => <option key={c.id} value={c.id}>{c.displayName || c.name}</option>)}
+                    <option value="">— Select requester —</option>
+                    {companyUsers.map((u) => (
+                      <option key={u.id || u.email} value={u.email}>
+                        {`${u.firstName || ""} ${u.lastName || ""}`.trim() || u.username || u.email}
+                      </option>
+                    ))}
                   </select>
                 </Field>
-              ) : (
-                <Field label="Client / Company">
-                  <input className={inputCls} placeholder="Company name" value={form.clientName} onChange={(e) => set("clientName", e.target.value)} />
+              )}
+
+              {/* Technician assignment — ADMIN / SUPERADMIN only */}
+              {isAdminOrSuperAdmin && (vegaTechnicians.length > 0 || superOpsTechnicians.length > 0) && (
+                <Field label="Assign Technician">
+                  <select
+                    className={selectCls}
+                    value={
+                      form.assigneeId           ? `v:${form.assigneeId}` :
+                      form.superOpsTechnicianId ? `s:${form.superOpsTechnicianId}` : ""
+                    }
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (!val) {
+                        setForm((p) => ({ ...p, assigneeId: "", assigneeName: "", assigneeEmail: "", superOpsTechnicianId: "" }));
+                        return;
+                      }
+                      if (val.startsWith("v:")) {
+                        const id = val.slice(2);
+                        const t  = vegaTechnicians.find((u) => String(u.id) === id);
+                        setForm((p) => ({
+                          ...p,
+                          assigneeId:           id,
+                          assigneeName:         t ? `${t.firstName || ""} ${t.lastName || ""}`.trim() || t.username : "",
+                          assigneeEmail:        t?.email || "",
+                          superOpsTechnicianId: "",
+                        }));
+                      } else if (val.startsWith("s:")) {
+                        const id = val.slice(2);
+                        const t  = superOpsTechnicians.find((u) => u.userId === id);
+                        setForm((p) => ({
+                          ...p,
+                          superOpsTechnicianId: id,
+                          assigneeName:         t ? `${t.firstName || ""} ${t.lastName || ""}`.trim() || t.email : "",
+                          assigneeEmail:        t?.email || "",
+                          assigneeId:           "",
+                        }));
+                      }
+                    }}
+                  >
+                    <option value="">— Unassigned —</option>
+                    {vegaTechnicians.length > 0 && (
+                      <optgroup label="IT Support Staff">
+                        {vegaTechnicians.map((t) => (
+                          <option key={`v:${t.id}`} value={`v:${t.id}`}>
+                            {`${t.firstName || ""} ${t.lastName || ""}`.trim() || t.username || t.email}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                    {superOpsTechnicians.length > 0 && (
+                      <optgroup label="SuperOps Technicians">
+                        {superOpsTechnicians.map((t) => (
+                          <option key={`s:${t.userId}`} value={`s:${t.userId}`}>
+                            {`${t.firstName || ""} ${t.lastName || ""}`.trim() || t.email}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </select>
                 </Field>
               )}
+
               <Field label="Site / Location">
                 <div className="relative">
                   <MapPinIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
@@ -315,29 +426,6 @@ export default function TicketCreatePage() {
           {/* ── Requester ────────────────────────────────────────────────── */}
           <SectionCard icon={UserIcon} title="Requester" description="Who is submitting this ticket?">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {companyUsers.length > 0 && (
-                <Field label="Select Requester">
-                  <select
-                    className={selectCls}
-                    value={form.requesterEmail}
-                    onChange={(e) => {
-                      const u = companyUsers.find((u) => u.email === e.target.value);
-                      setForm((p) => ({
-                        ...p,
-                        requesterEmail: e.target.value,
-                        requesterName: u ? `${u.firstName || ""} ${u.lastName || ""}`.trim() : p.requesterName,
-                      }));
-                    }}
-                  >
-                    <option value="">— Pick a user —</option>
-                    {companyUsers.map((u) => (
-                      <option key={u.id || u.email} value={u.email}>
-                        {`${u.firstName || ""} ${u.lastName || ""}`.trim() || u.email}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              )}
               <Field label="Requester Name">
                 <input className={inputCls} placeholder="Full name" value={form.requesterName} onChange={(e) => set("requesterName", e.target.value)} />
               </Field>
@@ -385,14 +473,14 @@ export default function TicketCreatePage() {
                         onClick={() => set("impact", lvl.value)}
                         className={`flex items-center gap-3 px-4 py-3 rounded-xl border-2 text-left transition-all ${
                           active
-                            ? "border-sky-500 bg-sky-50 dark:bg-sky-900/25"
-                            : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800/50 hover:border-gray-300 dark:hover:border-gray-600"
+                            ? "border-sky-500 bg-sky-50 dark:bg-sky-950"
+                            : "border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 hover:border-sky-300 dark:hover:border-sky-700"
                         }`}
                       >
-                        <span className={`w-4 h-4 rounded-full border-2 flex-shrink-0 flex items-center justify-center ${
-                          active ? "border-sky-500" : "border-gray-400 dark:border-gray-500"
+                        <span className={`w-5 h-5 rounded-full border-2 flex-shrink-0 flex items-center justify-center ${
+                          active ? "border-sky-500 bg-white dark:bg-gray-900" : "border-gray-400 dark:border-gray-400 bg-white dark:bg-gray-600"
                         }`}>
-                          {active && <span className="w-2 h-2 rounded-full bg-sky-500" />}
+                          {active && <span className="w-2.5 h-2.5 rounded-full bg-sky-500" />}
                         </span>
                         <span>
                           <span className="block text-sm font-medium text-gray-900 dark:text-gray-100">{lvl.label}</span>
@@ -416,17 +504,17 @@ export default function TicketCreatePage() {
                         onClick={() => set("urgency", lvl.value)}
                         className={`flex items-center gap-3 px-4 py-3 rounded-xl border-2 text-left transition-all ${
                           active
-                            ? "border-sky-500 bg-sky-50 dark:bg-sky-900/25"
-                            : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800/50 hover:border-gray-300 dark:hover:border-gray-600"
+                            ? "border-sky-500 bg-sky-50 dark:bg-sky-950"
+                            : "border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 hover:border-sky-300 dark:hover:border-sky-700"
                         }`}
                       >
-                        <span className={`w-4 h-4 rounded-full border-2 flex-shrink-0 flex items-center justify-center ${
-                          active ? "border-sky-500" : "border-gray-400 dark:border-gray-500"
+                        <span className={`w-5 h-5 rounded-full border-2 flex-shrink-0 flex items-center justify-center ${
+                          active ? "border-sky-500 bg-white dark:bg-gray-900" : "border-gray-400 dark:border-gray-400 bg-white dark:bg-gray-600"
                         }`}>
-                          {active && <span className="w-2 h-2 rounded-full bg-sky-500" />}
+                          {active && <span className="w-2.5 h-2.5 rounded-full bg-sky-500" />}
                         </span>
                         <span className="flex items-center gap-2">
-                          <span className={`w-2 h-2 rounded-full flex-shrink-0 ${lvl.dot}`} />
+                          <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${lvl.dot}`} />
                           <span className="text-sm font-medium text-gray-900 dark:text-gray-100">{lvl.label}</span>
                         </span>
                       </button>
@@ -435,10 +523,10 @@ export default function TicketCreatePage() {
                 </div>
                 {/* Computed priority */}
                 <div className={`mt-4 px-4 py-3 rounded-xl flex items-center gap-3 ${ps.badge}`}>
-                  <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 ${ps.bar}`} />
+                  <span className={`w-3 h-3 rounded-full flex-shrink-0 ring-2 ring-offset-1 ring-offset-transparent ${ps.bar}`} style={{ ringColor: "currentColor" }} />
                   <div>
-                    <p className="text-xs font-semibold uppercase tracking-wide opacity-70">Computed Priority</p>
-                    <p className="text-base font-bold">{computedPriority}</p>
+                    <p className="text-xs font-semibold uppercase tracking-wide opacity-60">Computed Priority</p>
+                    <p className="text-sm font-bold">{computedPriority}</p>
                   </div>
                 </div>
               </div>
@@ -481,7 +569,7 @@ export default function TicketCreatePage() {
               <button
                 type="button"
                 onClick={addTag}
-                className="flex-shrink-0 px-4 py-2 text-sm font-medium rounded-xl border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+                className="flex-shrink-0 px-4 py-2 text-sm font-medium rounded-xl border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
               >
                 Add
               </button>
@@ -506,19 +594,27 @@ export default function TicketCreatePage() {
               type="button"
               onClick={() => navigate(-1)}
               disabled={submitting}
-              className="px-6 py-2.5 rounded-xl text-sm font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
+              className="px-6 py-2.5 rounded-xl text-sm font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700/50 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors disabled:opacity-50"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-6 py-2.5 rounded-xl text-sm font-semibold text-white bg-sky-600 hover:bg-sky-700 dark:bg-sky-600 dark:hover:bg-sky-500 transition-colors flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed shadow-sm"
+              className="relative overflow-hidden px-8 py-2.5 rounded-xl text-sm font-semibold !text-white flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed transition-all duration-200 active:scale-[0.97]"
+              style={{
+                background: "linear-gradient(135deg, #0ea5e9 0%, #0284c7 50%, #0369a1 100%)",
+                boxShadow: "0 4px 14px rgba(2,132,199,0.5), inset 0 1px 0 rgba(255,255,255,0.15)",
+              }}
+              onMouseEnter={e => { e.currentTarget.style.boxShadow = "0 6px 20px rgba(2,132,199,0.6), inset 0 1px 0 rgba(255,255,255,0.2)"; e.currentTarget.style.transform = "translateY(-1px)"; }}
+              onMouseLeave={e => { e.currentTarget.style.boxShadow = "0 4px 14px rgba(2,132,199,0.5), inset 0 1px 0 rgba(255,255,255,0.15)"; e.currentTarget.style.transform = ""; }}
             >
+              {/* shine overlay */}
+              <span className="absolute inset-0 bg-gradient-to-b from-white/10 to-transparent pointer-events-none" />
               {submitting ? (
-                <><Spinner className="w-4 h-4" />Submitting…</>
+                <><Spinner className="w-4 h-4 !text-white" /><span>Submitting…</span></>
               ) : (
-                <><CheckCircleIcon className="w-4 h-4" />Submit Ticket</>
+                <><CheckCircleIcon className="w-4 h-4" /><span>Submit Ticket</span></>
               )}
             </button>
           </div>

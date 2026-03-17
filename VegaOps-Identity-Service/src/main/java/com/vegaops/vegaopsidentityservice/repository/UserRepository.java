@@ -33,4 +33,5 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     long countByCompanyId(UUID companyId);
 
     List<User> findByCompanyIdIsNull();
+    Optional<User> findBySuperOpsUserId(String superOpsUserId);
 }

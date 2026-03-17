@@ -246,23 +246,21 @@ export const AuthProvider = ({ children }) => {
   const register = async (userData) => {
     try {
       const response = await authService.register(userData);
-
-      // Handle the ApiResponse wrapper structure
       const authData = response.data || response;
 
-      // Some systems auto-login after registration
+      // Registration now requires admin approval — no auto-login
+      // Access token is only issued after admin approves the account
       if (authData.accessToken) {
         localStorage.setItem('accessToken', authData.accessToken);
         if (authData.refreshToken) {
           localStorage.setItem('refreshToken', authData.refreshToken);
         }
-
         const currentUser = authData.user;
         setUser(currentUser);
         setIsAuthenticated(true);
       }
 
-      return { success: true, data: authData };
+      return { success: true, pendingApproval: !!authData.pendingApproval, data: authData };
     } catch (error) {
       console.error('Registration failed:', error);
       return {

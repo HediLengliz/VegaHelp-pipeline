@@ -1,15 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import {
-    Typography,
-    Button,
-    Textarea,
-    Spinner,
-    Chip,
-    Input,
-    IconButton,
-    Tooltip,
-} from "@material-tailwind/react";
+import { Spinner } from "@material-tailwind/react";
 import {
     ShieldExclamationIcon,
     ArrowLeftIcon,
@@ -21,7 +12,6 @@ import {
     PlusIcon,
     TrashIcon,
     PencilIcon,
-    MagnifyingGlassIcon,
     DocumentTextIcon,
     HashtagIcon,
     CalendarIcon,
@@ -39,32 +29,32 @@ const VIOLATION_TYPES = [
         label: "Unresolved Issue",
         desc: "Ticket closed but problem persists",
         icon: ExclamationTriangleIcon,
-        color: "red",
-        bg: "from-red-500/10 to-rose-600/10 border-red-500/30 text-red-600 dark:text-red-400",
+        activeCls: "border-red-500 bg-red-50 dark:bg-red-950 dark:border-red-500 text-red-700 dark:text-red-300",
+        dotCls: "bg-red-500",
     },
     {
         id: "sla_breach",
         label: "SLA Breach",
         desc: "Response/resolution time exceeded",
         icon: ClockIcon,
-        color: "orange",
-        bg: "from-orange-500/10 to-amber-600/10 border-orange-500/30 text-orange-600 dark:text-orange-400",
+        activeCls: "border-orange-500 bg-orange-50 dark:bg-orange-950 dark:border-orange-500 text-orange-700 dark:text-orange-300",
+        dotCls: "bg-orange-500",
     },
     {
         id: "quality",
         label: "Quality Issue",
         desc: "Resolution did not meet standards",
         icon: FlagIcon,
-        color: "amber",
-        bg: "from-amber-500/10 to-yellow-600/10 border-amber-500/30 text-amber-600 dark:text-amber-400",
+        activeCls: "border-amber-500 bg-amber-50 dark:bg-amber-950 dark:border-amber-500 text-amber-700 dark:text-amber-300",
+        dotCls: "bg-amber-500",
     },
     {
         id: "process",
         label: "Process Violation",
         desc: "Procedure not followed correctly",
         icon: ShieldExclamationIcon,
-        color: "purple",
-        bg: "from-purple-500/10 to-indigo-600/10 border-purple-500/30 text-purple-600 dark:text-purple-400",
+        activeCls: "border-purple-500 bg-purple-50 dark:bg-purple-950 dark:border-purple-500 text-purple-700 dark:text-purple-300",
+        dotCls: "bg-purple-500",
     },
 ];
 
@@ -75,16 +65,39 @@ const VIOLATION_LABEL = {
     process: "Process Violation",
 };
 
+const VIOLATION_CHIP = {
+    unresolved: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
+    sla_breach: "bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300",
+    quality:    "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300",
+    process:    "bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-300",
+};
+
+// ─── Shared class strings ─────────────────────────────────────────────────────
+const textareaCls =
+    "w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 dark:border-gray-600 " +
+    "bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 " +
+    "placeholder-gray-400 dark:placeholder-gray-400 " +
+    "focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent " +
+    "resize-none transition-colors [color-scheme:light] dark:[color-scheme:dark]";
+
+const cardCls =
+    "bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-sm dark:shadow-none";
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function formatDate(dateStr) {
     if (!dateStr) return "—";
     return new Date(dateStr).toLocaleString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
+        month: "short", day: "numeric", year: "numeric",
+        hour: "2-digit", minute: "2-digit",
     });
+}
+
+function Label({ children, required }) {
+    return (
+        <p className="text-xs font-semibold text-gray-600 dark:text-gray-400 mb-2 uppercase tracking-wide">
+            {children}{required && <span className="text-red-500 ml-0.5">*</span>}
+        </p>
+    );
 }
 
 // ─── Violation Type Selector ──────────────────────────────────────────────────
@@ -93,33 +106,28 @@ function ViolationTypeSelector({ selected, onChange }) {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {VIOLATION_TYPES.map((type) => {
                 const Icon = type.icon;
-                const isSelected = selected === type.id;
+                const active = selected === type.id;
                 return (
                     <button
                         key={type.id}
                         type="button"
                         onClick={() => onChange(type.id)}
-                        className={`p-4 rounded-xl border-2 transition-all text-left ${
-                            isSelected
-                                ? `bg-gradient-to-br ${type.bg} border-current`
-                                : "bg-gray-50 dark:bg-gray-800/50 border-transparent hover:border-gray-200 dark:hover:border-gray-700"
+                        className={`p-4 rounded-xl border-2 text-left transition-all ${
+                            active
+                                ? type.activeCls
+                                : "border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 hover:border-gray-400 dark:hover:border-gray-500"
                         }`}
                     >
-                        <Icon
-                            className={`h-6 w-6 mb-2 ${
-                                isSelected ? "" : "text-gray-400 dark:text-gray-500"
-                            }`}
-                        />
-                        <Typography
-                            className={`font-semibold text-sm ${
-                                isSelected ? "" : "text-gray-800 dark:text-white"
-                            }`}
-                        >
+                        <div className="flex items-center gap-2 mb-1">
+                            <Icon className={`h-5 w-5 flex-shrink-0 ${active ? "" : "text-gray-400 dark:text-gray-400"}`} />
+                            {active && <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${type.dotCls}`} />}
+                        </div>
+                        <p className={`font-semibold text-sm ${active ? "" : "text-gray-800 dark:text-gray-200"}`}>
                             {type.label}
-                        </Typography>
-                        <Typography className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
+                        </p>
+                        <p className={`text-xs mt-0.5 ${active ? "opacity-70" : "text-gray-500 dark:text-gray-400"}`}>
                             {type.desc}
-                        </Typography>
+                        </p>
                     </button>
                 );
             })}
@@ -127,104 +135,27 @@ function ViolationTypeSelector({ selected, onChange }) {
     );
 }
 
-// ─── Ticket Search ────────────────────────────────────────────────────────────
-function TicketSearchInput({ value, onChange, onSearch, results, onSelect, loading }) {
-    return (
-        <div className="relative">
-            <Input
-                label="Search ticket by number or subject..."
-                value={value}
-                onChange={(e) => onChange(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && onSearch()}
-                className="dark:text-white"
-                labelProps={{ className: "dark:text-gray-400" }}
-                icon={
-                    loading ? (
-                        <Spinner className="h-4 w-4 text-blue-500" />
-                    ) : (
-                        <MagnifyingGlassIcon
-                            className="h-4 w-4 cursor-pointer hover:text-blue-500 transition-colors"
-                            onClick={onSearch}
-                        />
-                    )
-                }
-            />
-            {results.length > 0 && (
-                <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl max-h-48 overflow-y-auto">
-                    {results.map((t) => (
-                        <button
-                            key={t.id}
-                            type="button"
-                            onClick={() => onSelect(t)}
-                            className="w-full px-4 py-3 text-left hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors border-b border-gray-100 dark:border-gray-800 last:border-b-0"
-                        >
-                            <div className="flex items-center gap-2">
-                                <span className="font-bold text-xs text-blue-600 dark:text-blue-400">
-                                    {t.ticketNumber}
-                                </span>
-                                <span className="text-sm text-gray-700 dark:text-gray-300 truncate">
-                                    {t.subject}
-                                </span>
-                            </div>
-                            <span className="text-xs text-gray-400">{t.status?.replace(/_/g, " ")}</span>
-                        </button>
-                    ))}
-                </div>
-            )}
-        </div>
-    );
-}
-
 // ─── Filing Form ──────────────────────────────────────────────────────────────
 function ComplianceFilingForm({ preselectedTicket, editTicket, onSuccess, onCancel }) {
-    const [ticketSearch, setTicketSearch] = useState("");
-    const [searchResults, setSearchResults] = useState([]);
-    const [searching, setSearching] = useState(false);
-    const [selectedTicket, setSelectedTicket] = useState(preselectedTicket || editTicket || null);
+    // The ticket is always fixed — either from preselection or edit context
+    const ticket = preselectedTicket || editTicket;
     const [violationType, setViolationType] = useState(editTicket?.complianceViolationType || "");
     const [reason, setReason] = useState(editTicket?.complianceViolationReason || "");
     const [submitting, setSubmitting] = useState(false);
     const isEdit = Boolean(editTicket);
 
-    const handleSearch = async () => {
-        if (!ticketSearch.trim()) return;
-        setSearching(true);
-        try {
-            const res = await ticketService.searchTickets(ticketSearch, 0, 10);
-            setSearchResults(res?.content || []);
-        } catch {
-            setSearchResults([]);
-        } finally {
-            setSearching(false);
-        }
-    };
-
-    const handleSelect = (ticket) => {
-        setSelectedTicket(ticket);
-        setSearchResults([]);
-        setTicketSearch("");
-    };
-
     const handleSubmit = async () => {
-        if (!selectedTicket || !violationType || !reason.trim()) {
+        if (!ticket || !violationType || !reason.trim()) {
             toast.error("Please fill in all fields");
             return;
         }
         setSubmitting(true);
         try {
             if (isEdit) {
-                await ticketService.updateComplianceViolation(
-                    selectedTicket.id,
-                    reason,
-                    violationType
-                );
+                await ticketService.updateComplianceViolation(ticket.id, reason, violationType);
                 toast.success("Compliance violation updated");
             } else {
-                await ticketService.fileComplianceViolation(
-                    selectedTicket.id,
-                    reason,
-                    violationType
-                );
+                await ticketService.fileComplianceViolation(ticket.id, reason, violationType);
                 toast.success("Compliance violation filed");
             }
             onSuccess?.();
@@ -237,119 +168,79 @@ function ComplianceFilingForm({ preselectedTicket, editTicket, onSuccess, onCanc
     };
 
     return (
-        <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 space-y-6">
+        <div className={`${cardCls} p-6 space-y-6`}>
             {/* Section header */}
-            <div className="flex items-center gap-3 pb-4 border-b border-gray-100 dark:border-gray-800">
-                <div className="p-2.5 bg-amber-500/10 dark:bg-amber-500/20 rounded-xl border border-amber-500/20">
-                    <ShieldExclamationIcon className="h-6 w-6 text-amber-500" />
+            <div className="flex items-center gap-3 pb-4 border-b border-gray-200 dark:border-gray-700">
+                <div className="p-2.5 bg-amber-100 dark:bg-amber-900 rounded-xl border border-amber-300 dark:border-amber-700">
+                    <ShieldExclamationIcon className="h-6 w-6 text-amber-600 dark:text-amber-400" />
                 </div>
-                <div>
-                    <Typography className="font-bold text-gray-900 dark:text-white">
-                        {isEdit ? "Edit Compliance Violation" : "File New Compliance Violation"}
-                    </Typography>
-                    <Typography variant="small" className="text-gray-500 dark:text-gray-400">
-                        {isEdit
-                            ? `Editing violation on ${editTicket?.ticketNumber}`
-                            : "Select a ticket and describe the violation"}
-                    </Typography>
+                <div className="flex-1 min-w-0">
+                    <p className="font-bold text-gray-900 dark:text-white text-sm">
+                        {isEdit ? "Edit Compliance Violation" : "File Compliance Violation"}
+                    </p>
+                    {/* Read-only ticket badge */}
+                    {ticket && (
+                        <div className="flex items-center gap-2 mt-1.5">
+                            <HashtagIcon className="h-3.5 w-3.5 text-blue-500 flex-shrink-0" />
+                            <span className="font-bold text-xs text-blue-700 dark:text-blue-300">{ticket.ticketNumber}</span>
+                            <span className="text-xs text-gray-500 dark:text-gray-400 truncate">— {ticket.subject}</span>
+                        </div>
+                    )}
                 </div>
             </div>
 
-            {/* Ticket selector */}
-            {!isEdit && (
-                <div>
-                    <Typography className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                        Ticket *
-                    </Typography>
-                    {selectedTicket ? (
-                        <div className="flex items-center justify-between p-3 bg-blue-50 dark:bg-blue-900/20 rounded-xl border border-blue-200 dark:border-blue-800">
-                            <div className="flex items-center gap-3">
-                                <HashtagIcon className="h-4 w-4 text-blue-500" />
-                                <span className="font-bold text-sm text-blue-700 dark:text-blue-300">
-                                    {selectedTicket.ticketNumber}
-                                </span>
-                                <span className="text-sm text-gray-600 dark:text-gray-400 truncate max-w-xs">
-                                    {selectedTicket.subject}
-                                </span>
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setSelectedTicket(null)}
-                                className="text-xs text-gray-400 hover:text-red-500 transition-colors"
-                            >
-                                <XMarkIcon className="h-4 w-4" />
-                            </button>
-                        </div>
-                    ) : (
-                        <TicketSearchInput
-                            value={ticketSearch}
-                            onChange={setTicketSearch}
-                            onSearch={handleSearch}
-                            results={searchResults}
-                            onSelect={handleSelect}
-                            loading={searching}
-                        />
-                    )}
-                </div>
-            )}
-
             {/* Violation type */}
             <div>
-                <Typography className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-3">
-                    Violation Type *
-                </Typography>
+                <Label required>Violation Type</Label>
                 <ViolationTypeSelector selected={violationType} onChange={setViolationType} />
             </div>
 
             {/* Description */}
             <div>
-                <Typography className="text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                    Description *
-                </Typography>
-                <Textarea
+                <Label required>Description</Label>
+                <textarea
+                    className={textareaCls}
+                    rows={4}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
-                    rows={4}
-                    className="dark:text-white resize-none"
-                    labelProps={{ className: "dark:text-gray-400" }}
-                    placeholder="Provide specific details about the compliance violation..."
+                    placeholder="Provide specific details about the compliance violation…"
                 />
             </div>
 
-            {/* Notice */}
-            <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4">
+            {/* Warning notice */}
+            <div className="bg-red-50 dark:bg-red-900 border border-red-200 dark:border-red-700 rounded-xl p-4">
                 <div className="flex items-start gap-3">
-                    <ExclamationTriangleIcon className="h-5 w-5 text-red-500 mt-0.5 shrink-0" />
-                    <Typography className="text-red-700 dark:text-red-400 text-sm">
+                    <ExclamationTriangleIcon className="h-5 w-5 text-red-500 mt-0.5 flex-shrink-0" />
+                    <p className="text-red-700 dark:text-red-300 text-sm leading-relaxed">
                         This violation will be escalated to management and may trigger an audit of related tickets.
-                    </Typography>
+                    </p>
                 </div>
             </div>
 
             {/* Actions */}
             <div className="flex justify-end gap-3 pt-2">
                 {onCancel && (
-                    <Button
-                        variant="text"
-                        color="gray"
+                    <button
+                        type="button"
                         onClick={onCancel}
-                        className="dark:text-gray-400"
+                        className="px-5 py-2.5 rounded-xl text-sm font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
                     >
                         Cancel
-                    </Button>
+                    </button>
                 )}
-                <Button
-                    className="bg-gradient-to-r from-amber-500 to-orange-600 shadow-md shadow-amber-500/30 flex items-center gap-2"
-                    disabled={!violationType || !reason.trim() || (!isEdit && !selectedTicket) || submitting}
+                <button
+                    type="button"
+                    disabled={!violationType || !reason.trim() || !ticket || submitting}
                     onClick={handleSubmit}
+                    className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold !text-white disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                    style={{ background: "linear-gradient(135deg,#f59e0b,#ea580c)", boxShadow: "0 2px 8px rgba(245,158,11,0.4)" }}
                 >
-                    {submitting ? (
-                        <Spinner className="h-4 w-4" />
-                    ) : (
-                        <ShieldExclamationIcon className="h-4 w-4" />
-                    )}
+                    {submitting
+                        ? <Spinner className="h-4 w-4" />
+                        : <ShieldExclamationIcon className="h-4 w-4" />
+                    }
                     {isEdit ? "Save Changes" : "File Violation"}
-                </Button>
+                </button>
             </div>
         </div>
     );
@@ -358,84 +249,71 @@ function ComplianceFilingForm({ preselectedTicket, editTicket, onSuccess, onCanc
 // ─── Violation Row ─────────────────────────────────────────────────────────────
 function ViolationRow({ ticket, onEdit, onClear, onView }) {
     const label = VIOLATION_LABEL[ticket.complianceViolationType] || "Compliance";
-    const colorMap = {
-        unresolved: "bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-300",
-        sla_breach: "bg-orange-50 text-orange-700 dark:bg-orange-900/20 dark:text-orange-300",
-        quality: "bg-amber-50 text-amber-700 dark:bg-amber-900/20 dark:text-amber-300",
-        process: "bg-purple-50 text-purple-700 dark:bg-purple-900/20 dark:text-purple-300",
-    };
-    const chipCls =
-        colorMap[ticket.complianceViolationType] ||
-        "bg-gray-50 text-gray-700 dark:bg-gray-800 dark:text-gray-300";
+    const chipCls = VIOLATION_CHIP[ticket.complianceViolationType] || "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300";
 
     return (
-        <tr className="hover:bg-gray-50/80 dark:hover:bg-gray-800/50 transition-all border-b border-gray-100 dark:border-gray-700/50 last:border-b-0 group">
+        <tr
+            className="hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors border-b border-gray-100 dark:border-gray-700 last:border-b-0 group cursor-pointer"
+            onClick={() => onView(ticket)}
+        >
             <td className="py-4 px-6">
                 <div className="flex items-center gap-2">
-                    <div className="p-1.5 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
+                    <div className="p-1.5 bg-blue-50 dark:bg-blue-900 rounded-lg">
                         <HashtagIcon className="h-4 w-4 text-blue-500" />
                     </div>
-                    <Typography variant="small" className="font-bold text-blue-600 dark:text-blue-400">
-                        {ticket.ticketNumber}
-                    </Typography>
+                    <span className="text-sm font-bold text-blue-600 dark:text-blue-400">{ticket.ticketNumber}</span>
                 </div>
             </td>
             <td className="py-4 px-6">
-                <Typography
-                    variant="small"
-                    className="font-medium text-gray-800 dark:text-gray-200 max-w-xs truncate"
-                >
+                <span className="text-sm font-medium text-gray-800 dark:text-gray-200 max-w-[200px] truncate block">
                     {ticket.subject || "—"}
-                </Typography>
+                </span>
             </td>
             <td className="py-4 px-6">
-                <span
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${chipCls}`}
-                >
+                <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold ${chipCls}`}>
                     {label}
                 </span>
             </td>
             <td className="py-4 px-6">
-                <Typography
-                    variant="small"
-                    className="text-gray-600 dark:text-gray-400 max-w-xs truncate"
-                >
+                <span className="text-sm text-gray-600 dark:text-gray-400 max-w-[200px] truncate block">
                     {ticket.complianceViolationReason || "—"}
-                </Typography>
+                </span>
             </td>
             <td className="py-4 px-6">
                 <div className="flex items-center gap-1.5">
-                    <UserIcon className="h-4 w-4 text-gray-400" />
-                    <Typography variant="small" className="text-gray-600 dark:text-gray-400">
-                        {ticket.complianceFiledByName || "—"}
-                    </Typography>
+                    <UserIcon className="h-4 w-4 text-gray-400 flex-shrink-0" />
+                    <span className="text-sm text-gray-600 dark:text-gray-400">{ticket.complianceFiledByName || "—"}</span>
                 </div>
             </td>
             <td className="py-4 px-6">
                 <div className="flex items-center gap-1.5">
-                    <CalendarIcon className="h-4 w-4 text-gray-400" />
-                    <Typography variant="small" className="text-gray-500 dark:text-gray-400">
-                        {formatDate(ticket.complianceFiledAt)}
-                    </Typography>
+                    <CalendarIcon className="h-4 w-4 text-gray-400 flex-shrink-0" />
+                    <span className="text-sm text-gray-500 dark:text-gray-400">{formatDate(ticket.complianceFiledAt)}</span>
                 </div>
             </td>
             <td className="py-4 px-6" onClick={(e) => e.stopPropagation()}>
                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Tooltip content="View Details">
-                        <IconButton variant="text" size="sm" onClick={() => onView(ticket)}>
-                            <EyeIcon className="h-4 w-4 text-gray-500 dark:text-gray-400" />
-                        </IconButton>
-                    </Tooltip>
-                    <Tooltip content="Edit Violation">
-                        <IconButton variant="text" size="sm" onClick={() => onEdit(ticket)}>
-                            <PencilIcon className="h-4 w-4 text-blue-500" />
-                        </IconButton>
-                    </Tooltip>
-                    <Tooltip content="Clear Violation">
-                        <IconButton variant="text" size="sm" onClick={() => onClear(ticket.id)}>
-                            <TrashIcon className="h-4 w-4 text-red-500" />
-                        </IconButton>
-                    </Tooltip>
+                    <button
+                        title="View Details"
+                        onClick={() => onView(ticket)}
+                        className="p-1.5 rounded-lg text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors"
+                    >
+                        <EyeIcon className="h-4 w-4" />
+                    </button>
+                    <button
+                        title="Edit Violation"
+                        onClick={() => onEdit(ticket)}
+                        className="p-1.5 rounded-lg text-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900 transition-colors"
+                    >
+                        <PencilIcon className="h-4 w-4" />
+                    </button>
+                    <button
+                        title="Clear Violation"
+                        onClick={() => onClear(ticket.id)}
+                        className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-900 transition-colors"
+                    >
+                        <TrashIcon className="h-4 w-4" />
+                    </button>
                 </div>
             </td>
         </tr>
@@ -445,64 +323,51 @@ function ViolationRow({ ticket, onEdit, onClear, onView }) {
 // ─── Detail Panel ─────────────────────────────────────────────────────────────
 function ViolationDetailPanel({ ticket, onClose }) {
     if (!ticket) return null;
-    const label = VIOLATION_LABEL[ticket.complianceViolationType] || "Compliance";
+    const label  = VIOLATION_LABEL[ticket.complianceViolationType] || "Compliance";
+    const chipCls = VIOLATION_CHIP[ticket.complianceViolationType] || "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300";
+
     return (
-        <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 space-y-5">
+        <div className={`${cardCls} p-6 space-y-5`}>
+            {/* Header */}
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                    <ShieldExclamationIcon className="h-6 w-6 text-amber-500" />
-                    <Typography className="font-bold text-gray-900 dark:text-white">
-                        Compliance Details
-                    </Typography>
+                    <div className="p-2 bg-amber-100 dark:bg-amber-900 rounded-xl border border-amber-300 dark:border-amber-700">
+                        <ShieldExclamationIcon className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+                    </div>
+                    <p className="font-bold text-gray-900 dark:text-white text-sm">Compliance Details</p>
                 </div>
-                <IconButton variant="text" size="sm" onClick={onClose}>
-                    <XMarkIcon className="h-5 w-5 text-gray-500" />
-                </IconButton>
+                <button
+                    onClick={onClose}
+                    className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
+                >
+                    <XMarkIcon className="h-5 w-5" />
+                </button>
             </div>
+
+            {/* Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                    <Typography variant="small" className="text-gray-400 mb-1">Ticket</Typography>
-                    <Typography className="font-bold text-blue-600 dark:text-blue-400">
-                        {ticket.ticketNumber}
-                    </Typography>
-                </div>
-                <div>
-                    <Typography variant="small" className="text-gray-400 mb-1">Subject</Typography>
-                    <Typography className="font-semibold text-gray-900 dark:text-white">
-                        {ticket.subject || "—"}
-                    </Typography>
-                </div>
-                <div>
-                    <Typography variant="small" className="text-gray-400 mb-1">Violation Type</Typography>
-                    <Typography className="font-semibold text-gray-900 dark:text-white">
-                        {label}
-                    </Typography>
-                </div>
-                <div>
-                    <Typography variant="small" className="text-gray-400 mb-1">Filed By</Typography>
-                    <Typography className="font-semibold text-gray-900 dark:text-white">
-                        {ticket.complianceFiledByName || "—"}
-                    </Typography>
-                </div>
-                <div>
-                    <Typography variant="small" className="text-gray-400 mb-1">Filed At</Typography>
-                    <Typography className="text-gray-700 dark:text-gray-300">
-                        {formatDate(ticket.complianceFiledAt)}
-                    </Typography>
-                </div>
-                <div>
-                    <Typography variant="small" className="text-gray-400 mb-1">Ticket Status</Typography>
-                    <span className="text-sm font-semibold text-gray-700 dark:text-gray-300">
-                        {ticket.status?.replace(/_/g, " ")}
-                    </span>
-                </div>
+                {[
+                    { label: "Ticket",     value: <span className="font-bold text-blue-600 dark:text-blue-400">{ticket.ticketNumber}</span> },
+                    { label: "Subject",    value: <span className="font-medium text-gray-800 dark:text-gray-200">{ticket.subject || "—"}</span> },
+                    { label: "Violation",  value: <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${chipCls}`}>{label}</span> },
+                    { label: "Filed By",   value: <span className="font-medium text-gray-800 dark:text-gray-200">{ticket.complianceFiledByName || "—"}</span> },
+                    { label: "Filed At",   value: <span className="text-gray-700 dark:text-gray-300">{formatDate(ticket.complianceFiledAt)}</span> },
+                    { label: "Status",     value: <span className="text-gray-700 dark:text-gray-300">{ticket.status?.replace(/_/g, " ") || "—"}</span> },
+                ].map(({ label: l, value }) => (
+                    <div key={l}>
+                        <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">{l}</p>
+                        <div className="text-sm">{value}</div>
+                    </div>
+                ))}
             </div>
+
+            {/* Description */}
             <div>
-                <Typography variant="small" className="text-gray-400 mb-1">Description</Typography>
-                <div className="bg-gray-50 dark:bg-gray-800 rounded-xl p-4">
-                    <Typography className="text-gray-700 dark:text-gray-300 whitespace-pre-wrap text-sm">
+                <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">Description</p>
+                <div className="bg-gray-50 dark:bg-gray-700 rounded-xl p-4 border border-gray-200 dark:border-gray-600">
+                    <p className="text-sm text-gray-700 dark:text-gray-200 whitespace-pre-wrap leading-relaxed">
                         {ticket.complianceViolationReason || "—"}
-                    </Typography>
+                    </p>
                 </div>
             </div>
         </div>
@@ -515,47 +380,37 @@ export function TicketCompliance() {
     const [searchParams] = useSearchParams();
     const { user } = useAuth();
 
-    // URL params
     const urlTicketId = searchParams.get("ticketId");
-    const urlMode = searchParams.get("mode"); // "file" | "edit"
+    const urlMode     = searchParams.get("mode");
 
-    // State
-    const [violations, setViolations] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [showForm, setShowForm] = useState(Boolean(urlTicketId));
-    const [editingTicket, setEditingTicket] = useState(null);
+    const [violations, setViolations]           = useState([]);
+    const [loading, setLoading]                 = useState(true);
+    // Form is only shown when arriving with a ticketId (preselected or edit)
+    const [showForm, setShowForm]               = useState(Boolean(urlTicketId));
+    const [editingTicket, setEditingTicket]     = useState(null);
     const [preselectedTicket, setPreselectedTicket] = useState(null);
-    const [viewingTicket, setViewingTicket] = useState(null);
-    const [filter, setFilter] = useState("all"); // "all" | "mine"
-    const [pagination, setPagination] = useState({ page: 0, size: 20, total: 0 });
+    const [viewingTicket, setViewingTicket]     = useState(null);
+    const [filter, setFilter]                   = useState("all");
+    const [pagination, setPagination]           = useState({ page: 0, size: 20, total: 0 });
 
-    // Load preselected ticket from URL param
     useEffect(() => {
-        if (urlTicketId) {
-            ticketService.getTicketById(urlTicketId)
-                .then((ticket) => {
-                    if (urlMode === "edit") {
-                        setEditingTicket(ticket);
-                        setShowForm(true);
-                    } else {
-                        setPreselectedTicket(ticket);
-                        setShowForm(true);
-                    }
-                })
-                .catch(() => {
-                    toast.error("Could not load ticket");
-                });
-        }
+        if (!urlTicketId) return;
+        ticketService.getTicketById(urlTicketId)
+            .then((ticket) => {
+                if (urlMode === "edit") {
+                    setEditingTicket(ticket);
+                } else {
+                    setPreselectedTicket(ticket);
+                }
+                setShowForm(true);
+            })
+            .catch(() => toast.error("Could not load ticket"));
     }, [urlTicketId, urlMode]);
 
     const fetchViolations = useCallback(async () => {
         setLoading(true);
         try {
-            const res = await ticketService.getComplianceTickets(
-                pagination.page,
-                pagination.size,
-                filter === "mine"
-            );
+            const res = await ticketService.getComplianceTickets(pagination.page, pagination.size, filter === "mine");
             setViolations(res?.content || []);
             setPagination((prev) => ({ ...prev, total: res?.totalElements || 0 }));
         } catch (err) {
@@ -566,9 +421,7 @@ export function TicketCompliance() {
         }
     }, [pagination.page, pagination.size, filter]);
 
-    useEffect(() => {
-        fetchViolations();
-    }, [fetchViolations]);
+    useEffect(() => { fetchViolations(); }, [fetchViolations]);
 
     const handleClear = async (ticketId) => {
         if (!window.confirm("Clear this compliance violation?")) return;
@@ -582,92 +435,74 @@ export function TicketCompliance() {
     };
 
     const handleFormSuccess = () => {
-        setShowForm(false);
-        setEditingTicket(null);
-        setPreselectedTicket(null);
+        setShowForm(false); setEditingTicket(null); setPreselectedTicket(null);
         fetchViolations();
-        // Clear URL params
         navigate("/dashboard/tickets/compliance", { replace: true });
     };
 
     const handleFormCancel = () => {
-        setShowForm(false);
-        setEditingTicket(null);
-        setPreselectedTicket(null);
+        setShowForm(false); setEditingTicket(null); setPreselectedTicket(null);
         navigate("/dashboard/tickets/compliance", { replace: true });
     };
 
     const totalPages = Math.ceil(pagination.total / pagination.size) || 1;
-    const isAdmin = user?.role === "ADMIN" || user?.role === "SUPERADMIN" || user?.role === "IT_SUPPORT";
+    const isAdmin    = ["ADMIN", "SUPERADMIN", "IT_SUPPORT"].includes(user?.role);
 
     return (
         <div className="flex flex-col gap-6 pb-8">
-            {/* Header */}
+
+            {/* ── Header ───────────────────────────────────────────────── */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                     <button
                         onClick={() => navigate("/dashboard/tickets")}
-                        className="p-2 rounded-xl hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors"
+                        className="w-9 h-9 flex items-center justify-center rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
                     >
-                        <ArrowLeftIcon className="h-5 w-5 text-gray-600 dark:text-gray-400" />
+                        <ArrowLeftIcon className="h-4 w-4 text-gray-600 dark:text-gray-300" />
                     </button>
                     <div>
                         <div className="flex items-center gap-2">
                             <ShieldExclamationIcon className="h-6 w-6 text-amber-500" />
-                            <Typography variant="h4" className="font-bold text-gray-900 dark:text-white">
-                                Compliance Management
-                            </Typography>
+                            <h1 className="text-xl font-bold text-gray-900 dark:text-white">Compliance Management</h1>
                         </div>
-                        <Typography variant="small" className="text-gray-500 dark:text-gray-400 mt-0.5 ml-8">
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 ml-8">
                             Track and manage ticket compliance violations
-                        </Typography>
+                        </p>
                     </div>
                 </div>
                 {isAdmin && !showForm && (
-                    <Button
-                        className="flex items-center gap-2 bg-gradient-to-r from-amber-500 to-orange-600 shadow-md shadow-amber-500/30"
-                        onClick={() => setShowForm(true)}
+                    <button
+                        onClick={() => navigate("/dashboard/tickets/compliance/pick")}
+                        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold !text-white transition-colors"
+                        style={{ background: "linear-gradient(135deg,#f59e0b,#ea580c)", boxShadow: "0 2px 8px rgba(245,158,11,0.4)" }}
                     >
                         <PlusIcon className="h-4 w-4" />
                         File New Violation
-                    </Button>
+                    </button>
                 )}
             </div>
 
-            {/* Stats bar */}
+            {/* ── Stats bar ────────────────────────────────────────────── */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5">
-                    <Typography variant="small" className="text-gray-500 dark:text-gray-400 font-semibold uppercase tracking-wider text-xs mb-1">
-                        Total Violations
-                    </Typography>
-                    <Typography variant="h3" className="font-bold text-gray-900 dark:text-white">
-                        {pagination.total}
-                    </Typography>
+                <div className={`${cardCls} p-5`}>
+                    <p className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">Total Violations</p>
+                    <p className="text-3xl font-bold text-gray-900 dark:text-white">{pagination.total}</p>
                 </div>
-                <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-2xl p-5">
-                    <Typography variant="small" className="text-amber-700 dark:text-amber-300 font-semibold uppercase tracking-wider text-xs mb-1">
-                        Showing
-                    </Typography>
-                    <Typography variant="h3" className="font-bold text-amber-800 dark:text-amber-200">
-                        {violations.length}
-                    </Typography>
+                <div className="bg-amber-50 dark:bg-amber-900 border border-amber-300 dark:border-amber-700 rounded-2xl p-5">
+                    <p className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 mb-1">Showing</p>
+                    <p className="text-3xl font-bold text-amber-800 dark:text-amber-200">{violations.length}</p>
                 </div>
-                <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-5 col-span-2 sm:col-span-1">
-                    <Typography variant="small" className="text-gray-500 dark:text-gray-400 font-semibold uppercase tracking-wider text-xs mb-1">
-                        Filter
-                    </Typography>
-                    <div className="flex gap-2 mt-1">
+                <div className={`${cardCls} p-5 col-span-2 sm:col-span-1`}>
+                    <p className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-2">Filter</p>
+                    <div className="flex gap-2">
                         {["all", "mine"].map((f) => (
                             <button
                                 key={f}
-                                onClick={() => {
-                                    setFilter(f);
-                                    setPagination((p) => ({ ...p, page: 0 }));
-                                }}
-                                className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors capitalize ${
+                                onClick={() => { setFilter(f); setPagination((p) => ({ ...p, page: 0 })); }}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors capitalize ${
                                     filter === f
                                         ? "bg-amber-500 text-white"
-                                        : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700"
+                                        : "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
                                 }`}
                             >
                                 {f === "mine" ? "Filed by me" : "All"}
@@ -677,7 +512,7 @@ export function TicketCompliance() {
                 </div>
             </div>
 
-            {/* Filing form (shown when user wants to file or edit) */}
+            {/* ── Filing form ───────────────────────────────────────────── */}
             {showForm && (
                 <ComplianceFilingForm
                     preselectedTicket={preselectedTicket}
@@ -687,20 +522,15 @@ export function TicketCompliance() {
                 />
             )}
 
-            {/* Detail panel */}
+            {/* ── Detail panel ──────────────────────────────────────────── */}
             {viewingTicket && (
-                <ViolationDetailPanel
-                    ticket={viewingTicket}
-                    onClose={() => setViewingTicket(null)}
-                />
+                <ViolationDetailPanel ticket={viewingTicket} onClose={() => setViewingTicket(null)} />
             )}
 
-            {/* Violations table */}
-            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl overflow-hidden">
-                <div className="px-6 py-4 border-b border-gray-100 dark:border-gray-800">
-                    <Typography className="font-bold text-gray-900 dark:text-white">
-                        Compliance Violations
-                    </Typography>
+            {/* ── Violations table ──────────────────────────────────────── */}
+            <div className={`${cardCls} overflow-hidden`}>
+                <div className="px-6 py-4 border-b border-gray-200 dark:border-gray-700">
+                    <p className="font-bold text-gray-900 dark:text-white text-sm">Compliance Violations</p>
                 </div>
 
                 {loading ? (
@@ -709,33 +539,23 @@ export function TicketCompliance() {
                     </div>
                 ) : violations.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 gap-4">
-                        <div className="p-4 bg-gray-50 dark:bg-gray-800 rounded-full">
-                            <DocumentTextIcon className="h-10 w-10 text-gray-300 dark:text-gray-600" />
+                        <div className="w-16 h-16 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
+                            <DocumentTextIcon className="h-8 w-8 text-gray-400 dark:text-gray-500" />
                         </div>
-                        <Typography className="text-gray-500 dark:text-gray-400">
-                            No compliance violations found
-                        </Typography>
+                        <p className="text-sm text-gray-500 dark:text-gray-400">No compliance violations found</p>
                     </div>
                 ) : (
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[900px] table-auto">
                             <thead>
-                                <tr className="bg-gray-50/80 dark:bg-gray-800/80">
-                                    {["Ticket", "Subject", "Violation Type", "Description", "Filed By", "Filed At", "Actions"].map(
-                                        (col) => (
-                                            <th
-                                                key={col}
-                                                className="border-b border-gray-100 dark:border-gray-700 py-4 px-6 text-left"
-                                            >
-                                                <Typography
-                                                    variant="small"
-                                                    className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400"
-                                                >
-                                                    {col}
-                                                </Typography>
-                                            </th>
-                                        )
-                                    )}
+                                <tr className="bg-gray-50 dark:bg-gray-700">
+                                    {["Ticket", "Subject", "Violation Type", "Description", "Filed By", "Filed At", "Actions"].map((col) => (
+                                        <th key={col} className="border-b border-gray-200 dark:border-gray-700 py-3.5 px-6 text-left">
+                                            <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                                                {col}
+                                            </span>
+                                        </th>
+                                    ))}
                                 </tr>
                             </thead>
                             <tbody>
@@ -743,17 +563,9 @@ export function TicketCompliance() {
                                     <ViolationRow
                                         key={ticket.id}
                                         ticket={ticket}
-                                        onEdit={(t) => {
-                                            setEditingTicket(t);
-                                            setPreselectedTicket(null);
-                                            setShowForm(true);
-                                            setViewingTicket(null);
-                                        }}
+                                        onEdit={(t) => { setEditingTicket(t); setPreselectedTicket(null); setShowForm(true); setViewingTicket(null); }}
                                         onClear={handleClear}
-                                        onView={(t) => {
-                                            setViewingTicket(t);
-                                            setShowForm(false);
-                                        }}
+                                        onView={(t) => { setViewingTicket(t); setShowForm(false); }}
                                     />
                                 ))}
                             </tbody>
@@ -761,29 +573,65 @@ export function TicketCompliance() {
                     </div>
                 )}
 
-                {/* Pagination */}
-                {totalPages > 1 && (
-                    <div className="flex items-center justify-between px-6 py-4 border-t border-gray-100 dark:border-gray-700">
-                        <Typography variant="small" className="text-gray-500 dark:text-gray-400">
-                            Showing {violations.length} of {pagination.total} violations
-                        </Typography>
-                        <div className="flex gap-2">
-                            <Button
-                                variant="outlined"
-                                size="sm"
+                {/* ── Pagination ─────────────────────────────────────── */}
+                {totalPages > 0 && (
+                    <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-6 py-4 border-t border-gray-200 dark:border-gray-700">
+                        <p className="text-xs text-gray-500 dark:text-gray-400 order-2 sm:order-1">
+                            Showing{" "}
+                            <span className="font-semibold text-gray-700 dark:text-gray-200">
+                                {pagination.page * pagination.size + 1}–{Math.min((pagination.page + 1) * pagination.size, pagination.total)}
+                            </span>{" "}
+                            of <span className="font-semibold text-gray-700 dark:text-gray-200">{pagination.total}</span> violations
+                        </p>
+
+                        <div className="flex items-center gap-1 order-1 sm:order-2">
+                            <button
                                 disabled={pagination.page === 0}
-                                onClick={() => setPagination((p) => ({ ...p, page: p.page - 1 }))}
+                                onClick={() => setPagination(p => ({ ...p, page: p.page - 1 }))}
+                                className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                             >
-                                Previous
-                            </Button>
-                            <Button
-                                variant="outlined"
-                                size="sm"
+                                ← Prev
+                            </button>
+
+                            {(() => {
+                                const total = totalPages;
+                                const cur   = pagination.page;
+                                const pages = [];
+                                if (total <= 7) { for (let i = 0; i < total; i++) pages.push(i); }
+                                else {
+                                    pages.push(0);
+                                    if (cur > 2) pages.push("…");
+                                    for (let i = Math.max(1, cur - 1); i <= Math.min(total - 2, cur + 1); i++) pages.push(i);
+                                    if (cur < total - 3) pages.push("…");
+                                    pages.push(total - 1);
+                                }
+                                return pages.map((p, idx) =>
+                                    p === "…" ? (
+                                        <span key={`e-${idx}`} className="px-2 py-1.5 text-xs text-gray-400 dark:text-gray-500">…</span>
+                                    ) : (
+                                        <button
+                                            key={p}
+                                            onClick={() => setPagination(prev => ({ ...prev, page: p }))}
+                                            className={`w-8 h-8 rounded-lg text-xs font-semibold transition-all ${
+                                                p === cur
+                                                    ? "text-white"
+                                                    : "text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700"
+                                            }`}
+                                            style={p === cur ? { background: "linear-gradient(135deg,#f59e0b,#ea580c)", boxShadow: "0 2px 8px rgba(245,158,11,0.35)" } : {}}
+                                        >
+                                            {p + 1}
+                                        </button>
+                                    )
+                                );
+                            })()}
+
+                            <button
                                 disabled={pagination.page >= totalPages - 1}
-                                onClick={() => setPagination((p) => ({ ...p, page: p.page + 1 }))}
+                                onClick={() => setPagination(p => ({ ...p, page: p.page + 1 }))}
+                                className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                             >
-                                Next
-                            </Button>
+                                Next →
+                            </button>
                         </div>
                     </div>
                 )}

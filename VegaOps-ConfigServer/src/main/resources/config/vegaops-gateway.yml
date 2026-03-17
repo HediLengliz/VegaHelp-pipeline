@@ -40,7 +40,19 @@ spring:
         - id: asset-service
           uri: lb://VEGAOPS-ASSET-SERVICE
           predicates:
-            - Path=/assets/**, /superops/**
+            - Path=/assets/**
+          filters:
+            - name: CircuitBreaker
+              args:
+                name: assetServiceCB
+                fallbackUri: forward:/fallback/asset
+
+        # SuperOps asset endpoints — must be declared BEFORE /superops/** catch-all.
+        # Gateway evaluates routes top-to-bottom; first match wins.
+        - id: superops-asset-service
+          uri: lb://VEGAOPS-ASSET-SERVICE
+          predicates:
+            - Path=/superops/assets/**
           filters:
             - name: CircuitBreaker
               args:
@@ -51,7 +63,7 @@ spring:
         - id: ticket-service
           uri: lb://VEGAOPS-TICKET-SERVICE
           predicates:
-            - Path=/tickets/**, /ticketservice/**, /superops/tickets/**, /ticket-service/**
+            - Path=/tickets/**, /ticketservice/**, /superops/**, /ticket-service/**
           filters:
             - name: CircuitBreaker
               args:
@@ -77,7 +89,7 @@ spring:
         - id: user-service
           uri: lb://VEGAOPS-USER-SERVICE
           predicates:
-            - Path=/auth/**, /users/**, /uploads/**, /mfa/**, /user-service/swagger-ui/**, /user-service/v3/api-docs/**
+            - Path=/auth/**, /users/**, /uploads/**, /mfa/**, /dashboard/**, /user-service/swagger-ui/**, /user-service/v3/api-docs/**
           filters:
             - name: CircuitBreaker
               args:
@@ -120,6 +132,8 @@ spring:
             allowedOrigins:
               - "http://localhost:4200"
               - "http://localhost:3000"
+              - "https://localhost:3000"
+              - "https://localhost"
               - "http://localhost:8080"
               - "https://vegaops.company.local"
             allowedMethods:
@@ -169,6 +183,11 @@ resilience4j:
     configs:
       default:
         timeoutDuration: 10s
+    instances:
+      userServiceCB:
+        timeoutDuration: 30s
+      assetServiceCB:
+        timeoutDuration: 30s
 
 logging:
   level:

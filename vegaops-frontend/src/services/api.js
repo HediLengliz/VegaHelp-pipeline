@@ -2,7 +2,7 @@ import axios from 'axios';
 
 // Backend gateway base URL. In dev, the React app runs on :3000 but the gateway runs on :8080.
 // You can override with VITE_API_URL in .env.
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080';
+const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8080';
 
 // Create axios instance
 const api = axios.create({

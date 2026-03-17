@@ -8,8 +8,11 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
+import com.vegaops.userservice.domain.entity.User;
 import jakarta.annotation.PostConstruct;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
 // Client to interact with the Identity Service for AD user operations
@@ -40,7 +43,7 @@ public class IdentityServiceClient {
                     .uri("/identity/users/{identifier}/status/live", userIdentifier)
                     .retrieve()
                     .bodyToMono(String.class)
-                    .timeout(Duration.ofSeconds(60))
+                    .timeout(Duration.ofSeconds(3))
                     .block();
 
             if (responseBody == null || responseBody.isEmpty()) {
@@ -80,6 +83,41 @@ public class IdentityServiceClient {
         }
     }
 
+    // Fire-and-forget: push user data to identity service so it's always in sync
+    public void syncUser(User user) {
+        try {
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("id", user.getId().toString());
+            payload.put("username", user.getUsername());
+            payload.put("email", user.getEmail());
+            payload.put("firstName", user.getFirstName());
+            payload.put("lastName", user.getLastName());
+            payload.put("keycloakId", user.getKeycloakId());
+            payload.put("enabled", user.getEnabled());
+            payload.put("mfaEnabled", user.getMfaEnabled());
+            payload.put("adUsername", user.getAdUsername());
+            payload.put("adObjectGuid", user.getAdObjectGuid());
+            payload.put("adDisplayName", user.getAdDisplayName());
+            payload.put("adDepartment", user.getAdDepartment());
+            payload.put("adJobTitle", user.getAdJobTitle());
+            if (user.getLastLogin() != null) {
+                payload.put("lastLogin", user.getLastLogin().toString());
+            }
+
+            webClient.post()
+                    .uri("/identity/users/upsert")
+                    .bodyValue(payload)
+                    .retrieve()
+                    .bodyToMono(String.class)
+                    .subscribe(
+                            response -> log.debug("User {} synced to identity service", user.getId()),
+                            error -> log.warn("Failed to sync user {} to identity: {}", user.getId(), error.getMessage())
+                    );
+        } catch (Exception e) {
+            log.warn("Failed to initiate identity sync for user {}: {}", user.getId(), e.getMessage());
+        }
+    }
+
     // Create AD user via Identity Servicelets
     public AdUserCreationResponse createAdUser(String username, String email, String displayName) {
         try {
@@ -95,7 +133,7 @@ public class IdentityServiceClient {
                     .bodyValue(request)
                     .retrieve()
                     .bodyToMono(AdUserCreationResponse.class)
-                    .timeout(Duration.ofSeconds(120))
+                    .timeout(Duration.ofSeconds(3))
                     .block();
 
             log.info("Identity Service response for user creation: {}", response);

@@ -1,5 +1,6 @@
 package com.vegaops.userservice.domain.entity;
 
+import com.vegaops.userservice.domain.enums.ApprovalStatus;
 import com.vegaops.userservice.domain.enums.Role;
 import jakarta.persistence.*;
 import lombok.*;
@@ -108,6 +109,12 @@ public class User {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    // Account approval (admin must approve new registrations)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "approval_status", nullable = false)
+    @Builder.Default
+    private ApprovalStatus approvalStatus = ApprovalStatus.APPROVED;
 
     // MFA fields
     @Column(name = "mfa_enabled")

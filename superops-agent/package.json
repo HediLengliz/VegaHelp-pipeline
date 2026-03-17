@@ -1,0 +1,17 @@
+{
+  "name": "superops-agent",
+  "version": "1.0.0",
+  "description": "External SuperOps polling agent — pushes ticket changes to VegaOps webhook",
+  "main": "agent.js",
+  "scripts": {
+    "start": "node agent.js",
+    "hardware": "node portal-hardware.js"
+  },
+  "engines": {
+    "node": ">=16"
+  },
+  "dependencies": {
+    "puppeteer": "^24.39.0",
+    "puppeteer-core": "^24.39.0"
+  }
+}

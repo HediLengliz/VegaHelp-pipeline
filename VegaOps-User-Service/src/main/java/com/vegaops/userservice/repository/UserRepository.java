@@ -1,6 +1,7 @@
 package com.vegaops.userservice.repository;
 
 import com.vegaops.userservice.domain.entity.User;
+import com.vegaops.userservice.domain.enums.ApprovalStatus;
 import com.vegaops.userservice.domain.enums.Role;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -31,6 +32,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByPhoneNumber(String phoneNumber);
 
     Page<User> findByRole(Role role, Pageable pageable);
+
+    Page<User> findByApprovalStatus(ApprovalStatus approvalStatus, Pageable pageable);
+
+    long countByApprovalStatus(ApprovalStatus approvalStatus);
 
     @Query("SELECT u FROM User u WHERE " +
             "LOWER(u.username) LIKE LOWER(CONCAT('%', :search, '%')) OR " +

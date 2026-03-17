@@ -9,4 +9,8 @@ public interface EmailTemplateService {
     String buildOtpCodeTemplate(String recipientName, String otpCode);
 
     String buildPasswordChangedTemplate(String recipientName);
+
+    String buildAccountApprovedTemplate(String recipientName, String username, String loginUrl);
+
+    String buildAccountRejectedTemplate(String recipientName);
 }
