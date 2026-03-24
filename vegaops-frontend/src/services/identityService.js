@@ -53,6 +53,12 @@ export const identityService = {
     return response.data;
   },
 
+  // Restore session — notifies user their access has been restored
+  restoreSession: async (userIdentifier) => {
+    const response = await api.post(`${BASE_PATH}/users/${userIdentifier}/sessions/restore`);
+    return response.data;
+  },
+
   // Create user in Active Directory via SuperOps PowerShell on Win Server 2022 DC
   createAdUser: async (userData) => {
     const response = await api.post(`${BASE_PATH}/users/create-ad`, userData);
@@ -98,6 +104,14 @@ export const identityService = {
   // Sync users from Active Directory
   syncUsersFromAD: async () => {
     const response = await api.post(`${BASE_PATH}/users/sync-from-ad`);
+    return response.data;
+  },
+
+  // Register an existing Azure AD user as a VegaOps staff member (identity + user service)
+  // Optionally pass companyId to also assign them to a company
+  addAzureAdUserToStaff: async (dto, companyId) => {
+    const params = companyId ? { companyId } : {};
+    const response = await api.post(`${BASE_PATH}/users/add-to-staff`, dto, { params });
     return response.data;
   },
 

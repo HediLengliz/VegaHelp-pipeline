@@ -82,24 +82,15 @@ public class GraphAuthOperations {
         }
         try {
             log.info("Getting active sessions via MS Graph for user: {}", userId);
+            // signInActivity requires AuditLog.Read.All — if not granted, return empty list.
+            // To enable last sign-in data: grant AuditLog.Read.All in Azure AD app registration.
             User user = provider.getClient().users(userId)
-                    .buildRequest().select("signInActivity").get();
+                    .buildRequest().select("id,displayName,userPrincipalName").get();
 
-            List<SessionResponse.SessionInfo> sessions = new ArrayList<>();
-            if (user != null && user.signInActivity != null) {
-                var activity = user.signInActivity;
-                sessions.add(SessionResponse.SessionInfo.builder()
-                        .sessionId("current")
-                        .deviceInfo("Last Sign-In")
-                        .ipAddress("N/A")
-                        .location("N/A")
-                        .createdAt(GraphUserOperations.toLocalDateTime(activity.lastSignInDateTime))
-                        .lastActivity(GraphUserOperations.toLocalDateTime(
-                                activity.lastNonInteractiveSignInDateTime))
-                        .build());
+            if (user != null) {
+                log.info("User {} exists; session detail unavailable without AuditLog.Read.All", userId);
             }
-            log.info("Found {} sessions for user: {}", sessions.size(), userId);
-            return sessions;
+            return Collections.emptyList();
         } catch (Exception e) {
             log.error("Failed to get sessions for user {}: {}", userId, e.getMessage());
             return Collections.emptyList();

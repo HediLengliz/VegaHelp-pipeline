@@ -6,12 +6,14 @@ import com.vegaops.userservice.dto.request.UpdateUserRequest;
 import com.vegaops.userservice.dto.response.ApiResponse;
 import com.vegaops.userservice.dto.response.UserDto;
 import com.vegaops.userservice.service.AdLinkingService;
+import com.vegaops.userservice.service.KeycloakService;
 import com.vegaops.userservice.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PageableDefault;
@@ -27,6 +29,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/users")
 @RequiredArgsConstructor
+@Slf4j
 @Tag(name = "User Management", description = "User CRUD operations")
 @SecurityRequirement(name = "bearerAuth")
 public class UserController {
@@ -34,6 +37,8 @@ public class UserController {
     private final UserService userService;
     private final FileStorageService fileStorageService;
     private final AdLinkingService adLinkingService;
+    private final com.vegaops.userservice.repository.UserRepository userRepository;
+    private final KeycloakService keycloakService;
 
     // ==================== CURRENT USER PROFILE ====================
 
@@ -259,5 +264,109 @@ public class UserController {
         }
         Object status = adLinkingService.getAdStatus(currentUser.getId());
         return ResponseEntity.ok(ApiResponse.success(status));
+    }
+
+    // ==================== INTERNAL SERVICE-TO-SERVICE ====================
+
+    /**
+     * Internal endpoint: provision a user from Azure AD / Identity Service.
+     * Bypasses email domain restriction, sets account as APPROVED + enabled.
+     * Idempotent — returns the existing user if username or email already exists.
+     * No authentication required (called from Identity Service).
+     */
+    @PostMapping("/internal/provision")
+    @Operation(summary = "Internal: provision Azure AD user into VegaOps",
+               description = "Service-to-service endpoint. Creates user as APPROVED+enabled. Idempotent.")
+    public ResponseEntity<ApiResponse<UserDto>> provisionInternalUser(
+            @RequestBody java.util.Map<String, String> body) {
+
+        String username   = body.get("username");
+        String email      = body.get("email");
+        String firstName  = body.getOrDefault("firstName", "");
+        String lastName   = body.getOrDefault("lastName", "");
+        String roleStr    = body.getOrDefault("role", "USER");
+        String password   = body.getOrDefault("password", java.util.UUID.randomUUID().toString());
+        String adUsername = body.get("adUsername");
+        String adGuid     = body.get("adObjectGuid");
+        String adDept     = body.get("adDepartment");
+        String adTitle    = body.get("adJobTitle");
+        String adDisplay  = body.get("adDisplayName");
+
+        if (username == null || username.isBlank() || email == null || email.isBlank()) {
+            return ResponseEntity.badRequest()
+                    .body(ApiResponse.error("username and email are required"));
+        }
+
+        // Idempotency: return existing user if already provisioned
+        com.vegaops.userservice.domain.entity.User existing =
+                userRepository.findByEmail(email)
+                        .or(() -> userRepository.findByUsername(username))
+                        .orElse(null);
+        if (existing != null) {
+            // Update AD fields if not already set
+            boolean dirty = false;
+            if (adGuid != null && !adGuid.isBlank() && !adGuid.equals(existing.getAdObjectGuid())) {
+                existing.setAdObjectGuid(adGuid);
+                existing.setAdUsername(adUsername);
+                existing.setAdDisplayName(adDisplay);
+                existing.setAdDepartment(adDept);
+                existing.setAdJobTitle(adTitle);
+                existing.setAdLinked(true);
+                existing.setAdLinkedAt(java.time.LocalDateTime.now());
+                dirty = true;
+            }
+            if (dirty) userRepository.save(existing);
+            return ResponseEntity.ok(ApiResponse.success("User already exists — AD fields updated", UserDto.fromEntity(existing)));
+        }
+
+        // Parse role safely
+        com.vegaops.userservice.domain.enums.Role role;
+        try {
+            role = com.vegaops.userservice.domain.enums.Role.valueOf(roleStr.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            role = com.vegaops.userservice.domain.enums.Role.USER;
+        }
+
+        // Optionally register in Keycloak for password-based fallback login
+        String keycloakId = null;
+        try {
+            com.vegaops.userservice.dto.request.RegisterRequest kcReq =
+                    com.vegaops.userservice.dto.request.RegisterRequest.builder()
+                            .username(username)
+                            .email(email)
+                            .firstName(firstName)
+                            .lastName(lastName)
+                            .password(password)
+                            .role(role)
+                            .build();
+            keycloakId = keycloakService.createUser(kcReq);
+        } catch (Exception e) {
+            log.warn("Keycloak registration skipped for {} ({}): {}", username, email, e.getMessage());
+        }
+
+        com.vegaops.userservice.domain.entity.User user =
+                com.vegaops.userservice.domain.entity.User.builder()
+                        .username(username)
+                        .email(email)
+                        .firstName(firstName)
+                        .lastName(lastName)
+                        .role(role)
+                        .keycloakId(keycloakId)
+                        .enabled(true)
+                        .emailVerified(true)
+                        .approvalStatus(com.vegaops.userservice.domain.enums.ApprovalStatus.APPROVED)
+                        .authProvider("MICROSOFT")
+                        .adUsername(adUsername)
+                        .adObjectGuid(adGuid)
+                        .adDisplayName(adDisplay)
+                        .adDepartment(adDept)
+                        .adJobTitle(adTitle)
+                        .adLinked(adGuid != null && !adGuid.isBlank())
+                        .adLinkedAt(adGuid != null && !adGuid.isBlank() ? java.time.LocalDateTime.now() : null)
+                        .build();
+
+        user = userRepository.save(user);
+        log.info("Provisioned internal user: {} ({}) id={}", username, email, user.getId());
+        return ResponseEntity.ok(ApiResponse.success("User provisioned successfully", UserDto.fromEntity(user)));
     }
 }

@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
+  LineChart, Line,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from "recharts";
 import { Typography, Button, Spinner } from "@material-tailwind/react";
@@ -13,6 +14,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { useCompany } from "@/contexts/CompanyContext";
 import { assetService } from "@/services/assetService";
+import { companyService } from "@/services/companyService";
 import { useDashboardData } from "@/hooks/useDashboardData";
 import { ticketService } from "@/services/ticketService";
 
@@ -340,6 +342,12 @@ export function Home() {
   const [mounted, setMounted]             = useState(false);
   const [showVerifyWarning, setShowVerifyWarning] = useState(false);
 
+  // ── Company-specific dashboard data ──────────────────────────────────────
+  const [companyStats, setCompanyStats] = useState({ users: null, totalTickets: null, openTickets: null, assets: null });
+  const [companyTicketStatusData, setCompanyTicketStatusData] = useState([]);
+  const [companyTicketTrend, setCompanyTicketTrend] = useState([]);
+  const [loadingCompanyStats, setLoadingCompanyStats] = useState(false);
+
   // Navigate only if email is verified, otherwise show the warning
   const guardedNavigate = (path) => {
     if (user?.emailVerified === false) { setShowVerifyWarning(true); return; }
@@ -362,6 +370,81 @@ export function Home() {
         .catch(() => {});
     }
   }, [isUserRole]);
+
+  // ── Company-specific stats loader ─────────────────────────────────────────
+  const COMPANY_STATUS_CHART_COLORS = {
+    NEW: '#3b82f6', ASSIGNED: '#6366f1', WORK_IN_PROGRESS: '#a855f7',
+    RESOLVED: '#10b981', CLOSED: '#6b7280', CANCELLED: '#ef4444',
+  };
+
+  const loadCompanyStats = useCallback(() => {
+    if (!selectedCompany?.id) {
+      setCompanyStats({ users: null, totalTickets: null, openTickets: null, assets: null });
+      setCompanyTicketStatusData([]);
+      setCompanyTicketTrend([]);
+      return;
+    }
+    setLoadingCompanyStats(true);
+    Promise.allSettled([
+      companyService.getCompanyUsers(selectedCompany.id),
+      selectedCompany.superOpsClientId
+        ? ticketService.getTicketsByClient(selectedCompany.superOpsClientId, 0, 100)
+        : Promise.resolve(null),
+      assetService.fetchAllAssets(),
+    ]).then(([usersRes, ticketsRes, assetsRes]) => {
+      const users = usersRes.status === 'fulfilled' && Array.isArray(usersRes.value?.data)
+        ? usersRes.value.data : [];
+      const ticketData = ticketsRes.status === 'fulfilled' ? ticketsRes.value : null;
+      const tickets = ticketData?.content || [];
+      const totalTickets = ticketData?.totalElements ?? tickets.length;
+      const openTickets = tickets.filter(
+        (t) => !['RESOLVED', 'CLOSED', 'CANCELLED'].includes(t.status)
+      ).length;
+      const allAssets = assetsRes.status === 'fulfilled' && Array.isArray(assetsRes.value)
+        ? assetsRes.value : [];
+      const companyAssets = allAssets.filter(
+        (a) =>
+          (selectedCompany.superOpsClientId && a.superOpsClientId === selectedCompany.superOpsClientId) ||
+          (selectedCompany.displayName && a.superOpsClientName?.toLowerCase() === selectedCompany.displayName.toLowerCase())
+      );
+      const statusCounts = {};
+      tickets.forEach((t) => {
+        if (t.status) statusCounts[t.status] = (statusCounts[t.status] || 0) + 1;
+      });
+      const statusData = Object.entries(statusCounts).map(([status, count]) => ({
+        name: status.replace(/_/g, ' '),
+        value: count,
+        color: COMPANY_STATUS_CHART_COLORS[status] || '#6b7280',
+      }));
+      const now = new Date();
+      const dayMap = {};
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now);
+        d.setDate(d.getDate() - i);
+        const key = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+        dayMap[key] = { date: key, Opened: 0, Resolved: 0 };
+      }
+      tickets.forEach((t) => {
+        if (t.createdAt) {
+          const k = new Date(t.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          if (dayMap[k]) dayMap[k].Opened += 1;
+        }
+        if (t.resolvedAt) {
+          const k = new Date(t.resolvedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          if (dayMap[k]) dayMap[k].Resolved += 1;
+        }
+      });
+      setCompanyStats({ users: users.length, totalTickets, openTickets, assets: companyAssets.length });
+      setCompanyTicketStatusData(statusData);
+      setCompanyTicketTrend(Object.values(dayMap));
+    }).catch(() => {}).finally(() => setLoadingCompanyStats(false));
+  }, [selectedCompany?.id, selectedCompany?.superOpsClientId, selectedCompany?.displayName]);
+
+  useEffect(() => {
+    loadCompanyStats();
+    const id = setInterval(loadCompanyStats, 60000);
+    return () => clearInterval(id);
+  }, [loadCompanyStats]);
 
   // ── Derived data ─────────────────────────────────────────────────────────
   const statsPayload  = stats?.data?.data || stats?.data || stats || {};
@@ -427,42 +510,129 @@ export function Home() {
 
       {/* ── Company selection banner ────────────────────────────────────── */}
       {selectedCompany && (
-        <div className="relative rounded-2xl border border-cyan-200 dark:border-cyan-800 bg-gradient-to-r from-cyan-50/80 via-sky-50 to-blue-50/60 dark:from-cyan-950/30 dark:via-sky-950/20 dark:to-blue-950/20 p-5 shadow-sm">
+        <div
+          className="relative overflow-hidden rounded-2xl shadow-2xl"
+          style={{ background: 'linear-gradient(135deg, #1e293b 0%, #312e81 55%, #1e293b 100%)' }}
+        >
+          {/* Subtle dot grid */}
+          <div
+            className="absolute inset-0 opacity-[0.06] pointer-events-none"
+            style={{ backgroundImage: 'radial-gradient(circle, #ffffff 1px, transparent 1px)', backgroundSize: '22px 22px' }}
+          />
+          {/* Glow orbs */}
+          <div
+            className="absolute -top-16 -right-16 w-72 h-72 rounded-full blur-3xl pointer-events-none opacity-30"
+            style={{ background: selectedCompanyColor }}
+          />
+          <div className="absolute -bottom-16 -left-16 w-48 h-48 rounded-full blur-3xl pointer-events-none" style={{ background: 'rgba(6,182,212,0.2)' }} />
+
+          {/* Close button */}
           <button
             onClick={clearCompany}
-            className="absolute top-3 right-3 p-1.5 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 hover:bg-white/60 dark:hover:bg-white/5 transition-colors"
+            className="absolute top-3 right-3 z-20 p-1.5 rounded-lg transition-colors"
+            style={{ color: 'rgba(255,255,255,0.6)' }}
+            onMouseEnter={e => e.currentTarget.style.color = '#fff'}
+            onMouseLeave={e => e.currentTarget.style.color = 'rgba(255,255,255,0.6)'}
           >
             <XMarkIcon className="w-4 h-4" />
           </button>
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl flex items-center justify-center text-white font-bold text-lg shadow-lg" style={{ background: selectedCompanyColor }}>
-                {(selectedCompany.displayName || '?').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
+
+          <div className="relative z-10 p-5 sm:p-6">
+            {/* ─── Top row: avatar + name + stats ───────────────────────────── */}
+            <div className="flex items-start gap-4 pr-8">
+              {/* Glowing company avatar */}
+              <div className="relative shrink-0">
+                <div className="absolute inset-0 rounded-xl blur-md opacity-60" style={{ background: selectedCompanyColor }} />
+                <div
+                  className="relative w-12 h-12 rounded-xl flex items-center justify-center font-bold text-base shadow-lg"
+                  style={{ background: selectedCompanyColor, color: '#fff' }}
+                >
+                  {(selectedCompany.displayName || '?').split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()}
+                </div>
               </div>
-              <div>
-                <p className="font-bold text-gray-900 dark:text-white">{selectedCompany.displayName}</p>
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  {selectedCompany.domain && `${selectedCompany.domain} · `}
-                  {selectedCompany.userCount ?? 0} {(selectedCompany.userCount ?? 0) === 1 ? 'user' : 'users'} · {selectedCompany.status}
-                </p>
+
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="font-bold text-base leading-tight" style={{ color: '#fff' }}>{selectedCompany.displayName}</p>
+                  <span
+                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold border"
+                    style={selectedCompany.status === 'ACTIVE'
+                      ? { background: 'rgba(16,185,129,0.2)', color: '#6ee7b7', borderColor: 'rgba(52,211,153,0.3)' }
+                      : { background: 'rgba(107,114,128,0.2)', color: '#9ca3af', borderColor: 'rgba(107,114,128,0.3)' }
+                    }
+                  >
+                    {selectedCompany.status === 'ACTIVE' ? '● Active' : '○ Inactive'}
+                  </span>
+                  {selectedCompany.source === 'SUPEROPS' && (
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold" style={{ background: 'rgba(99,102,241,0.3)', color: '#c7d2fe', border: '1px solid rgba(129,140,248,0.3)' }}>
+                      SuperOps
+                    </span>
+                  )}
+                </div>
+                {selectedCompany.domain && (
+                  <p className="text-xs mt-0.5" style={{ color: 'rgba(203,213,225,0.85)' }}>{selectedCompany.domain}</p>
+                )}
+
+                {/* Inline stat pills */}
+                <div className="mt-2 flex items-center gap-2 flex-wrap">
+                  {[
+                    { label: 'Users',   value: companyStats.users,        color: '#67e8f9', icon: <UsersIcon className="w-3 h-3" style={{ color: '#22d3ee' }} /> },
+                    { label: 'Tickets', value: companyStats.totalTickets, color: '#a5b4fc', icon: <TicketIcon className="w-3 h-3" style={{ color: '#818cf8' }} /> },
+                    { label: 'Open',    value: companyStats.openTickets,  color: '#fcd34d', icon: <TicketIcon className="w-3 h-3" style={{ color: '#f59e0b' }} /> },
+                    { label: 'Assets',  value: companyStats.assets,       color: '#6ee7b7', icon: <ComputerDesktopIcon className="w-3 h-3" style={{ color: '#10b981' }} /> },
+                  ].map(({ label, value, color, icon }) => (
+                    <span key={label} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs" style={{ background: 'rgba(255,255,255,0.1)', border: '1px solid rgba(255,255,255,0.18)' }}>
+                      {icon}
+                      <span style={{ color: 'rgba(203,213,225,0.9)' }}>{label}:</span>
+                      {loadingCompanyStats
+                        ? <span className="w-4 h-2 rounded animate-pulse inline-block" style={{ background: 'rgba(255,255,255,0.2)' }} />
+                        : <span className="font-bold" style={{ color }}>{value ?? '—'}</span>
+                      }
+                    </span>
+                  ))}
+                  <button
+                    onClick={loadCompanyStats}
+                    title="Refresh"
+                    className="p-1 rounded transition-colors"
+                    style={{ color: 'rgba(203,213,225,0.8)' }}
+                  >
+                    <ArrowPathIcon className="w-3 h-3" />
+                  </button>
+                </div>
               </div>
             </div>
-            <div className="sm:ml-auto flex gap-2 flex-wrap">
+
+            {/* ─── Action buttons ────────────────────────────────────────────── */}
+            <div className="mt-4 flex items-center gap-2 flex-wrap">
               {(user?.role === 'ADMIN' || user?.role === 'SUPERADMIN') && (
                 <button
                   onClick={() => guardedNavigate('/dashboard/identity')}
-                  className="flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-xl text-white transition-all hover:opacity-90 active:scale-[0.97]"
-                  style={{ background: selectedCompanyColor }}
+                  className="flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-xl shadow-lg transition-all hover:brightness-110 active:scale-[0.97]"
+                  style={{ background: selectedCompanyColor, color: '#fff' }}
                 >
-                  View Staff Users
+                  <UsersIcon className="w-3.5 h-3.5" />
+                  Manage Users
                 </button>
               )}
               <button
-                onClick={() => guardedNavigate('/dashboard/companies')}
-                className="flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-xl border-2 transition-all hover:opacity-90 active:scale-[0.97]"
-                style={{ color: selectedCompanyColor, borderColor: selectedCompanyColor, background: `${selectedCompanyColor}18` }}
+                onClick={() => guardedNavigate(`/dashboard/companies/${selectedCompany.id}`)}
+                className="flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-xl transition-all active:scale-[0.97]"
+                style={{ background: 'rgba(255,255,255,0.15)', border: '1px solid rgba(255,255,255,0.28)', color: '#fff' }}
+                onMouseEnter={e => e.currentTarget.style.background = 'rgba(255,255,255,0.25)'}
+                onMouseLeave={e => e.currentTarget.style.background = 'rgba(255,255,255,0.15)'}
               >
+                <BuildingOfficeIcon className="w-3.5 h-3.5" />
                 Manage Company
+              </button>
+              <button
+                onClick={() => guardedNavigate('/dashboard/companies')}
+                className="flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-xl transition-colors"
+                style={{ color: 'rgba(226,232,240,0.9)' }}
+                onMouseEnter={e => e.currentTarget.style.color = '#fff'}
+                onMouseLeave={e => e.currentTarget.style.color = 'rgba(226,232,240,0.9)'}
+              >
+                All Companies
+                <ArrowRightIcon className="w-3 h-3 ml-0.5" />
               </button>
             </div>
           </div>
@@ -477,35 +647,37 @@ export function Home() {
         <Typography variant="small" className="text-gray-400 dark:text-gray-500 mt-1">{today}</Typography>
       </div>
 
-      {/* ── Stats Bar ───────────────────────────────────────────────────── */}
-      <div className={`grid grid-cols-2 xl:grid-cols-4 gap-4 transition-all duration-500 delay-100 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
-        <StatCard
-          title="Companies" value={companies.length} icon={BuildingOfficeIcon} color={C.cyan}
-          subtitle={`${activeComps} active`} loading={loadingCompanies}
-          onClick={() => guardedNavigate('/dashboard/companies')}
-        />
-        <StatCard
-          title="Total Users" value={totalUsers} icon={UsersIcon} color={C.primary}
-          subtitle="Across all companies" loading={loadingCompanies}
-          onClick={() => guardedNavigate((user?.role === 'ADMIN' || user?.role === 'SUPERADMIN') ? '/dashboard/identity' : '/dashboard/companies')}
-        />
-        <StatCard
-          title="Assets" value={assetStats?.totalAssets ?? assetStats?.total ?? 0}
-          icon={ComputerDesktopIcon} color={C.success}
-          subtitle={`${assetStats?.activeAssets ?? 0} active`}
-          onClick={() => guardedNavigate('/dashboard/assets')}
-          onSubtitleClick={() => guardedNavigate('/dashboard/assets?filter=active')}
-        />
-        <StatCard
-          title="Open Tickets" value={ticketStats.openTickets ?? 0}
-          icon={TicketIcon} color={C.warning}
-          subtitle={`${ticketStats.totalTickets ?? 0} total`} loading={dashLoading}
-          onClick={() => guardedNavigate('/dashboard/tickets')}
-        />
-      </div>
+      {/* ── Stats Bar (global — hidden when company selected) ───────────── */}
+      {!selectedCompany && (
+        <div className={`grid grid-cols-2 xl:grid-cols-4 gap-4 transition-all duration-500 delay-100 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+          <StatCard
+            title="Companies" value={companies.length} icon={BuildingOfficeIcon} color={C.cyan}
+            subtitle={`${activeComps} active`} loading={loadingCompanies}
+            onClick={() => guardedNavigate('/dashboard/companies')}
+          />
+          <StatCard
+            title="Total Users" value={totalUsers} icon={UsersIcon} color={C.primary}
+            subtitle="Across all companies" loading={loadingCompanies}
+            onClick={() => guardedNavigate((user?.role === 'ADMIN' || user?.role === 'SUPERADMIN') ? '/dashboard/identity' : '/dashboard/companies')}
+          />
+          <StatCard
+            title="Assets" value={assetStats?.totalAssets ?? assetStats?.total ?? 0}
+            icon={ComputerDesktopIcon} color={C.success}
+            subtitle={`${assetStats?.activeAssets ?? 0} active`}
+            onClick={() => guardedNavigate('/dashboard/assets')}
+            onSubtitleClick={() => guardedNavigate('/dashboard/assets?filter=active')}
+          />
+          <StatCard
+            title="Open Tickets" value={ticketStats.openTickets ?? 0}
+            icon={TicketIcon} color={C.warning}
+            subtitle={`${ticketStats.totalTickets ?? 0} total`} loading={dashLoading}
+            onClick={() => guardedNavigate('/dashboard/tickets')}
+          />
+        </div>
+      )}
 
-      {/* ── Company Cards Grid ──────────────────────────────────────────── */}
-      {(companies.length > 0 || loadingCompanies) && (
+      {/* ── Company Cards Grid (hidden when company selected) ──────────── */}
+      {!selectedCompany && (companies.length > 0 || loadingCompanies) && (
         <div className={`transition-all duration-500 delay-200 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
           <SectionHeader
             title="Company Overview"
@@ -533,8 +705,8 @@ export function Home() {
         </div>
       )}
 
-      {/* ── Charts Row ──────────────────────────────────────────────────── */}
-      <div className={`grid grid-cols-1 lg:grid-cols-3 gap-6 transition-all duration-500 delay-300 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+      {/* ── Charts Row (hidden when company selected) ───────────────────── */}
+      {!selectedCompany && <div className={`grid grid-cols-1 lg:grid-cols-3 gap-6 transition-all duration-500 delay-300 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
 
         {/* Users per Company — bar */}
         <div className="lg:col-span-2 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm">
@@ -594,10 +766,10 @@ export function Home() {
             )}
           </div>
         </div>
-      </div>
+      </div>}
 
-      {/* ── Ticket Trend Area Chart ─────────────────────────────────────── */}
-      {timelineData.length > 0 && (
+      {/* ── Ticket Trend Area Chart (hidden when company selected) ─────── */}
+      {!selectedCompany && timelineData.length > 0 && (
         <div className={`rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm transition-all duration-500 delay-400 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
           <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
             <SectionHeader title="Ticket Activity — Last 7 Days" color={C.success} />
@@ -628,8 +800,8 @@ export function Home() {
         </div>
       )}
 
-      {/* ── Security Overview ───────────────────────────────────────────── */}
-      <div className={`grid grid-cols-1 md:grid-cols-3 gap-4 transition-all duration-500 delay-500 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+      {/* ── Security Overview (hidden when company selected) ────────────── */}
+      {!selectedCompany && <div className={`grid grid-cols-1 md:grid-cols-3 gap-4 transition-all duration-500 delay-500 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
 
         {/* Managed Devices — cyan/sky */}
         <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-cyan-500 to-sky-600 p-6 text-white shadow-md shadow-cyan-500/25 dark:shadow-cyan-900/40">
@@ -687,7 +859,7 @@ export function Home() {
             )}
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* ── Recent Tickets ──────────────────────────────────────────────── */}
       {recentTickets.length > 0 && (
@@ -723,6 +895,173 @@ export function Home() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* ── Company Analytics ───────────────────────────────────────────── */}
+      {selectedCompany && (
+        <div className={`space-y-4 transition-all duration-500 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+          {/* Section header */}
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 text-base font-bold text-gray-900 dark:text-white">
+              <span className="w-1 h-5 rounded-full inline-block" style={{ background: selectedCompanyColor }} />
+              {selectedCompany.displayName} — Analytics
+            </h2>
+            <button
+              onClick={loadCompanyStats}
+              className="flex items-center gap-1 text-xs font-medium text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors"
+            >
+              <ArrowPathIcon className="w-3.5 h-3.5" />
+              Refresh
+            </button>
+          </div>
+
+          {loadingCompanyStats ? (
+            <div className="flex items-center justify-center py-16">
+              <Spinner className="w-6 h-6 text-cyan-500" />
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+
+              {/* ── Ticket Status — horizontal bar chart ── */}
+              <div className="lg:col-span-1 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden">
+                <div className="px-5 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-white">
+                    <span className="w-1 h-4 rounded-full bg-amber-400 inline-block" />
+                    Ticket Status
+                  </h3>
+                  <span className="text-xs text-gray-400">{companyStats.totalTickets ?? 0} total</span>
+                </div>
+                <div className="p-5">
+                  {companyTicketStatusData.length > 0 ? (
+                    <div className="space-y-2.5">
+                      {companyTicketStatusData.map((d, i) => {
+                        const total = companyTicketStatusData.reduce((s, x) => s + x.value, 0);
+                        const pct = total > 0 ? Math.round((d.value / total) * 100) : 0;
+                        return (
+                          <div key={i}>
+                            <div className="flex items-center justify-between mb-1">
+                              <span className="text-xs text-gray-600 dark:text-gray-400 flex items-center gap-1.5">
+                                <span className="w-2 h-2 rounded-full shrink-0" style={{ background: d.color }} />
+                                {d.name}
+                              </span>
+                              <span className="text-xs font-semibold text-gray-700 dark:text-gray-300">{d.value}</span>
+                            </div>
+                            <div className="h-1.5 w-full rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
+                              <div
+                                className="h-full rounded-full transition-all duration-700"
+                                style={{ width: `${pct}%`, background: d.color }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center py-8 text-gray-400 dark:text-gray-600">
+                      <TicketIcon className="w-8 h-8 mb-2 opacity-30" />
+                      <p className="text-xs">{selectedCompany.superOpsClientId ? 'No ticket data' : 'No SuperOps client'}</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* ── Ticket Trend — area chart ── */}
+              <div className="lg:col-span-2 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden">
+                <div className="px-5 py-4 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-gray-900 dark:text-white">
+                    <span className="w-1 h-4 rounded-full bg-indigo-400 inline-block" />
+                    Ticket Trend — Last 7 Days
+                  </h3>
+                  <div className="flex items-center gap-3 text-[11px] text-gray-400">
+                    <span className="flex items-center gap-1"><span className="w-2 h-0.5 bg-indigo-500 inline-block rounded" />Opened</span>
+                    <span className="flex items-center gap-1"><span className="w-2 h-0.5 bg-emerald-500 inline-block rounded" />Resolved</span>
+                  </div>
+                </div>
+                <div className="p-5">
+                  <ResponsiveContainer width="100%" height={180}>
+                    <AreaChart data={companyTicketTrend} margin={{ top: 4, right: 4, bottom: 0, left: -20 }}>
+                      <defs>
+                        <linearGradient id="gCOpened" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%"  stopColor="#6366f1" stopOpacity={0.25} />
+                          <stop offset="95%" stopColor="#6366f1" stopOpacity={0} />
+                        </linearGradient>
+                        <linearGradient id="gCResolved" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="5%"  stopColor="#10b981" stopOpacity={0.25} />
+                          <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                        </linearGradient>
+                      </defs>
+                      <CartesianGrid strokeDasharray="3 3" stroke="rgba(100,116,139,0.1)" vertical={false} />
+                      <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
+                      <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                      <Tooltip content={<ChartTip />} />
+                      <Area type="monotone" dataKey="Opened"   stroke="#6366f1" strokeWidth={2.5} fill="url(#gCOpened)"   dot={{ r: 3, fill: '#6366f1' }}   activeDot={{ r: 5 }} />
+                      <Area type="monotone" dataKey="Resolved" stroke="#10b981" strokeWidth={2.5} fill="url(#gCResolved)" dot={{ r: 3, fill: '#10b981' }} activeDot={{ r: 5 }} />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+
+              {/* ── Users & Assets summary cards ── */}
+              <div className="lg:col-span-3 grid grid-cols-2 sm:grid-cols-4 gap-4">
+                {[
+                  {
+                    label: 'Company Users',
+                    value: companyStats.users,
+                    icon: UsersIcon,
+                    color: '#6366f1',
+                    sub: 'registered in this company',
+                    path: '/dashboard/identity',
+                  },
+                  {
+                    label: 'Total Tickets',
+                    value: companyStats.totalTickets,
+                    icon: TicketIcon,
+                    color: C.warning,
+                    sub: 'all time',
+                    path: '/dashboard/tickets',
+                  },
+                  {
+                    label: 'Open Tickets',
+                    value: companyStats.openTickets,
+                    icon: TicketIcon,
+                    color: C.danger,
+                    sub: 'need attention',
+                    path: '/dashboard/tickets',
+                  },
+                  {
+                    label: 'Managed Assets',
+                    value: companyStats.assets,
+                    icon: ComputerDesktopIcon,
+                    color: C.success,
+                    sub: 'devices assigned',
+                    path: '/dashboard/assets',
+                  },
+                ].map(({ label, value, icon: Icon, color, sub, path }) => (
+                  <button
+                    key={label}
+                    onClick={() => guardedNavigate(path)}
+                    className="relative overflow-hidden text-left rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm p-5 hover:shadow-md transition-all group"
+                  >
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">{label}</p>
+                        <p className="text-2xl font-bold text-gray-900 dark:text-white mt-1.5">
+                          {value ?? <span className="text-gray-300 dark:text-gray-700">—</span>}
+                        </p>
+                        <p className="text-[10px] text-gray-400 mt-0.5">{sub}</p>
+                      </div>
+                      <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0" style={{ background: `${color}18` }}>
+                        <Icon className="w-4.5 h-4.5 w-5 h-5" style={{ color }} />
+                      </div>
+                    </div>
+                    <div className="absolute bottom-0 left-0 h-0.5 w-full" style={{ background: `linear-gradient(90deg, ${color}, transparent)` }} />
+                  </button>
+                ))}
+              </div>
+
+            </div>
+          )}
         </div>
       )}
 

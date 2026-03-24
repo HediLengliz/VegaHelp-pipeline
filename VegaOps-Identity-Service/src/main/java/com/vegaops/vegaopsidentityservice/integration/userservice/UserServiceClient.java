@@ -58,20 +58,31 @@ public class UserServiceClient {
     public UserServiceUserDto createUser(String username, String email,
                                          String firstName, String lastName,
                                          String role, String password) {
+        return createUser(username, email, firstName, lastName, role, password, null, null, null, null, null);
+    }
+
+    public UserServiceUserDto createUser(String username, String email,
+                                         String firstName, String lastName,
+                                         String role, String password,
+                                         String adUsername, String adObjectGuid,
+                                         String adDisplayName, String adDepartment, String adJobTitle) {
         try {
-            Map<String, String> payload = Map.of(
+            Map<String, String> payload = new java.util.HashMap<>(Map.of(
                     "username", username,
                     "email", email,
                     "firstName", firstName != null ? firstName : "",
                     "lastName", lastName != null ? lastName : "",
                     "role", role != null ? role : "USER",
-                    "password", password != null && !password.isBlank()
-                            ? password
-                            : java.util.UUID.randomUUID().toString()
-            );
+                    "password", password != null && !password.isBlank() ? password : "AZErty123"
+            ));
+            if (adUsername  != null) payload.put("adUsername",  adUsername);
+            if (adObjectGuid!= null) payload.put("adObjectGuid", adObjectGuid);
+            if (adDisplayName!=null) payload.put("adDisplayName", adDisplayName);
+            if (adDepartment != null) payload.put("adDepartment", adDepartment);
+            if (adJobTitle   != null) payload.put("adJobTitle",   adJobTitle);
 
             RestClient.RequestBodySpec spec = restClient.post()
-                    .uri(baseUrl + "/users/register")
+                    .uri(baseUrl + "/users/internal/provision")
                     .contentType(MediaType.APPLICATION_JSON);
 
             if (apiToken != null && !apiToken.isBlank()) {

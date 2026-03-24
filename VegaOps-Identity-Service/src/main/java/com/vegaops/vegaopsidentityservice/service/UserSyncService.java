@@ -105,27 +105,28 @@ public class UserSyncService {
 
     private Optional<User> findExisting(UserServiceUserDto dto) {
         if (dto.getKeycloakId() != null && !dto.getKeycloakId().isBlank()) {
-            Optional<User> byKeycloak = userRepository.findByKeycloakId(dto.getKeycloakId());
+            Optional<User> byKeycloak = userRepository.findForUpdateByKeycloakId(dto.getKeycloakId());
             if (byKeycloak.isPresent()) {
                 return byKeycloak;
             }
         }
         if (dto.getEmail() != null && !dto.getEmail().isBlank()) {
-            Optional<User> byEmail = userRepository.findByEmail(dto.getEmail());
+            Optional<User> byEmail = userRepository.findForUpdateByEmail(dto.getEmail());
             if (byEmail.isPresent()) {
                 return byEmail;
             }
         }
         if (dto.getUsername() != null && !dto.getUsername().isBlank()) {
-            return userRepository.findByUsername(dto.getUsername());
+            return userRepository.findForUpdateByUsername(dto.getUsername());
         }
         return Optional.empty();
     }
 
     private User buildUser(UserServiceUserDto dto, UserStatus status, String displayName, String upn) {
-        UUID id = dto.getId() != null ? dto.getId() : UUID.randomUUID();
-        return User.builder()
-                .id(id)
+        // Do NOT set id when dto.getId() is null — let @GeneratedValue handle it.
+        // Setting a manual UUID forces Spring Data to call merge() instead of persist(),
+        // which throws StaleObjectStateException when no matching row exists yet.
+        User.UserBuilder builder = User.builder()
                 .username(dto.getUsername())
                 .email(dto.getEmail())
                 .displayName(displayName)
@@ -136,8 +137,11 @@ public class UserSyncService {
                 .jobTitle(dto.getAdJobTitle())
                 .mfaEnabled(dto.getMfaEnabled())
                 .lastLogin(dto.getLastLogin())
-                .status(status)
-                .build();
+                .status(status);
+        if (dto.getId() != null) {
+            builder.id(dto.getId());
+        }
+        return builder.build();
     }
 
     private UserStatus resolveStatus(UserServiceUserDto dto) {

@@ -26,6 +26,11 @@ public class UserStatusResult {
     private boolean locked;
     private boolean passwordExpired;
     private String objectGuid;
+    // Azure AD extended fields
+    private String userPrincipalName;
+    private String userType;
+    private String createdDateTime;
+    private String tenantDomain;       // extracted from UPN (e.g. veganext.onmicrosoft.com)
 
     public static UserStatusResult notFound(String username) {
         return UserStatusResult.builder()

@@ -201,6 +201,12 @@ export function DashboardNavbar() {
   const handleNotificationClick = (notification) => {
     markAsRead(notification.id);
     setShowNotifications(false);
+    // Navigate based on notification type / metadata
+    const navigateTo = notification.metadata?.navigateTo;
+    if (navigateTo) {
+      window.location.href = navigateTo;
+      return;
+    }
     if (
       notification.type === "TICKET" ||
       notification.type === "ticket_assigned" ||
@@ -208,6 +214,14 @@ export function DashboardNavbar() {
       notification.metadata?.ticketId
     ) {
       window.location.href = "/dashboard/tickets";
+      return;
+    }
+    // Session restore requests → identity page
+    if (
+      notification.metadata?.eventType === "SESSION_RESTORE_REQUEST" ||
+      notification.type === "SESSION_RESTORE_REQUEST"
+    ) {
+      window.location.href = "/dashboard/identity";
     }
   };
 

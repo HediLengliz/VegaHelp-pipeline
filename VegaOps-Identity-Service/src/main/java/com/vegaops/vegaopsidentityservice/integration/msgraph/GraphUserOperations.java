@@ -191,7 +191,7 @@ public class GraphUserOperations {
             return provider.getClient().users(identifier)
                     .buildRequest()
                     .select("id,displayName,mail,userPrincipalName,accountEnabled,department,"
-                            + "jobTitle,lastPasswordChangeDateTime,signInActivity,"
+                            + "jobTitle,lastPasswordChangeDateTime,createdDateTime,userType,"
                             + "onPremisesSamAccountName,onPremisesDistinguishedName,onPremisesSyncEnabled")
                     .get();
         } catch (Exception ignored) {
@@ -205,7 +205,7 @@ public class GraphUserOperations {
                 .buildRequest()
                 .filter(filter)
                 .select("id,displayName,mail,userPrincipalName,accountEnabled,department,"
-                        + "jobTitle,lastPasswordChangeDateTime,signInActivity,"
+                        + "jobTitle,lastPasswordChangeDateTime,createdDateTime,userType,"
                         + "onPremisesSamAccountName,onPremisesDistinguishedName,onPremisesSyncEnabled")
                 .top(1)
                 .get();
@@ -219,12 +219,18 @@ public class GraphUserOperations {
     private UserStatusResult mapToStatusResult(User user) {
         boolean isEnabled = user.accountEnabled != null ? user.accountEnabled : true;
         String sam = user.onPremisesSamAccountName;
-        log.info("MS Graph: found user {} (UPN={}, enabled={}, onPremSync={})",
-                user.displayName, user.userPrincipalName, isEnabled, user.onPremisesSyncEnabled);
+        String upn = user.userPrincipalName;
+        // Extract tenant domain from UPN (e.g. usr2@veganext.onmicrosoft.com → veganext.onmicrosoft.com)
+        String tenantDomain = null;
+        if (upn != null && upn.contains("@")) {
+            tenantDomain = upn.substring(upn.indexOf('@') + 1);
+        }
+        log.info("MS Graph: found user {} (UPN={}, enabled={}, type={}, onPremSync={})",
+                user.displayName, upn, isEnabled, user.userType, user.onPremisesSyncEnabled);
         return UserStatusResult.builder()
-                .username(sam != null ? sam : user.userPrincipalName)
+                .username(sam != null ? sam : upn)
                 .displayName(user.displayName)
-                .email(user.mail)
+                .email(user.mail != null ? user.mail : upn)
                 .found(true)
                 .enabled(isEnabled)
                 .locked(!isEnabled)
@@ -232,11 +238,14 @@ public class GraphUserOperations {
                 .department(user.department)
                 .title(user.jobTitle)
                 .objectGuid(user.id)
+                .userPrincipalName(upn)
+                .userType(user.userType != null ? user.userType : "Member")
+                .tenantDomain(tenantDomain)
+                .createdDateTime(user.createdDateTime != null
+                        ? user.createdDateTime.toLocalDateTime().toString() : null)
                 .passwordLastSet(user.lastPasswordChangeDateTime != null
                         ? user.lastPasswordChangeDateTime.toLocalDateTime().toString() : null)
-                .lastLogon(user.signInActivity != null
-                        && user.signInActivity.lastSignInDateTime != null
-                        ? user.signInActivity.lastSignInDateTime.toLocalDateTime().toString() : null)
+                .lastLogon(null) // requires AuditLog.Read.All permission in Azure AD
                 .build();
     }
 

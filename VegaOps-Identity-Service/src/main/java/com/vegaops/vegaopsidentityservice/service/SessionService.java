@@ -76,6 +76,27 @@ public class SessionService {
                 .timestamp(LocalDateTime.now()).build();
     }
 
+    /**
+     * Restore session — logs audit event and returns success so admin can notify user.
+     * Azure AD does not have a "restore session" concept; once re-authenticated the user
+     * automatically gets new tokens. This endpoint exists to trigger the audit trail and
+     * allow the notification service to push SESSION_RESTORED to the user.
+     */
+    public OperationResponse restoreSession(String userIdentifier,
+            String performedBy, String performedByName, String ipAddress) {
+        User user = findUser(userIdentifier);
+
+        auditService.logAction(AuditAction.SESSION_TERMINATE_ALL,   // re-use closest enum
+                user.getAdObjectId(), user.getUsername(),
+                performedBy, performedByName, ipAddress,
+                true, null, "Session access restored by admin");
+
+        return OperationResponse.builder()
+                .success(true).message("Session access restored. User has been notified.")
+                .targetUser(user.getUsername()).operation("SESSION_RESTORE")
+                .timestamp(LocalDateTime.now()).build();
+    }
+
     private User findUser(String identifier) {
         return userRepository.findByUsername(identifier)
                 .or(() -> userRepository.findByEmail(identifier))

@@ -148,6 +148,17 @@ public class IdentityController {
                 httpRequest.getRemoteAddr()));
     }
 
+    @PostMapping("/users/{userIdentifier}/sessions/restore")
+    @Operation(summary = "Restore session access — logs audit and notifies user")
+    public ResponseEntity<OperationResponse> restoreSession(
+            @PathVariable String userIdentifier,
+            @AuthenticationPrincipal Jwt jwt,
+            HttpServletRequest httpRequest) {
+        return ResponseEntity.ok(sessionService.restoreSession(
+                userIdentifier, extractPerformedBy(jwt), extractDisplayName(jwt),
+                httpRequest.getRemoteAddr()));
+    }
+
     // ─── AD Link Management ───────────────────────────────────────────────────────
 
     @PostMapping("/users/{userId}/link-ad")
