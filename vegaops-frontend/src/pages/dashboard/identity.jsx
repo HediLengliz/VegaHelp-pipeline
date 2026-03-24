@@ -2315,10 +2315,10 @@ export function Identity() {
                       <td className="px-6 py-4">
                         <div>
                           <p className="text-xs font-medium text-gray-700 dark:text-gray-300">
-                            {user.createdTimestamp ? new Date(user.createdTimestamp).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
+                            {user.createdAt ? new Date(user.createdAt).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'}
                           </p>
                           <p className="text-[10px] text-gray-400 dark:text-gray-500 mt-0.5">
-                            {user.createdTimestamp ? formatDistanceToNow(new Date(user.createdTimestamp)) + ' ago' : ''}
+                            {user.createdAt ? formatDistanceToNow(new Date(user.createdAt)) + ' ago' : ''}
                           </p>
                         </div>
                       </td>

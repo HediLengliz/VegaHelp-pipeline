@@ -5,6 +5,7 @@ import com.vegaops.asset.entity.Asset;
 import com.vegaops.asset.entity.StorageDevice;
 import com.vegaops.asset.entity.enums.AssetStatus;
 import com.vegaops.asset.entity.enums.AssetType;
+import com.vegaops.asset.entity.enums.BitlockerStatus;
 import com.vegaops.asset.repository.AssetRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -12,10 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Optional;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -26,122 +24,188 @@ public class LocalAssetSyncService {
 
     @Transactional
     public Map<String, Object> processLocalAsset(LocalAssetSyncRequest req) {
-        // Try to find by Serial Number (most reliable)
+
+        // ── Lookup existing asset ─────────────────────────────────────────────
         Optional<Asset> existing = Optional.empty();
+
         if (req.getSerialNumber() != null && !"UNKNOWN".equals(req.getSerialNumber())) {
             existing = assetRepository.findBySerialNumber(req.getSerialNumber());
         }
-
-        // Fallback to Hostname
         if (existing.isEmpty() && req.getHostname() != null) {
             var byHostname = assetRepository.findByHostname(req.getHostname());
-            if (!byHostname.isEmpty()) {
-                existing = Optional.of(byHostname.get(0));
-            }
+            if (!byHostname.isEmpty()) existing = Optional.of(byHostname.get(0));
         }
 
-        Asset asset = existing.orElse(new Asset());
+        Asset asset   = existing.orElse(new Asset());
         boolean isNew = existing.isEmpty();
 
         if (isNew) {
             asset.setAssetTag("LOCAL-" + (req.getHostname() != null ? req.getHostname() : "UNKNOWN"));
             asset.setStatus(AssetStatus.ACTIVE);
-            asset.setAssetType(AssetType.WORKSTATION); // Default
+            asset.setAssetType(AssetType.WORKSTATION);
         }
 
-        // Update core fields
-        if (req.getHostname() != null) asset.setHostname(req.getHostname());
-        if (req.getSerialNumber() != null && !"UNKNOWN".equals(req.getSerialNumber())) asset.setSerialNumber(req.getSerialNumber());
-        if (req.getManufacturer() != null) asset.setManufacturer(req.getManufacturer());
-        if (req.getModel() != null) asset.setModel(req.getModel());
-        if (req.getDomain() != null) asset.setDomainName(req.getDomain());
-        
-        // Update User Linkage (if provided)
-        if (req.getUsername() != null && !req.getUsername().isEmpty()) {
-            // Check if we should update assignment. 
-            // If currently unassigned, assign it.
-            // If currently assigned to someone else, log a warning or update based on policy.
-            // For now, we update the "Last Logged In" or "Assigned Name" field for visibility.
+        // ── Core identity ─────────────────────────────────────────────────────
+        setIfNotNull(req.getHostname(),     asset::setHostname);
+        setIfNotNull(req.getManufacturer(), asset::setManufacturer);
+        setIfNotNull(req.getModel(),        asset::setModel);
+        if (req.getSerialNumber() != null && !"UNKNOWN".equals(req.getSerialNumber()))
+            asset.setSerialNumber(req.getSerialNumber());
+
+        // ── User assignment ───────────────────────────────────────────────────
+        if (req.getUsername() != null && !req.getUsername().isBlank()) {
             asset.setAssignedUserName(req.getUsername());
-            
-            // If currently unassigned, we could "suggest" this assignment or auto-assign
-            // asset.setAssignedUserId(req.getUsername()); // Only if we map username to ID
+        }
+        if (req.getDomain() != null) {
+            asset.setDomainName(req.getDomain());
+            asset.setDomainJoined(!req.getDomain().isBlank());
         }
 
-        // Hardware - CPU
+        // ── CPU ───────────────────────────────────────────────────────────────
         if (req.getCpu() != null) {
-            asset.setCpuManufacturer(req.getCpu().getManufacturer());
-            asset.setCpuName(req.getCpu().getBrand());
-            asset.setCpuCores(req.getCpu().getCores());
-            if (req.getCpu().getSpeed() != null) {
-                asset.setCpuSpeedGHz(req.getCpu().getSpeed());
-            }
+            var cpu = req.getCpu();
+            setIfNotNull(cpu.getManufacturer(), asset::setCpuManufacturer);
+            setIfNotNull(cpu.getBrand(),        asset::setCpuName);
+            setIfNotNull(cpu.getCores(),        asset::setCpuCores);
+            setIfNotNull(cpu.getPhysicalCores(),asset::setCpuThreads);
+            if (cpu.getSpeedGHz() != null)      asset.setCpuSpeedGHz(cpu.getSpeedGHz());
         }
 
-        // Hardware - Memory
-        if (req.getMemory() != null) {
-            // Bytes to GB
-            long totalBytes = req.getMemory().getTotal();
-            asset.setTotalMemoryGB(totalBytes / (1024 * 1024 * 1024));
+        // ── Memory ────────────────────────────────────────────────────────────
+        if (req.getMemory() != null && req.getMemory().getTotalBytes() != null) {
+            long totalGB = req.getMemory().getTotalBytes() / (1024L * 1024 * 1024);
+            asset.setTotalMemoryGB(totalGB);
         }
 
-        // Hardware - OS
+        // ── OS ───────────────────────────────────────────────────────────────
         if (req.getOs() != null) {
-            asset.setOsName(req.getOs().getPlatform() + " " + req.getOs().getDistro());
-            asset.setOsVersion(req.getOs().getRelease());
-            asset.setOsArchitecture(req.getOs().getArch());
-            asset.setPlatform(req.getOs().getPlatform());
-        }
-
-        // Hardware - Disks
-        if (req.getDisks() != null && !req.getDisks().isEmpty()) {
-            long totalStorage = 0;
-            asset.getStorageDevices().clear();
-            for (LocalAssetSyncRequest.DiskInfo disk : req.getDisks()) {
-                StorageDevice sd = new StorageDevice();
-                sd.setName(disk.getName());
-                sd.setModel(disk.getName()); // systeminformation might put model in name
-                sd.setManufacturer(disk.getDevice()); // close enough
-                sd.setCapacityGB(disk.getSize() / (1024 * 1024 * 1024));
-                sd.setType(disk.getType());
-                asset.addStorageDevice(sd);
-                
-                totalStorage += sd.getCapacityGB();
+            var os = req.getOs();
+            if (os.getDistro()   != null) asset.setOsName(os.getDistro());
+            if (os.getRelease()  != null) asset.setOsVersion(os.getRelease());
+            if (os.getArch()     != null) asset.setOsArchitecture(os.getArch());
+            if (os.getPlatform() != null) asset.setPlatform(os.getPlatform());
+            if (os.getBuild()    != null) asset.setOsBuildNumber(os.getBuild());
+            if (os.getKernel()   != null) asset.setPlatformVersion(os.getKernel());
+            if (os.getLastBootTime() != null) {
+                try {
+                    asset.setLastBootTime(LocalDateTime.parse(os.getLastBootTime().replace("Z", "")));
+                } catch (Exception ignored) { /* parse best-effort */ }
             }
-            asset.setTotalStorageGB(totalStorage);
         }
 
-        // Hardware - GPU
+        // ── Disks (physical) ─────────────────────────────────────────────────
+        if (req.getDisks() != null && !req.getDisks().isEmpty()) {
+            long totalStorageGB = 0;
+            asset.getStorageDevices().clear();
+            for (LocalAssetSyncRequest.DiskInfo d : req.getDisks()) {
+                if (d.getSizeBytes() == null || d.getSizeBytes() == 0) continue;
+                StorageDevice sd = new StorageDevice();
+                sd.setDeviceName(d.getName());
+                long capacityGB = d.getSizeBytes() / (1024L * 1024 * 1024);
+                sd.setCapacityGB(capacityGB);
+                sd.setDeviceType(d.getType());
+                sd.setSerialNumber(d.getSerialNum());
+                if (d.getInterfaceType() != null) sd.setInterfaceType(d.getInterfaceType());
+                asset.addStorageDevice(sd);
+                totalStorageGB += capacityGB;
+            }
+            asset.setTotalStorageGB(totalStorageGB);
+            // Detect primary storage type from first disk
+            req.getDisks().stream().findFirst().ifPresent(d -> {
+                if (d.getType() != null) asset.setPrimaryStorageType(d.getType());
+            });
+        }
+
+        // ── GPU ───────────────────────────────────────────────────────────────
         if (req.getGpu() != null && !req.getGpu().isEmpty()) {
             var g = req.getGpu().get(0);
-            asset.setGpuName(g.getModel());
-            if (g.getVram() != null) {
-                asset.setGpuMemoryGB((long) (g.getVram() / 1024)); // usually in MB?
+            if (g.getModel()  != null) asset.setGpuName(g.getModel());
+            if (g.getVendor() != null) asset.setGpuManufacturer(g.getVendor());
+            if (g.getVramMB() != null) {
+                asset.setGpuMemoryGB(Math.round(g.getVramMB() / 1024.0));
             }
         }
 
-        // Network
+        // ── Network ───────────────────────────────────────────────────────────
         if (req.getNetwork() != null) {
-            for (LocalAssetSyncRequest.NetworkInfo net : req.getNetwork()) {
-                if (net.getIp4() != null && !net.getIp4().equals("127.0.0.1") && !net.getIp4().equals("::1")) {
-                    asset.setIpAddress(net.getIp4());
-                    asset.setMacAddress(net.getMac());
-                    break; // Just take the first valid non-localhost
+            req.getNetwork().stream()
+               .filter(n -> n.getIp4() != null
+                         && !n.getIp4().equals("127.0.0.1")
+                         && !n.getIp4().isBlank())
+               .findFirst()
+               .ifPresent(n -> {
+                   asset.setIpAddress(n.getIp4());
+                   asset.setMacAddress(n.getMac());
+               });
+        }
+
+        // ── Battery ───────────────────────────────────────────────────────────
+        if (req.getBattery() != null) {
+            var b = req.getBattery();
+            boolean has = Boolean.TRUE.equals(b.getHasBattery());
+            asset.setHasBattery(has);
+            if (has) {
+                if (b.getCycleCount()       != null) asset.setBatteryCycleCount(b.getCycleCount());
+                if (b.getHealthPercent()    != null) asset.setBatteryHealthPercentage(b.getHealthPercent());
+                if (b.getDesignedCapacity() != null) asset.setBatteryDesignCapacityMWh(b.getDesignedCapacity());
+                if (b.getMaxCapacity()      != null) asset.setBatteryFullChargeCapacityMWh(b.getMaxCapacity());
+                // Determine battery status label
+                if (b.getHealthPercent() != null) {
+                    if (b.getHealthPercent() >= 80)      asset.setBatteryStatus("OK");
+                    else if (b.getHealthPercent() >= 50) asset.setBatteryStatus("Degraded");
+                    else                                 asset.setBatteryStatus("Replace");
                 }
             }
         }
 
+        // ── BitLocker ─────────────────────────────────────────────────────────
+        if (req.getBitlocker() != null && !req.getBitlocker().isEmpty()) {
+            // Use C: drive (or first entry) as the primary status
+            req.getBitlocker().stream()
+               .filter(bl -> bl.getMountPoint() != null)
+               .filter(bl -> bl.getMountPoint().equalsIgnoreCase("C:") ||
+                             bl.getMountPoint().equalsIgnoreCase("/"))
+               .findFirst()
+               .or(() -> req.getBitlocker().stream().findFirst())
+               .ifPresent(bl -> {
+                   asset.setBitlockerProtectedVolume(bl.getMountPoint());
+                   if (bl.getEncryptionMethod()     != null) asset.setBitlockerEncryptionMethod(bl.getEncryptionMethod());
+                   if (bl.getEncryptionPercentage() != null) asset.setBitlockerEncryptionPercentage(bl.getEncryptionPercentage());
+
+                   String protection = bl.getProtectionStatus();
+                   String volStatus  = bl.getVolumeStatus();
+                   if ("On".equalsIgnoreCase(protection) ||
+                       "FullyEncrypted".equalsIgnoreCase(volStatus)) {
+                       asset.setBitlockerStatus(BitlockerStatus.ENABLED);
+                   } else if ("Off".equalsIgnoreCase(protection) ||
+                              "FullyDecrypted".equalsIgnoreCase(volStatus)) {
+                       asset.setBitlockerStatus(BitlockerStatus.DISABLED);
+                   } else if ("EncryptionInProgress".equalsIgnoreCase(volStatus)) {
+                       asset.setBitlockerStatus(BitlockerStatus.ENCRYPTING);
+                   } else {
+                       asset.setBitlockerStatus(BitlockerStatus.UNKNOWN);
+                   }
+               });
+        }
+
+        // ── Timestamps ───────────────────────────────────────────────────────
         asset.setLastSeenDate(LocalDateTime.now());
-        asset.setLastSeenIp("Local Agent"); // Could get from request context
+        asset.setLastSeenIp("Local Agent");
 
         assetRepository.save(asset);
-        
-        log.info("Local asset synced: {} (ID: {})", asset.getHostname(), asset.getId());
+        log.info("Local asset synced: {} | user: {} | action: {}",
+                 asset.getHostname(), asset.getAssignedUserName(), isNew ? "CREATED" : "UPDATED");
 
-        Map<String, Object> response = new HashMap<>();
-        response.put("success", true);
-        response.put("assetId", asset.getId());
-        response.put("action", isNew ? "CREATED" : "UPDATED");
-        return response;
+        Map<String, Object> result = new HashMap<>();
+        result.put("success",  true);
+        result.put("assetId",  asset.getId());
+        result.put("hostname", asset.getHostname());
+        result.put("action",   isNew ? "CREATED" : "UPDATED");
+        return result;
+    }
+
+    // ── Helper ────────────────────────────────────────────────────────────────
+    private <T> void setIfNotNull(T value, java.util.function.Consumer<T> setter) {
+        if (value != null) setter.accept(value);
     }
 }

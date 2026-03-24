@@ -343,7 +343,20 @@ export const assetService = {
     runSuperOpsScript: async (assetId, scriptId, args = {}) => {
         const response = await api.post(`/superops/assets/${assetId}/run-script/${scriptId}`, args);
         return response.data;
-    }
+    },
+
+    // ── Local Device Agent ──────────────────────────────────────────────────
+    /** POST hardware snapshot collected by the local agent to the backend. */
+    syncLocalHardware: async (snapshot) => {
+        const response = await api.post('/api/local-assets/sync', snapshot);
+        return response.data;
+    },
+
+    /** GET the stored hardware record for the currently authenticated user. */
+    getMyHardware: async () => {
+        const response = await api.get('/api/local-assets/my-hardware');
+        return response.data;
+    },
 };
 
 export default assetService;

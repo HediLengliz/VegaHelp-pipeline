@@ -119,8 +119,8 @@ public interface AssetRepository extends JpaRepository<Asset, UUID>, JpaSpecific
         @Query("SELECT a FROM Asset a WHERE " +
                 "lower(a.assignedUserName) = lower(:username) OR " +
                 "lower(a.assignedUserEmail) = lower(:username) OR " +
-                "lower(a.superopsLoggedInUser) LIKE lower(concat('%', :username)) OR " +
-                "lower(a.superopsRequesterEmail) = lower(:username) OR " +
-                "lower(a.superopsRequesterName) = lower(:username)")
+                "lower(a.superOpsLoggedInUser) LIKE lower(concat('%', :username)) OR " +
+                "lower(a.superOpsRequesterEmail) = lower(:username) OR " +
+                "lower(a.superOpsRequesterName) = lower(:username)")
         List<Asset> findAssetsByUser(@Param("username") String username);
 }
