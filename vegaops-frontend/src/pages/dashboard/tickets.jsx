@@ -1098,12 +1098,20 @@ export function Tickets() {
         );
     }
 
-    // Filter by Azure AD company users (IT_SUPPORT role)
-    const byCompanyUsers = (isITSupport && selectedCompany && companyUserEmails.size > 0)
-        ? tickets.filter(t => t.requesterEmail && companyUserEmails.has(t.requesterEmail.toLowerCase()))
-        : tickets;
+    // Filter by selected company — match by SuperOps client ID OR by company user emails
+    const byCompanyUsers = (() => {
+        if (!selectedCompany) return tickets;
+        const clientId = selectedCompany.superOpsClientId;
+        const hasEmails = companyUserEmails.size > 0;
+        if (!clientId && !hasEmails) return tickets;
+        return tickets.filter(t => {
+            if (clientId && t.superOpsClientId === clientId) return true;
+            if (hasEmails && t.requesterEmail && companyUserEmails.has(t.requesterEmail.toLowerCase())) return true;
+            return false;
+        });
+    })();
 
-    // Further filter by selected SuperOps client
+    // Further filter by selected SuperOps client dropdown
     const displayedTickets = selectedClientId
         ? byCompanyUsers.filter(t => t.superOpsClientId === selectedClientId)
         : byCompanyUsers;

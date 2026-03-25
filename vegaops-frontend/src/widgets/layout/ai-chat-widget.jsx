@@ -18,7 +18,8 @@ import {
     CodeBracketIcon,
     TableCellsIcon,
     ChatBubbleLeftRightIcon,
-    DocumentArrowUpIcon as DocumentArrowUpIconSolid
+    DocumentArrowUpIcon as DocumentArrowUpIconSolid,
+    ExclamationTriangleIcon
 } from "@heroicons/react/24/solid";
 import { 
     TrashIcon as TrashIconOutline,
@@ -212,6 +213,42 @@ function FileAttachment({ file, onRemove }) {
     );
 }
 
+// Modern confirm dialog component (replaces native confirm())
+function ConfirmDialog({ isOpen, title, message, confirmLabel = "Delete", cancelLabel = "Cancel", onConfirm, onCancel, variant = "danger" }) {
+    if (!isOpen) return null;
+    const colors = variant === "danger"
+        ? { icon: "bg-red-100 dark:bg-red-900/30", iconText: "text-red-600 dark:text-red-400", btn: "bg-red-600 hover:bg-red-700 dark:bg-red-600 dark:hover:bg-red-700" }
+        : { icon: "bg-amber-100 dark:bg-amber-900/30", iconText: "text-amber-600 dark:text-amber-400", btn: "bg-amber-600 hover:bg-amber-700 dark:bg-amber-600 dark:hover:bg-amber-700" };
+
+    return (
+        <div className="absolute inset-0 bg-black/50 dark:bg-black/70 z-50 flex items-center justify-center p-4 animate-fade-in">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl border border-gray-200 dark:border-gray-700 max-w-xs w-full overflow-hidden animate-scale-in">
+                <div className="p-5 text-center">
+                    <div className={`mx-auto w-12 h-12 rounded-full ${colors.icon} flex items-center justify-center mb-3`}>
+                        <ExclamationTriangleIcon className={`h-6 w-6 ${colors.iconText}`} />
+                    </div>
+                    <h4 className="text-base font-semibold text-gray-900 dark:text-white mb-1">{title}</h4>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">{message}</p>
+                </div>
+                <div className="flex border-t border-gray-100 dark:border-gray-700">
+                    <button
+                        onClick={onCancel}
+                        className="flex-1 py-3 text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors border-r border-gray-100 dark:border-gray-700"
+                    >
+                        {cancelLabel}
+                    </button>
+                    <button
+                        onClick={onConfirm}
+                        className={`flex-1 py-3 text-sm font-medium text-white ${colors.btn} transition-colors`}
+                    >
+                        {confirmLabel}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 // Chat history sidebar component
 function ChatHistorySidebar({ 
     isOpen, 
@@ -330,6 +367,9 @@ export function AiChatWidget() {
     const [chats, setChats] = useState([]);
     const [currentChatId, setCurrentChatId] = useState(null);
     const [chatHistory, setChatHistory] = useState([activeGreeting]);
+
+    // Confirm dialog state
+    const [confirmDialog, setConfirmDialog] = useState({ open: false, type: null, chatId: null });
 
     // Track auth errors
     const [authError, setAuthError] = useState(false);
@@ -521,16 +561,20 @@ export function AiChatWidget() {
         }
     }, [chats]);
 
-    // Delete chat
+    // Delete chat (opens confirm dialog)
     const handleDeleteChat = useCallback((chatId) => {
-        if (confirm('Are you sure you want to delete this chat?')) {
-            setChats(prev => prev.filter(c => c.id !== chatId));
-            if (currentChatId === chatId) {
-                setCurrentChatId(null);
-                setChatHistory([activeGreeting]);
-            }
+        setConfirmDialog({ open: true, type: 'delete', chatId });
+    }, []);
+
+    const confirmDeleteChat = useCallback(() => {
+        const chatId = confirmDialog.chatId;
+        setChats(prev => prev.filter(c => c.id !== chatId));
+        if (currentChatId === chatId) {
+            setCurrentChatId(null);
+            setChatHistory([activeGreeting]);
         }
-    }, [currentChatId]);
+        setConfirmDialog({ open: false, type: null, chatId: null });
+    }, [confirmDialog.chatId, currentChatId]);
 
     // Update chat messages
     const updateCurrentChat = useCallback((messages) => {
@@ -1311,12 +1355,15 @@ export function AiChatWidget() {
     };
 
     const handleClearChat = () => {
-        if (confirm('Are you sure you want to clear this chat?')) {
-            const cleared = [activeGreeting];
-            setChatHistory(cleared);
-            updateCurrentChat(cleared);
-        }
+        setConfirmDialog({ open: true, type: 'clear', chatId: null });
     };
+
+    const confirmClearChat = useCallback(() => {
+        const cleared = [activeGreeting];
+        setChatHistory(cleared);
+        updateCurrentChat(cleared);
+        setConfirmDialog({ open: false, type: null, chatId: null });
+    }, [updateCurrentChat]);
 
     // Professional markdown formatter (ChatGPT/Claude style)
     const formatBotMessage = useCallback((rawText) => {
@@ -1802,6 +1849,18 @@ export function AiChatWidget() {
                             </div>
                         </div>
                     )}
+
+                    {/* Confirm Dialog */}
+                    <ConfirmDialog
+                        isOpen={confirmDialog.open}
+                        title={confirmDialog.type === 'delete' ? 'Delete Chat' : 'Clear Chat'}
+                        message={confirmDialog.type === 'delete'
+                            ? 'This chat will be permanently deleted. This action cannot be undone.'
+                            : 'All messages in this chat will be cleared. This action cannot be undone.'}
+                        confirmLabel={confirmDialog.type === 'delete' ? 'Delete' : 'Clear'}
+                        onConfirm={confirmDialog.type === 'delete' ? confirmDeleteChat : confirmClearChat}
+                        onCancel={() => setConfirmDialog({ open: false, type: null, chatId: null })}
+                    />
 
                     {/* Chat History Sidebar */}
                     <ChatHistorySidebar

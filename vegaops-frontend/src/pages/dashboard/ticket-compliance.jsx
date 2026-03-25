@@ -75,13 +75,13 @@ const VIOLATION_CHIP = {
 // ─── Shared class strings ─────────────────────────────────────────────────────
 const textareaCls =
     "w-full px-3.5 py-2.5 text-sm rounded-xl border border-gray-200 dark:border-gray-600 " +
-    "bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 " +
+    "bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 " +
     "placeholder-gray-400 dark:placeholder-gray-400 " +
     "focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent " +
     "resize-none transition-colors [color-scheme:light] dark:[color-scheme:dark]";
 
 const cardCls =
-    "bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-sm dark:shadow-none";
+    "bg-white dark:bg-gray-900/80 border border-gray-200 dark:border-gray-800 rounded-2xl shadow-sm dark:shadow-none backdrop-blur-sm";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function formatDate(dateStr) {
@@ -115,7 +115,7 @@ function ViolationTypeSelector({ selected, onChange }) {
                         className={`p-4 rounded-xl border-2 text-left transition-all ${
                             active
                                 ? type.activeCls
-                                : "border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 hover:border-gray-400 dark:hover:border-gray-500"
+                                : "border-gray-300 dark:border-gray-700 bg-white dark:bg-gray-800 hover:border-gray-400 dark:hover:border-gray-600"
                         }`}
                     >
                         <div className="flex items-center gap-2 mb-1">
@@ -223,7 +223,7 @@ function ComplianceFilingForm({ preselectedTicket, editTicket, onSuccess, onCanc
                     <button
                         type="button"
                         onClick={onCancel}
-                        className="px-5 py-2.5 rounded-xl text-sm font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                        className="px-5 py-2.5 rounded-xl text-sm font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
                     >
                         Cancel
                     </button>
@@ -249,7 +249,7 @@ function ComplianceFilingForm({ preselectedTicket, editTicket, onSuccess, onCanc
 // ─── Violation Row ─────────────────────────────────────────────────────────────
 function ViolationRow({ ticket, onEdit, onClear, onView }) {
     const label = VIOLATION_LABEL[ticket.complianceViolationType] || "Compliance";
-    const chipCls = VIOLATION_CHIP[ticket.complianceViolationType] || "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300";
+    const chipCls = VIOLATION_CHIP[ticket.complianceViolationType] || "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300";
 
     return (
         <tr
@@ -324,7 +324,7 @@ function ViolationRow({ ticket, onEdit, onClear, onView }) {
 function ViolationDetailPanel({ ticket, onClose }) {
     if (!ticket) return null;
     const label  = VIOLATION_LABEL[ticket.complianceViolationType] || "Compliance";
-    const chipCls = VIOLATION_CHIP[ticket.complianceViolationType] || "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300";
+    const chipCls = VIOLATION_CHIP[ticket.complianceViolationType] || "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300";
 
     return (
         <div className={`${cardCls} p-6 space-y-5`}>
@@ -364,7 +364,7 @@ function ViolationDetailPanel({ ticket, onClose }) {
             {/* Description */}
             <div>
                 <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">Description</p>
-                <div className="bg-gray-50 dark:bg-gray-700 rounded-xl p-4 border border-gray-200 dark:border-gray-600">
+                <div className="bg-gray-50 dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-600">
                     <p className="text-sm text-gray-700 dark:text-gray-200 whitespace-pre-wrap leading-relaxed">
                         {ticket.complianceViolationReason || "—"}
                     </p>
@@ -449,14 +449,14 @@ export function TicketCompliance() {
     const isAdmin    = ["ADMIN", "SUPERADMIN", "IT_SUPPORT"].includes(user?.role);
 
     return (
-        <div className="flex flex-col gap-6 pb-8">
+        <div className="flex flex-col gap-6 pb-8 min-h-screen">
 
             {/* ── Header ───────────────────────────────────────────────── */}
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                     <button
                         onClick={() => navigate("/dashboard/tickets")}
-                        className="w-9 h-9 flex items-center justify-center rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                        className="w-9 h-9 flex items-center justify-center rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800/80 hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
                     >
                         <ArrowLeftIcon className="h-4 w-4 text-gray-600 dark:text-gray-300" />
                     </button>
@@ -488,7 +488,7 @@ export function TicketCompliance() {
                     <p className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">Total Violations</p>
                     <p className="text-3xl font-bold text-gray-900 dark:text-white">{pagination.total}</p>
                 </div>
-                <div className="bg-amber-50 dark:bg-amber-900 border border-amber-300 dark:border-amber-700 rounded-2xl p-5">
+                <div className="bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 rounded-2xl p-5">
                     <p className="text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-400 mb-1">Showing</p>
                     <p className="text-3xl font-bold text-amber-800 dark:text-amber-200">{violations.length}</p>
                 </div>
@@ -502,7 +502,7 @@ export function TicketCompliance() {
                                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors capitalize ${
                                     filter === f
                                         ? "bg-amber-500 text-white"
-                                        : "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
+                                        : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"
                                 }`}
                             >
                                 {f === "mine" ? "Filed by me" : "All"}
@@ -539,7 +539,7 @@ export function TicketCompliance() {
                     </div>
                 ) : violations.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 gap-4">
-                        <div className="w-16 h-16 rounded-full bg-gray-100 dark:bg-gray-700 flex items-center justify-center">
+                        <div className="w-16 h-16 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
                             <DocumentTextIcon className="h-8 w-8 text-gray-400 dark:text-gray-500" />
                         </div>
                         <p className="text-sm text-gray-500 dark:text-gray-400">No compliance violations found</p>
@@ -548,7 +548,7 @@ export function TicketCompliance() {
                     <div className="overflow-x-auto">
                         <table className="w-full min-w-[900px] table-auto">
                             <thead>
-                                <tr className="bg-gray-50 dark:bg-gray-700">
+                                <tr className="bg-gray-50 dark:bg-gray-800">
                                     {["Ticket", "Subject", "Violation Type", "Description", "Filed By", "Filed At", "Actions"].map((col) => (
                                         <th key={col} className="border-b border-gray-200 dark:border-gray-700 py-3.5 px-6 text-left">
                                             <span className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">

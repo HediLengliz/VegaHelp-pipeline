@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
     Typography,
     Button,
@@ -7,6 +7,11 @@ import {
     IconButton,
     Tooltip,
 } from "@material-tailwind/react";
+import {
+    AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
+    LineChart, Line, RadialBarChart, RadialBar, ComposedChart,
+    XAxis, YAxis, CartesianGrid, Tooltip as RTooltip, ResponsiveContainer, Legend,
+} from "recharts";
 import {
     MagnifyingGlassIcon,
     ArrowPathIcon,
@@ -26,6 +31,8 @@ import {
     LockClosedIcon,
 } from "@heroicons/react/24/outline";
 import { auditService } from "@/services/auditService";
+import { useCompany } from "@/contexts/CompanyContext";
+import { companyService } from "@/services/companyService";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { toast } from "react-toastify";
@@ -200,7 +207,36 @@ function StatCard({ title, value, icon: Icon, color = COLORS.primary, subtitle }
     );
 }
 
+// ─── Premium Chart Tooltip ───────────────────────────────────────────────────
+function ChartTip({ active, payload, label }) {
+    if (!active || !payload?.length) return null;
+    return (
+        <div className="bg-white/95 dark:bg-gray-800/95 backdrop-blur-xl border border-gray-200/50 dark:border-gray-700/50 rounded-2xl shadow-2xl p-4 text-sm min-w-[140px]">
+            {label && <p className="font-semibold text-gray-800 dark:text-gray-200 mb-2.5 text-xs tracking-wide uppercase">{label}</p>}
+            {payload.map((e, i) => (
+                <div key={i} className="flex items-center justify-between gap-4 py-0.5">
+                    <div className="flex items-center gap-2">
+                        <div className="w-2.5 h-2.5 rounded-full shrink-0 ring-2 ring-white/50 dark:ring-gray-700/50" style={{ background: e.color }} />
+                        <span className="text-gray-500 dark:text-gray-400 text-xs">{e.name}</span>
+                    </div>
+                    <span className="font-bold text-gray-900 dark:text-white text-sm tabular-nums">{typeof e.value === "number" ? e.value.toLocaleString() : e.value}</span>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+const ACTION_COLORS = {
+    CREATED: "#10b981", UPDATED: "#3b82f6", DELETED: "#ef4444",
+    ASSIGNED: "#8b5cf6", ESCALATED: "#f59e0b", RESOLVED: "#0ea5e9",
+    CLOSED: "#64748b", COMMENTED: "#6366f1", STATUS_CHANGED: "#f97316",
+    USER_LOGIN: "#22c55e",
+};
+
+const ENTITY_COLORS = ["#0ea5e9","#10b981","#f59e0b","#8b5cf6","#ef4444","#06b6d4","#f97316","#ec4899"];
+
 export function Audits() {
+    const { selectedCompany } = useCompany();
     const [searchQuery, setSearchQuery] = useState("");
     const [auditLogs, setAuditLogs] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -226,9 +262,65 @@ export function Audits() {
     const [ticketTimelineNumber, setTicketTimelineNumber] = useState("");
     const [loadingTimeline, setLoadingTimeline] = useState(false);
 
+    // Stats from backend
+    const [stats, setStats] = useState(null);
+    const [companyUserEmails, setCompanyUserEmails] = useState(new Set());
+
     useEffect(() => {
         setMounted(true);
+        // Fetch audit stats
+        auditService.getAuditStats().then(setStats).catch(() => {});
     }, []);
+
+    // Load company users when company selected (for filtering)
+    useEffect(() => {
+        if (!selectedCompany?.id) { setCompanyUserEmails(new Set()); return; }
+        companyService.getCompanyUsers(selectedCompany.id).then(users => {
+            const emails = new Set();
+            (users || []).forEach(u => {
+                if (u.email) emails.add(u.email.toLowerCase());
+                if (u.username) emails.add(u.username.toLowerCase());
+                if (u.userPrincipalName) emails.add(u.userPrincipalName.toLowerCase());
+            });
+            setCompanyUserEmails(emails);
+        }).catch(() => setCompanyUserEmails(new Set()));
+    }, [selectedCompany]);
+
+    // ── Chart data from stats ────────────────────────────────────────────────
+    const actionChartData = useMemo(() => {
+        if (!stats?.auditsByAction) return [];
+        return Object.entries(stats.auditsByAction)
+            .map(([name, value]) => ({ name: name.replace(/_/g, " "), value, fill: ACTION_COLORS[name] || COLORS.primary }))
+            .sort((a, b) => b.value - a.value);
+    }, [stats]);
+
+    const entityChartData = useMemo(() => {
+        if (!stats?.auditsByEntityType) return [];
+        return Object.entries(stats.auditsByEntityType)
+            .map(([name, value], i) => ({ name, value, fill: ENTITY_COLORS[i % ENTITY_COLORS.length] }))
+            .sort((a, b) => b.value - a.value);
+    }, [stats]);
+
+    const dailyChartData = useMemo(() => {
+        if (!stats?.auditsByDay) return [];
+        return Object.entries(stats.auditsByDay)
+            .sort(([a], [b]) => a.localeCompare(b))
+            .slice(-14) // last 14 days
+            .map(([date, count]) => ({
+                date: new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+                count,
+            }));
+    }, [stats]);
+
+    const hourlyChartData = useMemo(() => {
+        if (!stats?.auditsByHour) return [];
+        return Object.entries(stats.auditsByHour)
+            .sort(([a], [b]) => Number(a) - Number(b))
+            .map(([hour, count]) => ({
+                hour: `${hour.padStart(2, "0")}:00`,
+                count,
+            }));
+    }, [stats]);
 
     const handleViewLog = (log) => {
         setViewLog(log);
@@ -261,10 +353,10 @@ export function Audits() {
     };
 
     const toggleSelectAll = () => {
-        if (selectedIds.size === auditLogs.length && auditLogs.length > 0) {
+        if (selectedIds.size === displayedLogs.length && displayedLogs.length > 0) {
             setSelectedIds(new Set());
         } else {
-            setSelectedIds(new Set(auditLogs.map(l => l.id)));
+            setSelectedIds(new Set(displayedLogs.map(l => l.id)));
         }
     };
 
@@ -324,8 +416,8 @@ export function Audits() {
     // Export all currently visible audits as PDF
     const exportAllPdf = () => {
         const logsToExport = selectedIds.size > 0
-            ? auditLogs.filter(l => selectedIds.has(l.id))
-            : auditLogs;
+            ? displayedLogs.filter(l => selectedIds.has(l.id))
+            : displayedLogs;
         if (logsToExport.length === 0) { toast.error("No logs to export"); return; }
         const doc = new jsPDF({ orientation: "landscape" });
         doc.setFontSize(16);
@@ -412,11 +504,20 @@ export function Audits() {
         });
     };
 
+    // ── Company-filtered logs ─────────────────────────────────────────────
+    const displayedLogs = useMemo(() => {
+        if (!selectedCompany || companyUserEmails.size === 0) return auditLogs;
+        return auditLogs.filter(log => {
+            const email = (log.userEmail || log.userName || "").toLowerCase();
+            return companyUserEmails.has(email);
+        });
+    }, [auditLogs, selectedCompany, companyUserEmails]);
+
     // Calculate stats for stat cards
-    const totalAudits = pagination.totalElements || auditLogs.length;
-    const loginCount = auditLogs.filter(l => l.action?.includes('LOGIN')).length;
-    const createdCount = auditLogs.filter(l => l.action === 'CREATED').length;
-    const updatedCount = auditLogs.filter(l => l.action === 'UPDATED').length;
+    const totalAudits = pagination.totalElements || displayedLogs.length;
+    const loginCount = displayedLogs.filter(l => l.action?.includes('LOGIN')).length;
+    const createdCount = displayedLogs.filter(l => l.action === 'CREATED').length;
+    const updatedCount = displayedLogs.filter(l => l.action === 'UPDATED').length;
 
     // Dialog Component for Viewing Log
     const ViewLogDialog = () => (
@@ -674,6 +775,183 @@ e                                <div className="p-4 bg-gray-50 dark:bg-gray-800
                 />
             </div>
 
+            {/* ══════════════════════════════════════════════════════════════
+                 PREMIUM AUDIT ANALYTICS
+                 ══════════════════════════════════════════════════════════════ */}
+            <div className="space-y-6">
+
+              {/* ── ROW 1: Activity Trend (wide) + Actions Donut ────────────── */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+                {/* Audit Activity Over Time — gradient area */}
+                <GlassCard className="lg:col-span-8">
+                    <div className="p-5 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                            <span className="w-1 h-5 rounded-full bg-[#0ea5e9] inline-block" />
+                            <Typography variant="small" className="font-bold text-gray-900 dark:text-white text-sm">
+                                Audit Activity — Last 14 Days
+                            </Typography>
+                        </div>
+                        {dailyChartData.length > 0 && (
+                            <span className="text-xs text-gray-400 font-medium tabular-nums">
+                                {dailyChartData.reduce((s, d) => s + d.count, 0).toLocaleString()} events
+                            </span>
+                        )}
+                    </div>
+                    <div className="p-5">
+                        {dailyChartData.length > 0 ? (
+                            <ResponsiveContainer width="100%" height={260}>
+                                <AreaChart data={dailyChartData} margin={{ top: 8, right: 8, bottom: 4, left: 0 }}>
+                                    <defs>
+                                        <linearGradient id="auditGrad" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="0%" stopColor={COLORS.primary} stopOpacity={0.35} />
+                                            <stop offset="100%" stopColor={COLORS.primary} stopOpacity={0} />
+                                        </linearGradient>
+                                    </defs>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(100,116,139,0.08)" />
+                                    <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
+                                    <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                                    <RTooltip content={<ChartTip />} />
+                                    <Area type="monotone" dataKey="count" name="Events" stroke={COLORS.primary} fill="url(#auditGrad)" strokeWidth={2.5}
+                                          dot={{ r: 3, fill: COLORS.primary, strokeWidth: 2, stroke: '#fff' }}
+                                          activeDot={{ r: 6, strokeWidth: 3, stroke: '#fff' }} />
+                                </AreaChart>
+                            </ResponsiveContainer>
+                        ) : (
+                            <div className="flex items-center justify-center h-[260px] text-gray-400 text-sm">No daily data available</div>
+                        )}
+                    </div>
+                </GlassCard>
+
+                {/* Actions Breakdown — donut with center stat + legend */}
+                <GlassCard className="lg:col-span-4">
+                    <div className="p-5 border-b border-gray-200 dark:border-gray-800">
+                        <div className="flex items-center gap-2">
+                            <span className="w-1 h-5 rounded-full bg-[#8b5cf6] inline-block" />
+                            <Typography variant="small" className="font-bold text-gray-900 dark:text-white text-sm">
+                                Actions Breakdown
+                            </Typography>
+                        </div>
+                    </div>
+                    <div className="p-5 flex flex-col items-center">
+                        {actionChartData.length > 0 ? (
+                            <>
+                                <div className="relative">
+                                    <ResponsiveContainer width={200} height={200}>
+                                        <PieChart>
+                                            <Pie data={actionChartData} cx="50%" cy="50%" innerRadius={62} outerRadius={90} paddingAngle={3} dataKey="value" strokeWidth={0}>
+                                                {actionChartData.map((e, i) => <Cell key={i} fill={e.fill} />)}
+                                            </Pie>
+                                            <RTooltip content={<ChartTip />} />
+                                        </PieChart>
+                                    </ResponsiveContainer>
+                                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                                        <span className="text-2xl font-extrabold text-gray-900 dark:text-white">{actionChartData.reduce((s, d) => s + d.value, 0)}</span>
+                                        <span className="text-[9px] font-medium text-gray-400 uppercase tracking-wider">Actions</span>
+                                    </div>
+                                </div>
+                                <div className="flex flex-wrap gap-x-3 gap-y-1 justify-center mt-3">
+                                    {actionChartData.slice(0, 6).map((e, i) => (
+                                        <div key={i} className="flex items-center gap-1.5">
+                                            <div className="w-2 h-2 rounded-full" style={{ background: e.fill }} />
+                                            <span className="text-[10px] text-gray-500 dark:text-gray-400">{e.name}</span>
+                                            <span className="text-[10px] font-bold text-gray-700 dark:text-gray-300">{e.value}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </>
+                        ) : (
+                            <div className="flex items-center justify-center h-[220px] text-gray-400 text-sm">No action data available</div>
+                        )}
+                    </div>
+                </GlassCard>
+              </div>
+
+              {/* ── ROW 2: Entity Types (progress bars) + Hourly Pattern ────── */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+                {/* Entity Type — styled progress bars */}
+                <GlassCard className="lg:col-span-5">
+                    <div className="p-5 border-b border-gray-200 dark:border-gray-800">
+                        <div className="flex items-center gap-2">
+                            <span className="w-1 h-5 rounded-full bg-[#10b981] inline-block" />
+                            <Typography variant="small" className="font-bold text-gray-900 dark:text-white text-sm">
+                                By Entity Type
+                            </Typography>
+                        </div>
+                    </div>
+                    <div className="p-5 space-y-3">
+                        {entityChartData.length > 0 ? (
+                            entityChartData.map((d, i) => {
+                                const max = Math.max(...entityChartData.map(x => x.value), 1);
+                                const pct = Math.round((d.value / max) * 100);
+                                return (
+                                    <div key={i}>
+                                        <div className="flex items-center justify-between mb-1.5">
+                                            <span className="text-xs font-medium text-gray-600 dark:text-gray-400 flex items-center gap-1.5">
+                                                <span className="w-2 h-2 rounded-sm" style={{ background: d.fill }} />
+                                                {d.name}
+                                            </span>
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-xs font-bold text-gray-800 dark:text-gray-200 tabular-nums">{d.value}</span>
+                                                <span className="text-[10px] text-gray-400 tabular-nums">{pct}%</span>
+                                            </div>
+                                        </div>
+                                        <div className="h-2.5 w-full rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
+                                            <div className="h-full rounded-full transition-all duration-1000 ease-out"
+                                                 style={{ width: `${pct}%`, background: `linear-gradient(90deg, ${d.fill}cc, ${d.fill})` }} />
+                                        </div>
+                                    </div>
+                                );
+                            })
+                        ) : (
+                            <div className="flex items-center justify-center h-[220px] text-gray-400 text-sm">No entity data available</div>
+                        )}
+                    </div>
+                </GlassCard>
+
+                {/* Hourly Activity — gradient area with pulse line */}
+                <GlassCard className="lg:col-span-7">
+                    <div className="p-5 border-b border-gray-200 dark:border-gray-800 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                            <span className="w-1 h-5 rounded-full bg-[#f59e0b] inline-block" />
+                            <Typography variant="small" className="font-bold text-gray-900 dark:text-white text-sm">
+                                Activity by Hour of Day
+                            </Typography>
+                        </div>
+                        {hourlyChartData.length > 0 && (() => {
+                            const peak = hourlyChartData.reduce((max, d) => d.count > max.count ? d : max, hourlyChartData[0]);
+                            return <span className="text-[11px] text-gray-400">Peak: <strong className="text-gray-600 dark:text-gray-300">{peak.hour}</strong></span>;
+                        })()}
+                    </div>
+                    <div className="p-5">
+                        {hourlyChartData.length > 0 ? (
+                            <ResponsiveContainer width="100%" height={240}>
+                                <ComposedChart data={hourlyChartData} margin={{ top: 8, right: 8, bottom: 4, left: 0 }}>
+                                    <defs>
+                                        <linearGradient id="hourlyGrad" x1="0" y1="0" x2="0" y2="1">
+                                            <stop offset="0%" stopColor={COLORS.purple} stopOpacity={0.25} />
+                                            <stop offset="100%" stopColor={COLORS.purple} stopOpacity={0} />
+                                        </linearGradient>
+                                    </defs>
+                                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(100,116,139,0.08)" />
+                                    <XAxis dataKey="hour" stroke="#94a3b8" fontSize={10} tickLine={false} axisLine={false} interval={2} />
+                                    <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                                    <RTooltip content={<ChartTip />} />
+                                    <Area type="monotone" dataKey="count" name="Events" fill="url(#hourlyGrad)" stroke="none" />
+                                    <Line type="monotone" dataKey="count" name="Events" stroke={COLORS.purple} strokeWidth={2.5}
+                                          dot={{ r: 3, fill: COLORS.purple, strokeWidth: 2, stroke: '#fff' }}
+                                          activeDot={{ r: 6, strokeWidth: 3, stroke: '#fff' }} />
+                                </ComposedChart>
+                            </ResponsiveContainer>
+                        ) : (
+                            <div className="flex items-center justify-center h-[240px] text-gray-400 text-sm">No hourly data available</div>
+                        )}
+                    </div>
+                </GlassCard>
+              </div>
+            </div>
+
             {/* Activity History Card */}
             <GlassCard
                 className={`transition-all duration-700 delay-500 ${mounted ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"}`}
@@ -764,8 +1042,8 @@ e                                <div className="p-4 bg-gray-50 dark:bg-gray-800
                                 <th className="py-4 pl-6 pr-2 w-10">
                                     <input
                                         type="checkbox"
-                                        checked={auditLogs.length > 0 && selectedIds.size === auditLogs.length}
-                                        ref={el => { if (el) el.indeterminate = selectedIds.size > 0 && selectedIds.size < auditLogs.length; }}
+                                        checked={displayedLogs.length > 0 && selectedIds.size === displayedLogs.length}
+                                        ref={el => { if (el) el.indeterminate = selectedIds.size > 0 && selectedIds.size < displayedLogs.length; }}
                                         onChange={toggleSelectAll}
                                         className="w-4 h-4 rounded border-gray-300 accent-blue-600 cursor-pointer"
                                     />
@@ -789,7 +1067,7 @@ e                                <div className="p-4 bg-gray-50 dark:bg-gray-800
                                         </div>
                                     </td>
                                 </tr>
-                            ) : auditLogs.length === 0 ? (
+                            ) : displayedLogs.length === 0 ? (
                                 <tr>
                                     <td colSpan="7" className="text-center py-16">
                                         <div className="flex flex-col items-center gap-3">
@@ -799,9 +1077,9 @@ e                                <div className="p-4 bg-gray-50 dark:bg-gray-800
                                     </td>
                                 </tr>
                             ) : (
-                                auditLogs.map((log, key) => {
+                                displayedLogs.map((log, key) => {
                                     const isSelected = selectedIds.has(log.id);
-                                    const cellClass = `py-4 px-6 ${key === auditLogs.length - 1 ? "" : "border-b border-gray-100 dark:border-gray-700"}`;
+                                    const cellClass = `py-4 px-6 ${key === displayedLogs.length - 1 ? "" : "border-b border-gray-100 dark:border-gray-700"}`;
 
                                     return (
                                         <tr
@@ -809,7 +1087,7 @@ e                                <div className="p-4 bg-gray-50 dark:bg-gray-800
                                             className={`hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors group ${isSelected ? "bg-blue-50/60 dark:bg-blue-950" : ""}`}
                                         >
                                             {/* Row checkbox */}
-                                            <td className={`py-4 pl-6 pr-2 ${key === auditLogs.length - 1 ? "" : "border-b border-gray-100 dark:border-gray-700"}`}>
+                                            <td className={`py-4 pl-6 pr-2 ${key === displayedLogs.length - 1 ? "" : "border-b border-gray-100 dark:border-gray-700"}`}>
                                                 <input
                                                     type="checkbox"
                                                     checked={isSelected}

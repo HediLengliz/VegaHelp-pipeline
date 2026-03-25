@@ -51,22 +51,22 @@ function DeleteAccountModal({ isOpen, onClose, onConfirm, userEmail }) {
   };
 
   return (
-    <Dialog open={isOpen} handler={onClose} size="md">
-      <DialogHeader className="flex items-center gap-3 text-red-600">
+    <Dialog open={isOpen} handler={onClose} size="md" className="dark:bg-gray-900 dark:border dark:border-gray-800">
+      <DialogHeader className="flex items-center gap-3 text-red-600 dark:text-red-400">
         <ExclamationTriangleIcon className="h-6 w-6" />
-        <Typography variant="h5">Delete Account</Typography>
+        <Typography variant="h5" className="dark:text-red-400">Delete Account</Typography>
       </DialogHeader>
       <DialogBody className="space-y-4">
-        <div className="rounded-xl bg-red-50 border border-red-200 p-4">
-          <Typography variant="paragraph" color="red" className="font-medium">
+        <div className="rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-4">
+          <Typography variant="paragraph" color="red" className="font-medium dark:text-red-400">
             Warning: This action cannot be undone
           </Typography>
         </div>
-        <Typography className="text-gray-700">
+        <Typography className="text-gray-700 dark:text-gray-300">
           You are about to delete your account ({userEmail}). Once deleted, all data will be permanently removed after 30 days.
         </Typography>
         <div className="mt-2">
-          <Typography className="text-sm text-gray-600 mb-2">
+          <Typography className="text-sm text-gray-600 dark:text-gray-400 mb-2">
             Type <strong>{required}</strong> to confirm:
           </Typography>
           <Input type="text" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder={required} />
@@ -87,6 +87,7 @@ function DeleteAccountModal({ isOpen, onClose, onConfirm, userEmail }) {
 function ResetPasswordModal({ isOpen, onClose, userEmail }) {
   const [isSending, setIsSending] = useState(false);
   const [sent, setSent] = useState(false);
+  const hasFiredRef = React.useRef(false);
 
   const handleSend = async () => {
     setIsSending(true);
@@ -101,48 +102,53 @@ function ResetPasswordModal({ isOpen, onClose, userEmail }) {
     }
   };
 
+  // Auto-send reset link when modal opens
+  React.useEffect(() => {
+    if (isOpen && userEmail && !hasFiredRef.current) {
+      hasFiredRef.current = true;
+      handleSend();
+    }
+    if (!isOpen) { hasFiredRef.current = false; }
+  }, [isOpen, userEmail]);
+
   const handleClose = () => { setSent(false); onClose(); };
 
   return (
-    <Dialog open={isOpen} handler={handleClose} size="sm">
-      <DialogHeader className="flex items-center gap-3">
-        <div className="p-2 rounded-lg bg-blue-50"><KeyIcon className="h-5 w-5 text-[#1a6386]" /></div>
-        <Typography variant="h5">Reset Password</Typography>
+    <Dialog open={isOpen} handler={handleClose} size="sm" className="dark:bg-gray-900 dark:border dark:border-gray-800">
+      <DialogHeader className="flex items-center gap-3 dark:text-white">
+        <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20"><KeyIcon className="h-5 w-5 text-[#1a6386] dark:text-blue-400" /></div>
+        <Typography variant="h5" className="dark:text-white">Reset Password</Typography>
       </DialogHeader>
       <DialogBody className="space-y-4">
         {sent ? (
           <div className="flex flex-col items-center gap-4 py-4">
-            <div className="p-4 rounded-full bg-green-50">
-              <CheckCircleIcon className="h-10 w-10 text-green-500" />
+            <div className="p-4 rounded-full bg-green-50 dark:bg-green-900/20">
+              <CheckCircleIcon className="h-10 w-10 text-green-500 dark:text-green-400" />
             </div>
-            <Typography className="text-center text-gray-700 font-medium">
+            <Typography className="text-center text-gray-700 dark:text-gray-200 font-medium">
               Reset link sent to <span className="font-bold">{userEmail}</span>
             </Typography>
-            <Typography className="text-center text-sm text-gray-500">
+            <Typography className="text-center text-sm text-gray-500 dark:text-gray-400">
               Check your email and follow the link to set a new password. The link expires in 30 minutes.
             </Typography>
           </div>
         ) : (
-          <>
-            <div className="rounded-xl bg-blue-50 border border-blue-100 p-4">
-              <Typography className="text-sm text-blue-800">
-                A password reset link will be sent to <strong>{userEmail}</strong>. Follow the link to choose a new password.
-              </Typography>
-            </div>
-            <Typography className="text-xs text-gray-500">
-              The reset link will expire after 30 minutes. If you don't receive it, check your spam folder.
+          <div className="flex flex-col items-center gap-4 py-6">
+            <div className="w-12 h-12 border-4 border-[#1a6386]/20 border-t-[#1a6386] rounded-full animate-spin" />
+            <Typography className="text-sm text-gray-500 dark:text-gray-400 animate-pulse">
+              Sending reset link to <strong className="text-gray-700 dark:text-gray-200">{userEmail}</strong>...
             </Typography>
-          </>
+          </div>
         )}
       </DialogBody>
       <DialogFooter className="flex justify-end gap-3">
         <Button variant="text" color="gray" onClick={handleClose}>
-          {sent ? "Close" : "Cancel"}
+          Close
         </Button>
-        {!sent && (
-          <Button variant="gradient" color="blue" onClick={handleSend} disabled={isSending} className="flex items-center gap-2">
-            {isSending ? <div className="h-4 w-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <ArrowPathIcon className="h-4 w-4" />}
-            {isSending ? "Sending..." : "Send Reset Link"}
+        {sent && (
+          <Button variant="outlined" color="blue" onClick={() => { setSent(false); handleSend(); }} disabled={isSending} className="flex items-center gap-2 normal-case">
+            {isSending ? <div className="h-4 w-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" /> : <ArrowPathIcon className="h-4 w-4" />}
+            {isSending ? "Resending..." : "Resend Reset Link"}
           </Button>
         )}
       </DialogFooter>
@@ -312,7 +318,7 @@ export function Profile() {
 
   /* ─── Security Card ──────────────────────────────────────────── */
   const SecurityCard = ({ icon: Icon, iconBg, iconColor, title, description: desc, badge, children }) => (
-    <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 p-6 shadow-sm hover:shadow-md transition-shadow">
+    <div className="bg-white dark:bg-gray-900/80 rounded-2xl border border-gray-100 dark:border-gray-800 p-6 shadow-sm hover:shadow-md transition-shadow backdrop-blur-sm">
       <div className="flex items-start gap-4 mb-5">
         <div className={`p-3 rounded-xl ${iconBg}`}>
           <Icon className={`h-5 w-5 ${iconColor}`} />
@@ -649,8 +655,8 @@ export function Profile() {
           <button
             onClick={async () => { addActivity("logout", "Logged Out", "You have been logged out"); await logout(); }}
             className="group relative flex items-center gap-3 px-10 py-3 rounded-2xl font-semibold text-sm overflow-hidden
-              bg-gradient-to-r from-blue-900 to-rose-600 text-white
-              shadow-lg shadow-blue-700/30 hover:shadow-xl hover:shadow-blue-700/40
+              bg-gradient-to-r from-[#1a6386] to-[#207ba7] text-white
+              shadow-lg shadow-[#1a6386]/30 hover:shadow-xl hover:shadow-[#1a6386]/40
               transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0"
           >
             <span className="absolute inset-0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700 bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
@@ -665,14 +671,14 @@ export function Profile() {
       <ResetPasswordModal isOpen={isResetPasswordOpen} onClose={() => setIsResetPasswordOpen(false)} userEmail={user?.email} />
 
       {/* Disable MFA Dialog */}
-      <Dialog open={showDisableMfaDialog} handler={() => { setShowDisableMfaDialog(false); setDisableMfaPassword(""); }} size="sm">
-        <DialogHeader className="flex items-center gap-3 pb-2">
-          <div className="p-2 rounded-lg bg-red-50"><ShieldCheckIcon className="w-5 h-5 text-red-600" /></div>
-          <Typography variant="h6" className="font-bold">Disable Two-Factor Authentication</Typography>
+      <Dialog open={showDisableMfaDialog} handler={() => { setShowDisableMfaDialog(false); setDisableMfaPassword(""); }} size="sm" className="dark:bg-gray-900 dark:border dark:border-gray-800">
+        <DialogHeader className="flex items-center gap-3 pb-2 dark:text-white">
+          <div className="p-2 rounded-lg bg-red-50 dark:bg-red-900/20"><ShieldCheckIcon className="w-5 h-5 text-red-600 dark:text-red-400" /></div>
+          <Typography variant="h6" className="font-bold dark:text-white">Disable Two-Factor Authentication</Typography>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-4 pt-0">
-          <div className="p-3 rounded-xl bg-amber-50 border border-amber-200">
-            <Typography variant="small" className="text-amber-800 text-xs">
+          <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+            <Typography variant="small" className="text-amber-800 dark:text-amber-300 text-xs">
               Disabling 2FA will make your account less secure. Confirm your password to proceed.
             </Typography>
           </div>

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
-  LineChart, Line,
+  LineChart, Line, RadialBarChart, RadialBar, ComposedChart,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend,
 } from "recharts";
 import { Typography, Button, Spinner } from "@material-tailwind/react";
@@ -126,19 +126,68 @@ function CompanyCard({ company, idx, onView }) {
   );
 }
 
-// ─── Custom Chart Tooltip ─────────────────────────────────────────────────────
+// ─── Premium Chart Tooltip ────────────────────────────────────────────────────
 function ChartTip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
   return (
-    <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl shadow-2xl p-3 text-sm min-w-[120px]">
-      {label && <p className="font-medium text-gray-600 dark:text-gray-300 mb-2 text-xs">{label}</p>}
+    <div className="bg-white/95 dark:bg-gray-800/95 backdrop-blur-xl border border-gray-200/50 dark:border-gray-700/50 rounded-2xl shadow-2xl p-4 text-sm min-w-[140px]">
+      {label && <p className="font-semibold text-gray-800 dark:text-gray-200 mb-2.5 text-xs tracking-wide uppercase">{label}</p>}
       {payload.map((e, i) => (
-        <div key={i} className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full shrink-0" style={{ background: e.color }} />
-          <span className="text-gray-500 dark:text-gray-400 text-xs">{e.name}:</span>
-          <span className="font-bold text-gray-900 dark:text-white">{e.value}</span>
+        <div key={i} className="flex items-center justify-between gap-4 py-0.5">
+          <div className="flex items-center gap-2">
+            <div className="w-2.5 h-2.5 rounded-full shrink-0 ring-2 ring-white/50 dark:ring-gray-700/50" style={{ background: e.color }} />
+            <span className="text-gray-500 dark:text-gray-400 text-xs">{e.name}</span>
+          </div>
+          <span className="font-bold text-gray-900 dark:text-white text-sm tabular-nums">{typeof e.value === 'number' ? e.value.toLocaleString() : e.value}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+// ─── Mini Sparkline (inline trend indicator) ─────────────────────────────────
+function Sparkline({ data, color, height = 32, width = 80 }) {
+  if (!data?.length) return null;
+  return (
+    <ResponsiveContainer width={width} height={height}>
+      <AreaChart data={data} margin={{ top: 2, right: 2, bottom: 2, left: 2 }}>
+        <defs>
+          <linearGradient id={`spark-${color.replace('#','')}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity={0.3} />
+            <stop offset="100%" stopColor={color} stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <Area type="monotone" dataKey="v" stroke={color} strokeWidth={1.5} fill={`url(#spark-${color.replace('#','')})`} dot={false} />
+      </AreaChart>
+    </ResponsiveContainer>
+  );
+}
+
+// ─── Radial Progress Ring ────────────────────────────────────────────────────
+function ProgressRing({ value, max, color, label, sublabel, size = 120 }) {
+  const pct = max > 0 ? Math.round((value / max) * 100) : 0;
+  const data = [{ name: label, value: pct, fill: color }];
+  return (
+    <div className="flex flex-col items-center gap-1">
+      <div style={{ width: size, height: size }} className="relative">
+        <RadialBarChart cx="50%" cy="50%" innerRadius="72%" outerRadius="100%" barSize={8} data={data} startAngle={90} endAngle={-270}>
+          <RadialBar background={{ fill: 'rgba(148,163,184,0.1)' }} clockWise dataKey="value" cornerRadius={10} />
+        </RadialBarChart>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <span className="text-xl font-extrabold text-gray-900 dark:text-white tabular-nums">{pct}%</span>
+        </div>
+      </div>
+      <p className="text-xs font-semibold text-gray-700 dark:text-gray-300 text-center">{label}</p>
+      {sublabel && <p className="text-[10px] text-gray-400 dark:text-gray-500 text-center">{sublabel}</p>}
+    </div>
+  );
+}
+
+// ─── Glass Panel wrapper ─────────────────────────────────────────────────────
+function GlassPanel({ children, className = "", noPad = false }) {
+  return (
+    <div className={`rounded-2xl bg-white dark:bg-gray-900 border border-gray-200/80 dark:border-gray-800 shadow-sm hover:shadow-md transition-shadow duration-300 ${noPad ? '' : 'p-6'} ${className}`}>
+      {children}
     </div>
   );
 }
@@ -337,6 +386,9 @@ export function Home() {
   const { stats, timeline, charts, loading: dashLoading, refresh } = useDashboardData(30000, { skip: isUserRole });
 
   const [assetStats, setAssetStats]       = useState(null);
+  const [assetByStatus, setAssetByStatus] = useState([]);
+  const [assetByType, setAssetByType]     = useState([]);
+  const [assetTrends, setAssetTrends]     = useState([]);
   const [directTicketStats, setDirectTicketStats] = useState(null);
   const [recentTickets, setRecentTickets] = useState([]);
   const [mounted, setMounted]             = useState(false);
@@ -368,6 +420,34 @@ export function Home() {
       ticketService.getTicketStats()
         .then(r => setDirectTicketStats(r?.data || r))
         .catch(() => {});
+      // Additional asset analytics
+      assetService.getAssetsByStatusStats()
+        .then(r => {
+          const d = r?.data || r || {};
+          setAssetByStatus(Object.entries(d).map(([name, value]) => ({
+            name: name.replace(/_/g, " "),
+            value,
+            fill: name === "ACTIVE" ? C.success : name === "STOCK" ? C.primary : name === "MAINTENANCE" ? C.warning : name === "RETIRED" ? "#64748b" : C.purple,
+          })).filter(d => d.value > 0));
+        }).catch(() => {});
+      assetService.getAssetsByTypeStats()
+        .then(r => {
+          const d = r?.data || r || {};
+          setAssetByType(Object.entries(d).map(([name, value], i) => ({
+            name: name.replace(/_/g, " "),
+            value,
+            fill: [C.cyan, C.success, C.warning, C.purple, C.orange, C.pink, C.danger, C.primary][i % 8],
+          })).filter(d => d.value > 0));
+        }).catch(() => {});
+      assetService.getAssetTrends(30)
+        .then(r => {
+          const d = r?.data || r || [];
+          setAssetTrends(Array.isArray(d) ? d.map(item => ({
+            date: item.date ? new Date(item.date).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "",
+            total: item.total || item.count || 0,
+            new: item.newAssets || item.created || 0,
+          })) : []);
+        }).catch(() => {});
     }
   }, [isUserRole]);
 
@@ -462,6 +542,24 @@ export function Home() {
     users: c.userCount || 0,
     fill:  COMPANY_PALETTE[i % COMPANY_PALETTE.length],
   }));
+
+  // Premium derived data — company health radial, resolution rate, etc.
+  const resolvedCount = ticketStats.resolvedTickets || 0;
+  const totalTicketCount = ticketStats.totalTickets || 0;
+  const resolutionRate = totalTicketCount > 0 ? Math.round((resolvedCount / totalTicketCount) * 100) : 0;
+  const inProgressCount = ticketStats.inProgressTickets || 0;
+  const openCount = ticketStats.openTickets || 0;
+
+  const companyHealthData = companies.slice(0, 6).map((c, i) => {
+    const score = Math.min(100, Math.round(((c.userCount || 0) / Math.max(totalUsers, 1)) * 200 + (c.status === 'ACTIVE' ? 40 : 0)));
+    return { name: c.displayName.split(' ')[0], health: score, fill: COMPANY_PALETTE[i % COMPANY_PALETTE.length] };
+  });
+
+  const workloadData = [
+    { name: 'Open', value: openCount, fill: C.danger },
+    { name: 'In Progress', value: inProgressCount, fill: C.warning },
+    { name: 'Resolved', value: resolvedCount, fill: C.success },
+  ].filter(d => d.value > 0);
 
   const ticketStatusData = (() => {
     const dist = charts?.statusDistribution || [];
@@ -705,158 +803,361 @@ export function Home() {
         </div>
       )}
 
-      {/* ── Charts Row (hidden when company selected) ───────────────────── */}
-      {!selectedCompany && <div className={`grid grid-cols-1 lg:grid-cols-3 gap-6 transition-all duration-500 delay-300 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
+      {/* ══════════════════════════════════════════════════════════════════
+           PREMIUM ANALYTICS — COMPANY INTELLIGENCE
+           ══════════════════════════════════════════════════════════════════ */}
+      {!selectedCompany && <div className={`space-y-6 transition-all duration-500 delay-300 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
 
-        {/* Users per Company — bar */}
-        <div className="lg:col-span-2 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm">
-          <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800">
-            <SectionHeader title="Users per Company" color={C.cyan} />
-          </div>
-          <div className="p-6">
-            {usersByCompany.length > 0 ? (
-              <ResponsiveContainer width="100%" height={220}>
-                <BarChart data={usersByCompany} barSize={32} margin={{ top: 4, right: 4, bottom: 4, left: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(100,116,139,0.1)" vertical={false} />
-                  <XAxis dataKey="name" stroke="#94a3b8" fontSize={12} tickLine={false} axisLine={false} />
-                  <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
-                  <Tooltip content={<ChartTip />} />
-                  <Bar dataKey="users" name="Users" radius={[8, 8, 0, 0]}>
-                    {usersByCompany.map((e, i) => <Cell key={i} fill={e.fill} />)}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="flex flex-col items-center justify-center h-[220px] text-gray-400 dark:text-gray-600">
-                <BuildingOfficeIcon className="w-10 h-10 mb-2 opacity-30" />
-                <p className="text-sm">{loadingCompanies ? 'Loading...' : 'No companies yet'}</p>
+        {/* ── ROW 1: KPI Gauges + Users per Company ─────────────────────── */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+          {/* KPI Radial Gauges */}
+          <GlassPanel className="lg:col-span-4">
+            <SectionHeader title="Performance Pulse" color={C.purple} />
+            <div className="flex items-center justify-around mt-2">
+              <ProgressRing value={resolvedCount} max={totalTicketCount} color={C.success} label="Resolution" sublabel={`${resolvedCount}/${totalTicketCount}`} />
+              <ProgressRing value={activeComps} max={companies.length} color={C.cyan} label="Active Cos." sublabel={`${activeComps} of ${companies.length}`} />
+              <ProgressRing value={assetStats?.activeAssets ?? 0} max={assetStats?.totalAssets ?? 1} color={C.primary} label="Active Assets" sublabel={`${assetStats?.activeAssets ?? 0}/${assetStats?.totalAssets ?? 0}`} size={110} />
+            </div>
+          </GlassPanel>
+
+          {/* Users per Company — sophisticated bar */}
+          <GlassPanel className="lg:col-span-8" noPad>
+            <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
+              <SectionHeader title="Company Workforce Distribution" color={C.cyan} />
+              <span className="text-xs text-gray-400 dark:text-gray-500 font-medium">{totalUsers} total users</span>
+            </div>
+            <div className="p-6">
+              {usersByCompany.length > 0 ? (
+                <ResponsiveContainer width="100%" height={240}>
+                  <ComposedChart data={usersByCompany} barSize={28} margin={{ top: 8, right: 16, bottom: 4, left: 0 }}>
+                    <defs>
+                      {usersByCompany.map((e, i) => (
+                        <linearGradient key={i} id={`gBar${i}`} x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={e.fill} stopOpacity={1} />
+                          <stop offset="100%" stopColor={e.fill} stopOpacity={0.6} />
+                        </linearGradient>
+                      ))}
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(100,116,139,0.08)" vertical={false} />
+                    <XAxis dataKey="name" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
+                    <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                    <Tooltip content={<ChartTip />} />
+                    <Bar dataKey="users" name="Users" radius={[10, 10, 0, 0]}>
+                      {usersByCompany.map((e, i) => <Cell key={i} fill={`url(#gBar${i})`} />)}
+                    </Bar>
+                    <Line type="monotone" dataKey="users" name="Trend" stroke={C.purple} strokeWidth={2} strokeDasharray="6 3" dot={false} />
+                  </ComposedChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="flex flex-col items-center justify-center h-[240px] text-gray-400 dark:text-gray-600">
+                  <BuildingOfficeIcon className="w-10 h-10 mb-2 opacity-30" />
+                  <p className="text-sm">{loadingCompanies ? 'Loading...' : 'No companies yet'}</p>
+                </div>
+              )}
+            </div>
+          </GlassPanel>
+        </div>
+
+        {/* ── ROW 2: Ticket Status Donut + Ticket Activity Trend ────────── */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+          {/* Ticket Workload — donut with center stat */}
+          <GlassPanel className="lg:col-span-4" noPad>
+            <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800">
+              <SectionHeader title="Ticket Workload" color={C.warning} />
+            </div>
+            <div className="p-6 flex flex-col items-center">
+              {workloadData.length > 0 ? (
+                <>
+                  <div className="relative">
+                    <ResponsiveContainer width={200} height={200}>
+                      <PieChart>
+                        <Pie data={workloadData} cx="50%" cy="50%" innerRadius={65} outerRadius={92} paddingAngle={4} dataKey="value" strokeWidth={0}>
+                          {workloadData.map((e, i) => <Cell key={i} fill={e.fill} />)}
+                        </Pie>
+                        <Tooltip content={<ChartTip />} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      <span className="text-3xl font-extrabold text-gray-900 dark:text-white">{totalTicketCount}</span>
+                      <span className="text-[10px] font-medium text-gray-400 uppercase tracking-wider">Total</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-4 mt-3">
+                    {workloadData.map((d, i) => (
+                      <div key={i} className="flex items-center gap-1.5">
+                        <div className="w-2 h-2 rounded-full" style={{ background: d.fill }} />
+                        <span className="text-[11px] text-gray-500 dark:text-gray-400">{d.name}</span>
+                        <span className="text-[11px] font-bold text-gray-700 dark:text-gray-300">{d.value}</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <div className="flex flex-col items-center justify-center h-[200px] text-gray-400">
+                  <TicketIcon className="w-10 h-10 mb-2 opacity-30" />
+                  <p className="text-sm">{dashLoading ? 'Loading...' : 'No ticket data'}</p>
+                </div>
+              )}
+            </div>
+          </GlassPanel>
+
+          {/* Ticket Activity Trend — gradient area */}
+          <GlassPanel className="lg:col-span-8" noPad>
+            <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
+              <SectionHeader title="Ticket Activity — Last 7 Days" color={C.success} />
+              <div className="flex items-center gap-3">
+                {[{ label: 'Opened', color: C.primary }, { label: 'Resolved', color: C.success }].map(l => (
+                  <span key={l.label} className="flex items-center gap-1.5 text-[11px] text-gray-400">
+                    <span className="w-3 h-1 rounded-full inline-block" style={{ background: l.color }} />
+                    {l.label}
+                  </span>
+                ))}
               </div>
-            )}
-          </div>
+            </div>
+            <div className="p-6">
+              {timelineData.length > 0 ? (
+                <ResponsiveContainer width="100%" height={240}>
+                  <AreaChart data={timelineData} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
+                    <defs>
+                      <linearGradient id="gOpened" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor={C.primary} stopOpacity={0.3} />
+                        <stop offset="100%" stopColor={C.primary} stopOpacity={0} />
+                      </linearGradient>
+                      <linearGradient id="gResolved" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor={C.success} stopOpacity={0.3} />
+                        <stop offset="100%" stopColor={C.success} stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(100,116,139,0.08)" />
+                    <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
+                    <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                    <Tooltip content={<ChartTip />} />
+                    <Area type="monotone" dataKey="Opened" stroke={C.primary} strokeWidth={2.5} fill="url(#gOpened)" dot={{ r: 3, fill: C.primary, strokeWidth: 2, stroke: '#fff' }} activeDot={{ r: 6, strokeWidth: 3, stroke: '#fff' }} />
+                    <Area type="monotone" dataKey="Resolved" stroke={C.success} strokeWidth={2.5} fill="url(#gResolved)" dot={{ r: 3, fill: C.success, strokeWidth: 2, stroke: '#fff' }} activeDot={{ r: 6, strokeWidth: 3, stroke: '#fff' }} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="flex flex-col items-center justify-center h-[240px] text-gray-400">
+                  <TicketIcon className="w-8 h-8 mb-2 opacity-30" />
+                  <p className="text-sm">No timeline data yet</p>
+                </div>
+              )}
+            </div>
+          </GlassPanel>
         </div>
 
-        {/* Ticket Status — donut */}
-        <div className="rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm">
-          <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800">
-            <SectionHeader title="Ticket Status" color={C.warning} />
-          </div>
-          <div className="p-6">
-            {ticketStatusData.length > 0 ? (
-              <ResponsiveContainer width="100%" height={220}>
-                <PieChart>
-                  <Pie
-                    data={ticketStatusData} cx="50%" cy="45%"
-                    innerRadius={58} outerRadius={88}
-                    paddingAngle={3} dataKey="value" strokeWidth={0}
-                  >
-                    {ticketStatusData.map((e, i) => <Cell key={i} fill={e.color} />)}
-                  </Pie>
-                  <Tooltip content={<ChartTip />} />
-                  <Legend
-                    verticalAlign="bottom" height={32} iconType="circle"
-                    formatter={v => <span className="text-[11px] text-gray-600 dark:text-gray-400">{v}</span>}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="flex flex-col items-center justify-center h-[220px] text-gray-400 dark:text-gray-600">
-                <TicketIcon className="w-10 h-10 mb-2 opacity-30" />
-                <p className="text-sm">{dashLoading ? 'Loading...' : 'No ticket data'}</p>
+        {/* ── ROW 3: Company Health Radial + Asset Types + Priority ──────── */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+          {/* Company Health Score — radial bar chart */}
+          {companyHealthData.length > 0 && (
+            <GlassPanel className="lg:col-span-5" noPad>
+              <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800">
+                <SectionHeader title="Company Health Index" color={C.cyan} />
               </div>
+              <div className="p-6">
+                <ResponsiveContainer width="100%" height={260}>
+                  <RadialBarChart cx="50%" cy="50%" innerRadius="20%" outerRadius="95%" barSize={14} data={companyHealthData} startAngle={180} endAngle={-180}>
+                    <RadialBar background={{ fill: 'rgba(148,163,184,0.08)' }} dataKey="health" cornerRadius={8} label={{ position: 'insideStart', fill: '#fff', fontSize: 10, fontWeight: 700 }} />
+                    <Tooltip content={<ChartTip />} />
+                    <Legend iconType="circle" verticalAlign="bottom" height={36} formatter={v => <span className="text-[11px] text-gray-600 dark:text-gray-400">{v}</span>} />
+                  </RadialBarChart>
+                </ResponsiveContainer>
+              </div>
+            </GlassPanel>
+          )}
+
+          {/* Asset Status + Type — stacked */}
+          <div className={`${companyHealthData.length > 0 ? 'lg:col-span-7' : 'lg:col-span-12'} grid grid-cols-1 md:grid-cols-2 gap-6`}>
+
+            {/* Asset Status — modern donut */}
+            {assetByStatus.length > 0 && (
+              <GlassPanel noPad>
+                <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800">
+                  <SectionHeader title="Asset Status" color={C.success} />
+                </div>
+                <div className="p-4 flex flex-col items-center">
+                  <div className="relative">
+                    <ResponsiveContainer width={180} height={180}>
+                      <PieChart>
+                        <Pie data={assetByStatus} cx="50%" cy="50%" innerRadius={55} outerRadius={80} paddingAngle={4} dataKey="value" strokeWidth={0}>
+                          {assetByStatus.map((e, i) => <Cell key={i} fill={e.fill} />)}
+                        </Pie>
+                        <Tooltip content={<ChartTip />} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      <span className="text-2xl font-extrabold text-gray-900 dark:text-white">{assetStats?.totalAssets ?? 0}</span>
+                      <span className="text-[9px] font-medium text-gray-400 uppercase tracking-wider">Devices</span>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 justify-center mt-2">
+                    {assetByStatus.map((d, i) => (
+                      <div key={i} className="flex items-center gap-1.5">
+                        <div className="w-2 h-2 rounded-full" style={{ background: d.fill }} />
+                        <span className="text-[10px] text-gray-500 dark:text-gray-400">{d.name} <strong className="text-gray-700 dark:text-gray-300">{d.value}</strong></span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </GlassPanel>
+            )}
+
+            {/* Asset Types — horizontal bars */}
+            {assetByType.length > 0 && (
+              <GlassPanel noPad>
+                <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800">
+                  <SectionHeader title="Asset Types" color={C.orange} />
+                </div>
+                <div className="p-5 space-y-3">
+                  {assetByType.map((d, i) => {
+                    const max = Math.max(...assetByType.map(x => x.value), 1);
+                    const pct = Math.round((d.value / max) * 100);
+                    return (
+                      <div key={i}>
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-xs text-gray-600 dark:text-gray-400 flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-sm" style={{ background: d.fill }} />
+                            {d.name}
+                          </span>
+                          <span className="text-xs font-bold text-gray-800 dark:text-gray-200 tabular-nums">{d.value}</span>
+                        </div>
+                        <div className="h-2 w-full rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
+                          <div className="h-full rounded-full transition-all duration-700 ease-out" style={{ width: `${pct}%`, background: `linear-gradient(90deg, ${d.fill}, ${d.fill}99)` }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </GlassPanel>
             )}
           </div>
         </div>
-      </div>}
 
-      {/* ── Ticket Trend Area Chart (hidden when company selected) ─────── */}
-      {!selectedCompany && timelineData.length > 0 && (
-        <div className={`rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm transition-all duration-500 delay-400 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
-          <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
-            <SectionHeader title="Ticket Activity — Last 7 Days" color={C.success} />
-          </div>
-          <div className="p-6">
-            <ResponsiveContainer width="100%" height={200}>
-              <AreaChart data={timelineData} margin={{ top: 4, right: 4, bottom: 4, left: 0 }}>
-                <defs>
-                  <linearGradient id="gOpened" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%"  stopColor={C.primary} stopOpacity={0.25} />
-                    <stop offset="95%" stopColor={C.primary} stopOpacity={0} />
-                  </linearGradient>
-                  <linearGradient id="gResolved" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%"  stopColor={C.success} stopOpacity={0.25} />
-                    <stop offset="95%" stopColor={C.success} stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(100,116,139,0.12)" />
-                <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} tickLine={false} />
-                <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
-                <Tooltip content={<ChartTip />} />
-                <Area type="monotone" dataKey="Opened"   stroke={C.primary} strokeWidth={2.5} fill="url(#gOpened)"   dot={{ r: 3, fill: C.primary   }} activeDot={{ r: 5 }} />
-                <Area type="monotone" dataKey="Resolved" stroke={C.success} strokeWidth={2.5} fill="url(#gResolved)" dot={{ r: 3, fill: C.success }} activeDot={{ r: 5 }} />
-                <Legend verticalAlign="top" height={28} iconType="circle" formatter={v => <span className="text-xs text-gray-600 dark:text-gray-400">{v}</span>} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+        {/* ── ROW 4: Asset Growth Trend + Ticket Priority ───────────────── */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+          {/* Asset Growth — sleek area */}
+          {assetTrends.length > 0 && (
+            <GlassPanel className="lg:col-span-8" noPad>
+              <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800 flex items-center justify-between">
+                <SectionHeader title="Asset Growth — Last 30 Days" color={C.purple} />
+                <div className="flex items-center gap-3">
+                  {[{ label: 'Total', color: C.purple }, { label: 'New', color: C.success }].map(l => (
+                    <span key={l.label} className="flex items-center gap-1.5 text-[11px] text-gray-400">
+                      <span className="w-3 h-1 rounded-full inline-block" style={{ background: l.color }} />
+                      {l.label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="p-6">
+                <ResponsiveContainer width="100%" height={220}>
+                  <AreaChart data={assetTrends} margin={{ top: 4, right: 8, bottom: 4, left: 0 }}>
+                    <defs>
+                      <linearGradient id="gAssetTotal" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor={C.purple} stopOpacity={0.3} />
+                        <stop offset="100%" stopColor={C.purple} stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(100,116,139,0.08)" />
+                    <XAxis dataKey="date" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
+                    <YAxis stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                    <Tooltip content={<ChartTip />} />
+                    <Area type="monotone" dataKey="total" name="Total Assets" stroke={C.purple} strokeWidth={2.5} fill="url(#gAssetTotal)" dot={{ r: 3, fill: C.purple, strokeWidth: 2, stroke: '#fff' }} activeDot={{ r: 6, strokeWidth: 3, stroke: '#fff' }} />
+                    <Line type="monotone" dataKey="new" name="New" stroke={C.success} strokeWidth={2} dot={{ r: 2, fill: C.success }} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </GlassPanel>
+          )}
+
+          {/* Ticket Priority — styled progress bars */}
+          {directTicketStats && (
+            <GlassPanel className={assetTrends.length > 0 ? "lg:col-span-4" : "lg:col-span-12"} noPad>
+              <div className="px-6 py-5 border-b border-gray-100 dark:border-gray-800">
+                <SectionHeader title="Priority Breakdown" color={C.danger} />
+              </div>
+              <div className="p-6 space-y-4">
+                {[
+                  { name: "Critical", value: directTicketStats.criticalTickets || 0, color: C.danger, icon: "🔴" },
+                  { name: "High", value: directTicketStats.highTickets || 0, color: C.orange, icon: "🟠" },
+                  { name: "Medium", value: directTicketStats.mediumTickets || 0, color: C.warning, icon: "🟡" },
+                  { name: "Low", value: directTicketStats.lowTickets || 0, color: C.success, icon: "🟢" },
+                ].map((d, i) => {
+                  const total = (directTicketStats.totalTickets || 1);
+                  const pct = Math.round((d.value / total) * 100);
+                  return (
+                    <div key={i}>
+                      <div className="flex items-center justify-between mb-1.5">
+                        <span className="text-xs font-medium text-gray-600 dark:text-gray-400 flex items-center gap-1.5">
+                          <span className="w-2.5 h-2.5 rounded-full" style={{ background: d.color }} />
+                          {d.name}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-gray-800 dark:text-gray-200 tabular-nums">{d.value}</span>
+                          <span className="text-[10px] text-gray-400 tabular-nums">{pct}%</span>
+                        </div>
+                      </div>
+                      <div className="h-2.5 w-full rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
+                        <div className="h-full rounded-full transition-all duration-1000 ease-out" style={{ width: `${pct}%`, background: `linear-gradient(90deg, ${d.color}cc, ${d.color})` }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </GlassPanel>
+          )}
         </div>
-      )}
 
-      {/* ── Security Overview (hidden when company selected) ────────────── */}
-      {!selectedCompany && <div className={`grid grid-cols-1 md:grid-cols-3 gap-4 transition-all duration-500 delay-500 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
-
-        {/* Managed Devices — cyan/sky */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-cyan-500 to-sky-600 p-6 text-white shadow-md shadow-cyan-500/25 dark:shadow-cyan-900/40">
-          <div className="absolute top-0 right-0 w-32 h-32 rounded-full bg-white/5 -translate-y-8 translate-x-8" />
-          <ShieldCheckIcon className="w-8 h-8 mb-3 opacity-90" />
-          <p className="text-3xl font-extrabold">{assetStats?.totalAssets ?? '—'}</p>
-          <p className="text-sm font-medium opacity-80 mt-1">Managed Devices</p>
-          <div className="mt-4 flex items-center gap-3">
-            <button onClick={() => guardedNavigate('/dashboard/assets?filter=active')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
-              Active <ArrowRightIcon className="w-3 h-3" />
-            </button>
-            <span className="text-white/30">·</span>
-            <button onClick={() => guardedNavigate('/dashboard/assets')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
-              All <ArrowRightIcon className="w-3 h-3" />
-            </button>
+        {/* ── ROW 5: Hero Gradient Cards ─────────────────────────────────── */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          {/* Managed Devices */}
+          <div className="relative overflow-hidden rounded-2xl p-6 text-white shadow-lg" style={{ background: 'linear-gradient(135deg, #0891b2, #0284c7)' }}>
+            <div className="absolute top-0 right-0 w-40 h-40 rounded-full bg-white/[0.07] -translate-y-12 translate-x-12" />
+            <div className="absolute bottom-0 left-0 w-24 h-24 rounded-full bg-white/[0.05] translate-y-8 -translate-x-8" />
+            <ShieldCheckIcon className="w-8 h-8 mb-3 opacity-90" />
+            <p className="text-3xl font-extrabold">{assetStats?.totalAssets ?? '—'}</p>
+            <p className="text-sm font-medium opacity-80 mt-1">Managed Devices</p>
+            <div className="mt-4 flex items-center gap-3">
+              <button onClick={() => guardedNavigate('/dashboard/assets?filter=active')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">Active <ArrowRightIcon className="w-3 h-3" /></button>
+              <span className="text-white/30">·</span>
+              <button onClick={() => guardedNavigate('/dashboard/assets')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">All <ArrowRightIcon className="w-3 h-3" /></button>
+            </div>
           </div>
-        </div>
 
-        {/* Staff Users — blue/indigo */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 p-6 text-white shadow-md shadow-blue-500/25 dark:shadow-blue-900/40">
-          <div className="absolute top-0 right-0 w-32 h-32 rounded-full bg-white/5 -translate-y-8 translate-x-8" />
-          <UsersIcon className="w-8 h-8 mb-3 opacity-90" />
-          <p className="text-3xl font-extrabold">{totalUsers}</p>
-          <p className="text-sm font-medium opacity-80 mt-1">Staff Users Managed</p>
-          <div className="mt-4 flex items-center gap-3">
-            {(user?.role === 'ADMIN' || user?.role === 'SUPERADMIN') && (
-              <button onClick={() => guardedNavigate('/dashboard/identity')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
-                Identity <ArrowRightIcon className="w-3 h-3" />
-              </button>
-            )}
-            <span className="text-white/30">·</span>
-            <button onClick={() => guardedNavigate('/dashboard/companies')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
-              {companies.length} {companies.length === 1 ? 'Company' : 'Companies'} <ArrowRightIcon className="w-3 h-3" />
-            </button>
+          {/* Staff Users */}
+          <div className="relative overflow-hidden rounded-2xl p-6 text-white shadow-lg" style={{ background: 'linear-gradient(135deg, #4f46e5, #7c3aed)' }}>
+            <div className="absolute top-0 right-0 w-40 h-40 rounded-full bg-white/[0.07] -translate-y-12 translate-x-12" />
+            <div className="absolute bottom-0 left-0 w-24 h-24 rounded-full bg-white/[0.05] translate-y-8 -translate-x-8" />
+            <UsersIcon className="w-8 h-8 mb-3 opacity-90" />
+            <p className="text-3xl font-extrabold">{totalUsers}</p>
+            <p className="text-sm font-medium opacity-80 mt-1">Staff Users Managed</p>
+            <div className="mt-4 flex items-center gap-3">
+              {(user?.role === 'ADMIN' || user?.role === 'SUPERADMIN') && (
+                <button onClick={() => guardedNavigate('/dashboard/identity')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">Identity <ArrowRightIcon className="w-3 h-3" /></button>
+              )}
+              <span className="text-white/30">·</span>
+              <button onClick={() => guardedNavigate('/dashboard/companies')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">{companies.length} {companies.length === 1 ? 'Company' : 'Companies'} <ArrowRightIcon className="w-3 h-3" /></button>
+            </div>
           </div>
-        </div>
 
-        {/* Total Tickets — amber/orange */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-amber-500 to-orange-500 p-6 text-white shadow-md shadow-amber-500/25 dark:shadow-amber-900/40">
-          <div className="absolute top-0 right-0 w-32 h-32 rounded-full bg-white/5 -translate-y-8 translate-x-8" />
-          <TicketIcon className="w-8 h-8 mb-3 opacity-90" />
-          <p className="text-3xl font-extrabold">
-            {directTicketStats ? (directTicketStats.totalTickets ?? directTicketStats.total ?? '—') : (ticketStats.totalTickets ?? '—')}
-          </p>
-          <p className="text-sm font-medium opacity-80 mt-1">Total Tickets</p>
-          <div className="mt-4 flex items-center gap-3">
-            <button onClick={() => guardedNavigate('/dashboard/tickets')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">
-              All tickets <ArrowRightIcon className="w-3 h-3" />
-            </button>
-            {(ticketStats.openTickets ?? 0) > 0 && (
-              <>
+          {/* Total Tickets */}
+          <div className="relative overflow-hidden rounded-2xl p-6 text-white shadow-lg" style={{ background: 'linear-gradient(135deg, #d97706, #ea580c)' }}>
+            <div className="absolute top-0 right-0 w-40 h-40 rounded-full bg-white/[0.07] -translate-y-12 translate-x-12" />
+            <div className="absolute bottom-0 left-0 w-24 h-24 rounded-full bg-white/[0.05] translate-y-8 -translate-x-8" />
+            <TicketIcon className="w-8 h-8 mb-3 opacity-90" />
+            <p className="text-3xl font-extrabold">{directTicketStats ? (directTicketStats.totalTickets ?? '—') : (ticketStats.totalTickets ?? '—')}</p>
+            <p className="text-sm font-medium opacity-80 mt-1">Total Tickets</p>
+            <div className="mt-4 flex items-center gap-3">
+              <button onClick={() => guardedNavigate('/dashboard/tickets')} className="text-xs font-semibold text-white/80 hover:text-white flex items-center gap-1 transition-colors">All tickets <ArrowRightIcon className="w-3 h-3" /></button>
+              {(ticketStats.openTickets ?? 0) > 0 && <>
                 <span className="text-white/30">·</span>
                 <span className="text-xs font-semibold text-white/90">{ticketStats.openTickets} open</span>
-              </>
-            )}
+              </>}
+            </div>
           </div>
         </div>
       </div>}
