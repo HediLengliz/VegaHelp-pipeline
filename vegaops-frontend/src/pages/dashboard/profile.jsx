@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Typography,
   Button,
@@ -38,6 +38,10 @@ import { toast } from "react-hot-toast";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { resolveMediaUrl } from "@/utils/media";
 
+const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024;
+const DEFAULT_AVATAR = "/img/default-avatar.png";
+const ACCOUNT_DELETION_DELAY_MS = 2000;
+
 /* ─── Delete Account Modal ─────────────────────────────────────── */
 function DeleteAccountModal({ isOpen, onClose, onConfirm, userEmail }) {
   const [confirmText, setConfirmText] = useState("");
@@ -51,9 +55,11 @@ function DeleteAccountModal({ isOpen, onClose, onConfirm, userEmail }) {
   };
 
   return (
-    <Dialog open={isOpen} handler={onClose} size="md" className="dark:bg-gray-900 dark:border dark:border-gray-800">
+    <Dialog open={isOpen} handler={onClose} size="md" className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl">
       <DialogHeader className="flex items-center gap-3 text-red-600 dark:text-red-400">
-        <ExclamationTriangleIcon className="h-6 w-6" />
+        <div className="p-2 rounded-xl bg-red-50 dark:bg-red-900/20">
+          <ExclamationTriangleIcon className="h-6 w-6" />
+        </div>
         <Typography variant="h5" className="dark:text-red-400">Delete Account</Typography>
       </DialogHeader>
       <DialogBody className="space-y-4">
@@ -67,7 +73,7 @@ function DeleteAccountModal({ isOpen, onClose, onConfirm, userEmail }) {
         </Typography>
         <div className="mt-2">
           <Typography className="text-sm text-gray-600 dark:text-gray-400 mb-2">
-            Type <strong>{required}</strong> to confirm:
+            Type <strong className="text-red-500">{required}</strong> to confirm:
           </Typography>
           <Input type="text" value={confirmText} onChange={(e) => setConfirmText(e.target.value)} placeholder={required} />
         </div>
@@ -87,7 +93,7 @@ function DeleteAccountModal({ isOpen, onClose, onConfirm, userEmail }) {
 function ResetPasswordModal({ isOpen, onClose, userEmail }) {
   const [isSending, setIsSending] = useState(false);
   const [sent, setSent] = useState(false);
-  const hasFiredRef = React.useRef(false);
+  const hasFiredRef = useRef(false);
 
   const handleSend = async () => {
     setIsSending(true);
@@ -102,8 +108,7 @@ function ResetPasswordModal({ isOpen, onClose, userEmail }) {
     }
   };
 
-  // Auto-send reset link when modal opens
-  React.useEffect(() => {
+  useEffect(() => {
     if (isOpen && userEmail && !hasFiredRef.current) {
       hasFiredRef.current = true;
       handleSend();
@@ -114,9 +119,9 @@ function ResetPasswordModal({ isOpen, onClose, userEmail }) {
   const handleClose = () => { setSent(false); onClose(); };
 
   return (
-    <Dialog open={isOpen} handler={handleClose} size="sm" className="dark:bg-gray-900 dark:border dark:border-gray-800">
+    <Dialog open={isOpen} handler={handleClose} size="sm" className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl">
       <DialogHeader className="flex items-center gap-3 dark:text-white">
-        <div className="p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20"><KeyIcon className="h-5 w-5 text-[#1a6386] dark:text-blue-400" /></div>
+        <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-900/20"><KeyIcon className="h-5 w-5 text-[#1a6386] dark:text-blue-400" /></div>
         <Typography variant="h5" className="dark:text-white">Reset Password</Typography>
       </DialogHeader>
       <DialogBody className="space-y-4">
@@ -142,9 +147,7 @@ function ResetPasswordModal({ isOpen, onClose, userEmail }) {
         )}
       </DialogBody>
       <DialogFooter className="flex justify-end gap-3">
-        <Button variant="text" color="gray" onClick={handleClose}>
-          Close
-        </Button>
+        <Button variant="text" color="gray" onClick={handleClose}>Close</Button>
         {sent && (
           <Button variant="outlined" color="blue" onClick={() => { setSent(false); handleSend(); }} disabled={isSending} className="flex items-center gap-2 normal-case">
             {isSending ? <div className="h-4 w-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" /> : <ArrowPathIcon className="h-4 w-4" />}
@@ -158,7 +161,7 @@ function ResetPasswordModal({ isOpen, onClose, userEmail }) {
 
 /* ─── Main Profile Page ─────────────────────────────────────────── */
 export function Profile() {
-  const { user, logout, uploadProfilePicture } = useAuth();
+  const { user, logout, uploadProfilePicture, checkAuth } = useAuth();
   const { addActivity } = useNotifications();
   const navigate = useNavigate();
 
@@ -188,7 +191,7 @@ export function Profile() {
       const saved = localStorage.getItem(`profile_picture_${user.id}`);
       if (saved) return saved;
     }
-    return resolveMediaUrl(user?.profilePictureUrl || user?.avatar) || "https://images.unsplash.com/photo-1633332755192-727a05c4013d?ixlib=rb-1.2.1&auto=format&fit=crop&w=1480&q=80";
+    return resolveMediaUrl(user?.profilePictureUrl || user?.avatar) || DEFAULT_AVATAR;
   });
 
   useEffect(() => {
@@ -211,13 +214,20 @@ export function Profile() {
     localStorage.setItem("notification_settings", JSON.stringify(notificationSettings));
   }, [notificationSettings]);
 
+  useEffect(() => {
+    const needsRefresh = user && (!user.emailVerified || (user.phoneNumber && !user.phoneVerified));
+    if (!needsRefresh) return;
+    const interval = setInterval(() => { checkAuth(); }, 10000);
+    return () => clearInterval(interval);
+  }, [user?.emailVerified, user?.phoneVerified, user?.phoneNumber, checkAuth]);
+
   const description = user?.id ? localStorage.getItem(`user_description_${user.id}`) || user?.description : "";
 
   const handleFileUpload = async (event) => {
     const file = event.target.files[0];
     if (!file) return;
     if (!file.type.startsWith("image/")) { toast.error("Please upload an image file"); return; }
-    if (file.size > 5 * 1024 * 1024) { toast.error("File size should be less than 5MB"); return; }
+    if (file.size > MAX_AVATAR_SIZE_BYTES) { toast.error("File size should be less than 5MB"); return; }
 
     const loadingToast = toast.loading("Uploading profile picture...");
     try {
@@ -241,9 +251,13 @@ export function Profile() {
   };
 
   const handleDeleteAccount = async () => {
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    toast.success("Account deletion scheduled. You have 30 days to restore your account.");
-    setTimeout(async () => { await logout(); }, 2000);
+    try {
+      await authService.deleteAccount();
+      toast.success("Account deletion scheduled. You have 30 days to restore your account.");
+      setTimeout(() => logout(), ACCOUNT_DELETION_DELAY_MS);
+    } catch {
+      toast.error("Account deletion is not available yet. Please contact support.");
+    }
   };
 
   const handleSendVerification = async () => {
@@ -285,30 +299,14 @@ export function Profile() {
 
   const roleLabel = user?.role === "IT_SUPPORT" ? "IT Support" : (user?.role?.replace(/_/g, " ") || "Operator");
 
-  /* ─── Tab Button ─────────────────────────────────────────────── */
-  const TabBtn = ({ id, icon: Icon, label }) => (
-    <button
-      onClick={() => setActiveTab(id)}
-      className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 ${
-        activeTab === id
-          ? "bg-white shadow-md text-[#1a6386] dark:bg-gray-700 dark:text-blue-400"
-          : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
-      }`}
-    >
-      <Icon className="h-4 w-4" />
-      {label}
-    </button>
-  );
-
-  /* ─── Info Row ───────────────────────────────────────────────── */
   const InfoRow = ({ icon: Icon, label, value, action }) => (
-    <div className="flex items-center justify-between py-3 border-b border-gray-100 dark:border-gray-700/60 last:border-0">
+    <div className="flex items-center justify-between py-3 border-b border-gray-100 dark:border-gray-800 last:border-0">
       <div className="flex items-center gap-3">
-        <div className="p-1.5 rounded-lg bg-gray-50 dark:bg-gray-700/50">
+        <div className="p-2 rounded-lg bg-gray-50 dark:bg-gray-800">
           <Icon className="h-4 w-4 text-gray-400 dark:text-gray-500" />
         </div>
         <div>
-          <Typography className="text-xs text-gray-400 dark:text-gray-500 uppercase tracking-wide font-medium">{label}</Typography>
+          <Typography className="text-[11px] text-gray-400 dark:text-gray-500 uppercase tracking-wider font-medium">{label}</Typography>
           <Typography className="text-sm font-semibold text-gray-800 dark:text-gray-200 mt-0.5">{value || "—"}</Typography>
         </div>
       </div>
@@ -316,9 +314,8 @@ export function Profile() {
     </div>
   );
 
-  /* ─── Security Card ──────────────────────────────────────────── */
   const SecurityCard = ({ icon: Icon, iconBg, iconColor, title, description: desc, badge, children }) => (
-    <div className="bg-white dark:bg-gray-900/80 rounded-2xl border border-gray-100 dark:border-gray-800 p-6 shadow-sm hover:shadow-md transition-shadow backdrop-blur-sm">
+    <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-6">
       <div className="flex items-start gap-4 mb-5">
         <div className={`p-3 rounded-xl ${iconBg}`}>
           <Icon className={`h-5 w-5 ${iconColor}`} />
@@ -335,22 +332,33 @@ export function Profile() {
     </div>
   );
 
+  const tabs = [
+    { id: "overview", icon: UserIcon, label: "Overview" },
+    { id: "security", icon: ShieldCheckIcon, label: "Security" },
+    { id: "notifications", icon: BellIcon, label: "Notifications" },
+  ];
+
   return (
     <div className="min-h-screen pb-12">
+
       {/* ── Hero Banner ── */}
-      <div className="relative h-52 w-full overflow-hidden rounded-b-3xl bg-gradient-to-br from-[#0f3f5c] via-[#1a6386] to-[#2196a0]">
-        <div className="absolute inset-0 opacity-20" style={{ backgroundImage: "radial-gradient(circle at 20% 50%, white 1px, transparent 1px), radial-gradient(circle at 80% 20%, white 1px, transparent 1px)", backgroundSize: "60px 60px" }} />
+      <div className="relative h-48 w-full overflow-hidden rounded-b-3xl bg-gradient-to-br from-[#0f3f5c] via-[#1a6386] to-[#2196a0]">
+        <div className="absolute inset-0 opacity-10" style={{ backgroundImage: "radial-gradient(circle at 20% 50%, white 1px, transparent 1px), radial-gradient(circle at 80% 20%, white 1px, transparent 1px)", backgroundSize: "60px 60px" }} />
         <div className="absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-gray-50 dark:from-gray-900 to-transparent" />
       </div>
 
       <div className="max-w-5xl mx-auto px-4 sm:px-6 -mt-20 relative z-10">
-        {/* ── Profile Header Card ── */}
-        <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-xl border border-gray-100 dark:border-gray-700 p-6 mb-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-end gap-5">
+
+        {/* ══════════════════════════════════════════════════════════ */}
+        {/* HORIZONTAL PROFILE CARD                                   */}
+        {/* ══════════════════════════════════════════════════════════ */}
+        <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 shadow-sm p-6 mb-6">
+          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5">
+
             {/* Avatar */}
             <div className="relative group flex-shrink-0">
-              <div className="w-24 h-24 rounded-2xl ring-4 ring-white dark:ring-gray-800 shadow-lg overflow-hidden">
-                <img src={avatarUrl} alt={user?.firstName} className="w-full h-full object-cover" onError={(e) => { e.target.src = "https://images.unsplash.com/photo-1633332755192-727a05c4013d?ixlib=rb-1.2.1&auto=format&fit=crop&w=1480&q=80"; }} />
+              <div className="w-24 h-24 rounded-2xl ring-4 ring-white dark:ring-gray-800 shadow-md overflow-hidden bg-gray-100 dark:bg-gray-800">
+                <img src={avatarUrl} alt={user?.firstName} className="w-full h-full object-cover" onError={(e) => { e.target.src = DEFAULT_AVATAR; }} />
               </div>
               <label className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer rounded-2xl">
                 <PencilIcon className="h-5 w-5 text-white" />
@@ -358,155 +366,129 @@ export function Profile() {
               </label>
             </div>
 
-            {/* Name & role */}
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-3 flex-wrap">
-                <Typography variant="h4" className="text-gray-900 dark:text-white font-bold">
-                  {user?.firstName} {user?.lastName}
-                </Typography>
+            {/* Info */}
+            <div className="flex-1 text-center sm:text-left min-w-0">
+              <Typography variant="h4" className="text-gray-900 dark:text-white font-bold">
+                {user?.firstName} {user?.lastName}
+              </Typography>
+              <Typography className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{user?.email}</Typography>
+              {description && (
+                <Typography className="text-sm text-gray-600 dark:text-gray-400 mt-1">{description}</Typography>
+              )}
+              <div className="flex flex-wrap items-center gap-2 mt-3 justify-center sm:justify-start">
                 <Chip
                   size="sm"
                   value={roleLabel}
                   className="rounded-full bg-blue-50 text-[#1a6386] dark:bg-blue-900/30 dark:text-blue-400 border-0 capitalize"
                 />
+                {/* Verification badges */}
+                {user?.emailVerified && (
+                  <Chip size="sm" value="Email Verified" icon={<CheckCircleIcon className="h-3 w-3" />} className="rounded-full bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400 border-0" />
+                )}
+                {mfaStatus?.enabled && (
+                  <Chip size="sm" value="2FA Active" icon={<ShieldCheckIcon className="h-3 w-3" />} className="rounded-full bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400 border-0" />
+                )}
               </div>
-              <Typography className="text-sm text-gray-500 dark:text-gray-400 mt-1">{user?.email}</Typography>
-              {description && (
-                <Typography className="text-sm text-gray-600 dark:text-gray-400 mt-2 max-w-xl">{description}</Typography>
-              )}
             </div>
 
-            {/* Edit button */}
-            <button
-              onClick={() => navigate("/dashboard/profile/edit")}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-600 text-sm font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700/50 transition-colors"
-            >
-              <PencilIcon className="h-4 w-4" />
-              Edit Profile
-            </button>
-          </div>
-
-          {/* ── Tabs ── */}
-          <div className="flex gap-1 mt-6 p-1 bg-gray-50 dark:bg-gray-800 rounded-xl w-fit">
-            <TabBtn id="overview" icon={UserIcon} label="Overview" />
-            <TabBtn id="security" icon={ShieldCheckIcon} label="Security" />
-            <TabBtn id="notifications" icon={BellIcon} label="Notifications" />
+            {/* Actions */}
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <button
+                onClick={() => navigate("/dashboard/profile/edit")}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-sm font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+              >
+                <PencilIcon className="h-4 w-4" />
+                Edit Profile
+              </button>
+              <button
+                onClick={async () => { addActivity("logout", "Logged Out", "You have been logged out"); await logout(); }}
+                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[#1a6386] text-white text-sm font-semibold hover:bg-[#155270] transition-colors"
+              >
+                <ArrowRightOnRectangleIcon className="h-4 w-4" />
+                Sign Out
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* ══════════════════════════════════════════════════════ */}
-        {/* OVERVIEW TAB */}
-        {/* ══════════════════════════════════════════════════════ */}
+        {/* ── Tabs ── */}
+        <div className="flex gap-1 p-1 bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 w-fit mb-6">
+          {tabs.map(({ id, icon: TIcon, label }) => (
+            <button
+              key={id}
+              onClick={() => setActiveTab(id)}
+              className={`flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition-colors ${
+                activeTab === id
+                  ? "bg-[#1a6386] text-white"
+                  : "text-gray-500 hover:text-gray-800 hover:bg-gray-50 dark:text-gray-400 dark:hover:text-gray-200 dark:hover:bg-gray-800"
+              }`}
+            >
+              <TIcon className="h-4 w-4" />
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* ════════════════════════════════════════════════════════ */}
+        {/* OVERVIEW TAB                                             */}
+        {/* ════════════════════════════════════════════════════════ */}
         {activeTab === "overview" && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {/* Identity Details */}
-            <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-700 p-6 shadow-sm">
+            <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-6">
               <div className="flex items-center gap-3 mb-5">
                 <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-900/20">
                   <IdentificationIcon className="h-5 w-5 text-[#1a6386] dark:text-blue-400" />
                 </div>
                 <Typography variant="h6" className="font-bold text-gray-900 dark:text-white">Identity Details</Typography>
               </div>
-
-              <InfoRow
-                icon={UserIcon}
-                label="Full Name"
-                value={`${user?.firstName || ""} ${user?.lastName || ""}`.trim()}
-              />
-              <InfoRow
-                icon={EnvelopeIcon}
-                label="Email Address"
-                value={user?.email}
-                action={
-                  user?.emailVerified ? (
-                    <Chip size="sm" value="Verified" className="rounded-full bg-green-50 text-green-700 border-0" icon={<CheckCircleIcon className="h-3 w-3" />} />
-                  ) : (
-                    <button
-                      onClick={handleSendVerification}
-                      disabled={isSendingVerification}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-50 text-amber-700 text-xs font-semibold hover:bg-amber-100 transition-colors disabled:opacity-60"
-                    >
-                      {isSendingVerification ? <div className="h-3 w-3 border border-amber-700 border-t-transparent rounded-full animate-spin" /> : <EnvelopeIcon className="h-3 w-3" />}
-                      {isSendingVerification ? "Sending..." : "Verify Email"}
-                    </button>
-                  )
-                }
-              />
-              <InfoRow
-                icon={PhoneIcon}
-                label="Phone"
-                value={user?.phoneNumber || "Not provided"}
-                action={
-                  user?.phoneNumber && !user?.phoneVerified ? (
-                    <button
-                      onClick={() => navigate("/auth/verify-phone", { state: { phoneNumber: user?.phoneNumber } })}
-                      className="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 text-xs font-semibold hover:bg-blue-100 transition-colors"
-                    >
-                      Verify
-                    </button>
-                  ) : user?.phoneVerified ? (
-                    <Chip size="sm" value="Verified" className="rounded-full bg-green-50 text-green-700 border-0" icon={<CheckCircleIcon className="h-3 w-3" />} />
-                  ) : null
-                }
-              />
+              <InfoRow icon={UserIcon} label="Full Name" value={`${user?.firstName || ""} ${user?.lastName || ""}`.trim()} />
+              <InfoRow icon={EnvelopeIcon} label="Email Address" value={user?.email} />
+              <InfoRow icon={PhoneIcon} label="Phone" value={user?.phoneNumber || "Not provided"} />
               <InfoRow icon={ShieldCheckIcon} label="Role" value={roleLabel} />
-              <InfoRow icon={MapPinIcon} label="Location" value="Global Operations Center" />
+              <InfoRow icon={MapPinIcon} label="Location" value={user?.location || "Not specified"} />
             </div>
 
             {/* Account Status */}
-            <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-700 p-6 shadow-sm">
+            <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-6">
               <div className="flex items-center gap-3 mb-5">
                 <div className="p-2 rounded-xl bg-green-50 dark:bg-green-900/20">
                   <ShieldCheckIcon className="h-5 w-5 text-green-600 dark:text-green-400" />
                 </div>
                 <Typography variant="h6" className="font-bold text-gray-900 dark:text-white">Account Status</Typography>
               </div>
-
-              {/* Status items */}
               {[
-                {
-                  label: "Email Verification",
-                  ok: user?.emailVerified,
-                  okText: "Verified",
-                  failText: "Not verified",
+                { label: "Email Verification", ok: user?.emailVerified, okText: "Verified", failText: "Not verified",
                   action: !user?.emailVerified && (
-                    <button onClick={handleSendVerification} disabled={isSendingVerification} className="text-xs text-amber-600 underline hover:no-underline disabled:opacity-60">
-                      {isSendingVerification ? "Sending..." : "Resend email"}
+                    <button onClick={handleSendVerification} disabled={isSendingVerification} className="px-3 py-1 rounded-lg bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-400 text-xs font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/30 transition-colors disabled:opacity-60">
+                      {isSendingVerification ? "Sending..." : "Send Verification"}
                     </button>
                   ),
                 },
-                {
-                  label: "Two-Factor Auth (2FA)",
-                  ok: mfaStatus?.enabled,
-                  okText: "Enabled",
-                  failText: "Not enabled",
+                { label: "Two-Factor Auth (2FA)", ok: mfaStatus?.enabled, okText: "Enabled", failText: "Not enabled",
                   action: !mfaStatus?.enabled && (
-                    <button onClick={() => { setActiveTab("security"); }} className="text-xs text-blue-600 underline hover:no-underline">
-                      Enable now
+                    <button onClick={() => setActiveTab("security")} className="px-3 py-1 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-[#1a6386] dark:text-blue-400 text-xs font-semibold hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-colors">
+                      Enable
                     </button>
                   ),
                 },
-                {
-                  label: "Account Active",
-                  ok: user?.enabled !== false,
-                  okText: "Active",
-                  failText: "Inactive",
-                },
-                {
-                  label: "Phone Verified",
-                  ok: user?.phoneVerified,
-                  okText: "Verified",
-                  failText: user?.phoneNumber ? "Not verified" : "No phone on file",
+                { label: "Account Active", ok: user?.enabled !== false, okText: "Active", failText: "Inactive" },
+                { label: "Phone Verified", ok: user?.phoneVerified, okText: "Verified", failText: user?.phoneNumber ? "Not verified" : "No phone on file",
+                  action: user?.phoneNumber && !user?.phoneVerified && (
+                    <button onClick={() => navigate("/auth/verify-phone", { state: { phoneNumber: user?.phoneNumber } })} className="px-3 py-1 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-[#1a6386] dark:text-blue-400 text-xs font-semibold hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-colors">
+                      Verify
+                    </button>
+                  ),
                 },
               ].map(({ label, ok, okText, failText, action }) => (
-                <div key={label} className="flex items-center justify-between py-3 border-b border-gray-100 dark:border-gray-700/60 last:border-0">
+                <div key={label} className="flex items-center justify-between py-3 border-b border-gray-100 dark:border-gray-800 last:border-0">
                   <Typography className="text-sm text-gray-600 dark:text-gray-400">{label}</Typography>
                   <div className="flex items-center gap-2">
                     {action}
                     <Chip
                       size="sm"
                       value={ok ? okText : failText}
-                      className={`rounded-full border-0 ${ok ? "bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400" : "bg-gray-100 text-gray-500 dark:bg-gray-700 dark:text-gray-400"}`}
+                      className={`rounded-full border-0 ${ok ? "bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400" : "bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400"}`}
                       icon={ok ? <CheckCircleIcon className="h-3 w-3" /> : <LockClosedIcon className="h-3 w-3" />}
                     />
                   </div>
@@ -516,12 +498,11 @@ export function Profile() {
           </div>
         )}
 
-        {/* ══════════════════════════════════════════════════════ */}
-        {/* SECURITY TAB */}
-        {/* ══════════════════════════════════════════════════════ */}
+        {/* ════════════════════════════════════════════════════════ */}
+        {/* SECURITY TAB                                             */}
+        {/* ════════════════════════════════════════════════════════ */}
         {activeTab === "security" && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Reset Password */}
             <SecurityCard
               icon={KeyIcon}
               iconBg="bg-indigo-50 dark:bg-indigo-900/20"
@@ -531,7 +512,7 @@ export function Profile() {
             >
               <Button
                 size="sm"
-                className="flex items-center gap-2 bg-gradient-to-r from-indigo-600 to-[#1a6386] text-white normal-case rounded-xl px-4"
+                className="flex items-center gap-2 bg-[#1a6386] text-white normal-case rounded-xl px-4"
                 onClick={() => setIsResetPasswordOpen(true)}
               >
                 <ArrowPathIcon className="h-4 w-4" />
@@ -539,7 +520,6 @@ export function Profile() {
               </Button>
             </SecurityCard>
 
-            {/* Two-Factor Authentication */}
             <SecurityCard
               icon={DevicePhoneMobileIcon}
               iconBg="bg-blue-50 dark:bg-blue-900/20"
@@ -550,8 +530,8 @@ export function Profile() {
                 : "Add extra security with an authenticator app."}
               badge={
                 mfaStatus?.enabled
-                  ? <Chip size="sm" value="Enabled" className="rounded-full bg-green-50 text-green-700 border-0" icon={<ShieldCheckIcon className="h-3 w-3" />} />
-                  : <Chip size="sm" value="Disabled" className="rounded-full bg-gray-100 text-gray-500 border-0" icon={<LockClosedIcon className="h-3 w-3" />} />
+                  ? <Chip size="sm" value="Enabled" className="rounded-full bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400 border-0" icon={<ShieldCheckIcon className="h-3 w-3" />} />
+                  : <Chip size="sm" value="Disabled" className="rounded-full bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400 border-0" icon={<LockClosedIcon className="h-3 w-3" />} />
               }
             >
               {mfaStatus?.enabled ? (
@@ -578,13 +558,12 @@ export function Profile() {
                   </Button>
                 </div>
               ) : (
-                <Button size="sm" color="blue" className="normal-case rounded-xl" onClick={() => setIsMfaModalOpen(true)}>
+                <Button size="sm" className="bg-[#1a6386] text-white normal-case rounded-xl" onClick={() => setIsMfaModalOpen(true)}>
                   Enable 2FA
                 </Button>
               )}
             </SecurityCard>
 
-            {/* Danger Zone */}
             <div className="lg:col-span-2">
               <SecurityCard
                 icon={TrashIcon}
@@ -601,9 +580,9 @@ export function Profile() {
           </div>
         )}
 
-        {/* ══════════════════════════════════════════════════════ */}
-        {/* NOTIFICATIONS TAB */}
-        {/* ══════════════════════════════════════════════════════ */}
+        {/* ════════════════════════════════════════════════════════ */}
+        {/* NOTIFICATIONS TAB                                        */}
+        {/* ════════════════════════════════════════════════════════ */}
         {activeTab === "notifications" && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             {[
@@ -625,7 +604,7 @@ export function Profile() {
                 ],
               },
             ].map(({ title, icon: Icon, items }) => (
-              <div key={title} className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-100 dark:border-gray-700 p-6 shadow-sm">
+              <div key={title} className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-6">
                 <div className="flex items-center gap-3 mb-5">
                   <div className="p-2 rounded-xl bg-blue-50 dark:bg-blue-900/20">
                     <Icon className="h-5 w-5 text-[#1a6386] dark:text-blue-400" />
@@ -634,7 +613,7 @@ export function Profile() {
                 </div>
                 <div className="space-y-1">
                   {items.map(({ key, label }) => (
-                    <div key={key} className="flex items-center justify-between py-3 border-b border-gray-100 dark:border-gray-700/60 last:border-0">
+                    <div key={key} className="flex items-center justify-between py-3 border-b border-gray-100 dark:border-gray-800 last:border-0">
                       <Typography className="text-sm text-gray-700 dark:text-gray-300">{label}</Typography>
                       <Switch
                         id={key}
@@ -650,55 +629,45 @@ export function Profile() {
           </div>
         )}
 
-        {/* ── Sign Out ── */}
-        <div className="flex justify-center mt-8 pt-6 border-t border-gray-100 dark:border-gray-700/60">
-          <button
-            onClick={async () => { addActivity("logout", "Logged Out", "You have been logged out"); await logout(); }}
-            className="group relative flex items-center gap-3 px-10 py-3 rounded-2xl font-semibold text-sm overflow-hidden
-              bg-gradient-to-r from-[#1a6386] to-[#207ba7] text-white
-              shadow-lg shadow-[#1a6386]/30 hover:shadow-xl hover:shadow-[#1a6386]/40
-              transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0"
-          >
-            <span className="absolute inset-0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700 bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
-            <ArrowRightOnRectangleIcon className="h-5 w-5 transition-transform duration-200 group-hover:translate-x-0.5" />
-            Sign Out
-          </button>
-        </div>
       </div>
 
       {/* ── Modals ── */}
-      <DeleteAccountModal isOpen={isDeleteModalOpen} onClose={() => setIsDeleteModalOpen(false)} onConfirm={handleDeleteAccount} userEmail={user?.email} />
-      <ResetPasswordModal isOpen={isResetPasswordOpen} onClose={() => setIsResetPasswordOpen(false)} userEmail={user?.email} />
-
-      {/* Disable MFA Dialog */}
-      <Dialog open={showDisableMfaDialog} handler={() => { setShowDisableMfaDialog(false); setDisableMfaPassword(""); }} size="sm" className="dark:bg-gray-900 dark:border dark:border-gray-800">
-        <DialogHeader className="flex items-center gap-3 pb-2 dark:text-white">
-          <div className="p-2 rounded-lg bg-red-50 dark:bg-red-900/20"><ShieldCheckIcon className="w-5 h-5 text-red-600 dark:text-red-400" /></div>
-          <Typography variant="h6" className="font-bold dark:text-white">Disable Two-Factor Authentication</Typography>
-        </DialogHeader>
-        <DialogBody className="flex flex-col gap-4 pt-0">
-          <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
-            <Typography variant="small" className="text-amber-800 dark:text-amber-300 text-xs">
-              Disabling 2FA will make your account less secure. Confirm your password to proceed.
-            </Typography>
-          </div>
-          <Input type="password" label="Current password" value={disableMfaPassword} onChange={(e) => setDisableMfaPassword(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleDisableMfa()} />
-        </DialogBody>
-        <DialogFooter className="gap-2 pt-2">
-          <Button variant="text" size="sm" onClick={() => { setShowDisableMfaDialog(false); setDisableMfaPassword(""); }}>Cancel</Button>
-          <Button size="sm" color="red" onClick={handleDisableMfa} disabled={disablingMfa || !disableMfaPassword.trim()} className="flex items-center gap-2 normal-case">
-            {disablingMfa && <span className="h-3 w-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
-            Disable 2FA
-          </Button>
-        </DialogFooter>
-      </Dialog>
-
-      {/* MFA Setup Modal */}
-      <MfaSetupModal
-        isOpen={isMfaModalOpen}
-        onClose={() => { setIsMfaModalOpen(false); mfaService.getMfaStatus().then(r => setMfaStatus(r.data || r)); }}
-        onComplete={(success) => { if (success) checkAuth(); }}
-      />
+      {isDeleteModalOpen && (
+        <DeleteAccountModal isOpen onClose={() => setIsDeleteModalOpen(false)} onConfirm={handleDeleteAccount} userEmail={user?.email} />
+      )}
+      {isResetPasswordOpen && (
+        <ResetPasswordModal isOpen onClose={() => setIsResetPasswordOpen(false)} userEmail={user?.email} />
+      )}
+      {showDisableMfaDialog && (
+        <Dialog open handler={() => { setShowDisableMfaDialog(false); setDisableMfaPassword(""); }} size="sm" className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl">
+          <DialogHeader className="flex items-center gap-3 pb-2 dark:text-white">
+            <div className="p-2 rounded-lg bg-red-50 dark:bg-red-900/20"><ShieldCheckIcon className="w-5 h-5 text-red-600 dark:text-red-400" /></div>
+            <Typography variant="h6" className="font-bold dark:text-white">Disable Two-Factor Authentication</Typography>
+          </DialogHeader>
+          <DialogBody className="flex flex-col gap-4 pt-0">
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+              <Typography variant="small" className="text-amber-800 dark:text-amber-300 text-xs">
+                Disabling 2FA will make your account less secure. Confirm your password to proceed.
+              </Typography>
+            </div>
+            <Input type="password" label="Current password" value={disableMfaPassword} onChange={(e) => setDisableMfaPassword(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleDisableMfa()} />
+          </DialogBody>
+          <DialogFooter className="gap-2 pt-2">
+            <Button variant="text" size="sm" onClick={() => { setShowDisableMfaDialog(false); setDisableMfaPassword(""); }}>Cancel</Button>
+            <Button size="sm" color="red" onClick={handleDisableMfa} disabled={disablingMfa || !disableMfaPassword.trim()} className="flex items-center gap-2 normal-case">
+              {disablingMfa && <span className="h-3 w-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />}
+              Disable 2FA
+            </Button>
+          </DialogFooter>
+        </Dialog>
+      )}
+      {isMfaModalOpen && (
+        <MfaSetupModal
+          isOpen
+          onClose={() => { setIsMfaModalOpen(false); mfaService.getMfaStatus().then(r => setMfaStatus(r.data || r)); }}
+          onComplete={(success) => { if (success) checkAuth(); }}
+        />
+      )}
     </div>
   );
 }

@@ -217,7 +217,7 @@ public class UserController {
     @Operation(summary = "Link user to AD account",
                description = "Link a web user to their Active Directory account using AD username. The AD objectGuid becomes the common identifier across all services.")
     @Tag(name = "AD Linking")
-    @PreAuthorize("hasAnyRole('superadmin', 'Admin', 'Manager', 'itSupport')")
+    @PreAuthorize("hasAnyRole('superadmin', 'Admin', 'itSupport')")
     public ResponseEntity<ApiResponse<UserDto>> linkAdAccount(
             @PathVariable UUID id,
             @Valid @RequestBody LinkAdAccountRequest request) {
@@ -268,12 +268,7 @@ public class UserController {
 
     // ==================== INTERNAL SERVICE-TO-SERVICE ====================
 
-    /**
-     * Internal endpoint: provision a user from Azure AD / Identity Service.
-     * Bypasses email domain restriction, sets account as APPROVED + enabled.
-     * Idempotent — returns the existing user if username or email already exists.
-     * No authentication required (called from Identity Service).
-     */
+    // This endpoint is intended for the identity service to provision users that have authenticated via Azure AD SSO. It creates or updates a user with APPROVED status and enabled=true, and links the AD account using the provided AD object GUID. Idempotent: if a user with the same email or username already exists, it will update the AD fields if not already set, but won't create a duplicate user.
     @PostMapping("/internal/provision")
     @Operation(summary = "Internal: provision Azure AD user into VegaOps",
                description = "Service-to-service endpoint. Creates user as APPROVED+enabled. Idempotent.")
@@ -324,7 +319,7 @@ public class UserController {
         try {
             role = com.vegaops.userservice.domain.enums.Role.valueOf(roleStr.toUpperCase());
         } catch (IllegalArgumentException e) {
-            role = com.vegaops.userservice.domain.enums.Role.USER;
+            role = com.vegaops.userservice.domain.enums.Role.IT_SUPPORT;
         }
 
         // Optionally register in Keycloak for password-based fallback login

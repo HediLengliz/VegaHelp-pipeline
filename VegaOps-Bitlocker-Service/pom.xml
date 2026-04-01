@@ -153,7 +153,7 @@
                 <configuration>
                     <url>jdbc:postgresql://localhost:5432/vegaops_bitlocker</url>
                     <user>vegaops</user>
-                    <password>vegaOPS@159</password>
+                    <password>${env.DB_PASSWORD}</password>
                     <locations>
                         <location>filesystem:src/main/resources/db/migration</location>
                     </locations>

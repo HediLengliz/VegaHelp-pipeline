@@ -5,7 +5,7 @@ spring:
   datasource:
     url: jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:vegaops_users}
     username: ${DB_USERNAME:vegaops}
-    password: ${DB_PASSWORD:vegaOPS@159}
+    password: ${DB_PASSWORD:}
     driver-class-name: org.postgresql.Driver
     hikari:
       maximum-pool-size: 10
@@ -79,7 +79,7 @@ eureka:
     host: ${MAIL_HOST:smtp.office365.com}
     port: ${MAIL_PORT:587}
     username: ${OFFICE365_USER:noreply@veganext.com}
-    password: ${OFFICE365_APP_PASSWORD:xbnjbjthzngyjdgt}
+    password: ${OFFICE365_APP_PASSWORD:}
     properties:
       mail:
         smtp:
@@ -100,12 +100,12 @@ keycloak:
   admin:
     realm: master
     username: ${KEYCLOAK_ADMIN_USER:vegaadmin}
-    password: ${KEYCLOAK_ADMIN_PASSWORD:vegaOPS@159}
+    password: ${KEYCLOAK_ADMIN_PASSWORD:}
 
 # Twilio Configuration
 twilio:
-  account-sid: ${TWILIO_ACCOUNT_SID:AC80678c90fa9ab99e993ca9f3e6f093a4}
-  auth-token: ${TWILIO_AUTH_TOKEN:3c2fc98c72cb81f64d41ba83e2268bcc}
+  account-sid: ${TWILIO_ACCOUNT_SID:}
+  auth-token: ${TWILIO_AUTH_TOKEN:}
   phone-number: ${TWILIO_PHONE_NUMBER:+21629472997}
 
 # Inter-service Communication

@@ -65,8 +65,8 @@ api.interceptors.request.use(
         config.headers['X-User-Id'] = payload.sub || 'system';
 
         const roles = payload.realm_access?.roles || [];
-        const ROLE_PRIORITY = ['SUPERADMIN', 'ADMIN', 'IT_ADMIN', 'IT_SUPPORT', 'HELPDESK_ADMIN', 'ASSET_MANAGER', 'USER'];
-        const role = ROLE_PRIORITY.find(r => roles.map(x => x.toUpperCase()).includes(r)) || roles[0] || 'USER';
+        const ROLE_PRIORITY = ['SUPER_ADMIN', 'ADMIN', 'IT_SUPPORT'];
+        const role = ROLE_PRIORITY.find(r => roles.map(x => x.toUpperCase()).includes(r)) || roles[0] || 'IT_SUPPORT';
         config.headers['X-User-Role'] = role;
         config.headers['X-User-Name'] = payload.name || payload.preferred_username || 'Unknown';
       }

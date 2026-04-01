@@ -200,7 +200,7 @@ public class KeycloakService {
 
     // Assign role to user in Keycloak
     public void assignRole(String userId, Role role) {
-        if (role == null) role = Role.USER;
+        if (role == null) role = Role.IT_SUPPORT;
         log.info("Assigning role {} to user {}", role.getKeycloakRole(), userId);
 
         try {

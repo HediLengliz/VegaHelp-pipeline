@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useDeferredValue } from "react";
 import { useNavigate, useSearchParams, useLocation } from "react-router-dom";
 import {
-    Typography, Chip, Input, Button, IconButton, Tooltip, Spinner,
+    Typography, Chip, Input, Button, Spinner,
 } from "@material-tailwind/react";
 import {
     ComputerDesktopIcon, PlusIcon, ClockIcon, MagnifyingGlassIcon, EyeIcon,
@@ -10,7 +10,6 @@ import {
     ExclamationTriangleIcon, CpuChipIcon,
 } from "@heroicons/react/24/outline";
 
-const HW_ORANGE = "#f97316";
 import { assetService } from "@/services/assetService";
 import { companyService } from "@/services/companyService";
 import { toast } from "react-hot-toast";
@@ -20,6 +19,14 @@ import {
     Cell, ResponsiveContainer, BarChart, Bar, XAxis, YAxis,
     CartesianGrid, Tooltip as RechartsTooltip,
 } from "recharts";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { GlassCard } from "@/components/shared/GlassCard";
+import { AnimatedCounter } from "@/components/shared/AnimatedCounter";
+import { ChartTip } from "@/components/shared/ChartTip";
+
+const HW_ORANGE = "#f97316";
+const POLLING_INTERVAL_MS = 120_000;
+const MAX_ASSET_FETCH_LIMIT = 500;
 
 const COLORS = {
     primary: "#207ba7",
@@ -30,70 +37,7 @@ const COLORS = {
     purple:  "#8b5cf6",
 };
 
-// ── Animated Counter ──────────────────────────────────────────────────────────
-function AnimatedCounter({ value = 0, duration = 1200 }) {
-    const [count, setCount] = useState(0);
-    useEffect(() => {
-        if (!value) { setCount(0); return; }
-        let start;
-        let raf;
-        const step = (ts) => {
-            if (!start) start = ts;
-            const p = Math.min((ts - start) / duration, 1);
-            const ease = 1 - Math.pow(1 - p, 4);
-            setCount(Math.floor(ease * value));
-            if (p < 1) raf = requestAnimationFrame(step);
-        };
-        raf = requestAnimationFrame(step);
-        return () => cancelAnimationFrame(raf);
-    }, [value, duration]);
-    return <span>{count}</span>;
-}
-
-// ── Glass Card ────────────────────────────────────────────────────────────────
-function GlassCard({ children, className = "", glowColor = COLORS.primary, onClick, id }) {
-    return (
-        <div
-            id={id}
-            onClick={onClick}
-            className={`relative overflow-hidden rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm ${className}`}
-            style={{ boxShadow: `0 0 0 1px ${glowColor}10` }}
-        >
-            {children}
-        </div>
-    );
-}
-
-// ── Chart Tooltip ─────────────────────────────────────────────────────────────
-function ChartTip({ active, payload, label }) {
-    if (!active || !payload?.length) return null;
-    return (
-        <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl shadow-xl p-3 text-sm">
-            {label && <p className="text-gray-500 dark:text-gray-400 text-xs mb-1">{label}</p>}
-            {payload.map((e, i) => (
-                <div key={i} className="flex items-center gap-2">
-                    <div className="w-2 h-2 rounded-full" style={{ background: e.color }} />
-                    <span className="text-gray-900 dark:text-white font-semibold">{e.name}: {e.value}</span>
-                </div>
-            ))}
-        </div>
-    );
-}
-
-// ── Status Chip ───────────────────────────────────────────────────────────────
-function StatusBadge({ status = "" }) {
-    const s = status.toLowerCase();
-    let bg = "bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400";
-    if (s.includes("deployed") || s.includes("active"))   bg = "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400";
-    else if (s.includes("stock"))  bg = "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400";
-    else if (s.includes("maint"))  bg = "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400";
-    else if (s.includes("retir") || s.includes("inact")) bg = "bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400";
-    return (
-        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${bg}`}>
-            {status || "Unknown"}
-        </span>
-    );
-}
+// Shared components imported from @/components/shared
 
 // ── Asset Health Card — mirrors SecurityScoreCard design ──────────────────────
 function AssetHealthCard({ stats, statusData, mounted, onStatusClick, activeFilter }) {
@@ -295,7 +239,7 @@ export function Assets() {
 
     useEffect(() => { fetchAssets(); }, [fetchAssets]);
     useEffect(() => {
-        const t = setInterval(fetchAssets, 30000);
+        const t = setInterval(fetchAssets, POLLING_INTERVAL_MS);
         return () => clearInterval(t);
     }, [fetchAssets]);
 
@@ -492,6 +436,15 @@ export function Assets() {
                 return 0;
             });
     }, [companyAssets, filterTab, dateFrom, dateTo, userFilter, typeFilter, deferredSearch, sortBy]);
+
+    // ── Pagination ────────────────────────────────────────────────────────────
+    const PAGE_SIZE = 50;
+    const [currentPage, setCurrentPage] = useState(0);
+    const totalPages = Math.ceil(tableAssets.length / PAGE_SIZE);
+    const pagedAssets = useMemo(() => tableAssets.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE), [tableAssets, currentPage]);
+
+    // Reset page when filters change
+    useEffect(() => { setCurrentPage(0); }, [filterTab, deferredSearch, dateFrom, dateTo, userFilter, typeFilter]);
 
     const hasFilters = filterTab !== "all" || searchTerm || dateFrom || dateTo || userFilter || typeFilter;
     const clearFilters = () => {
@@ -835,7 +788,7 @@ export function Assets() {
                             <div className="h-full transition-all duration-700" title={`Active: ${stats.active}`}
                                 style={{ width: `${Math.round(stats.active / stats.total * 100)}%`, background: COLORS.success }} />
                             <div className="h-full transition-all duration-700" title={`Inactive: ${stats.inactive}`}
-                                style={{ width: `${Math.round(stats.inactive / stats.total * 100)}%`, background: COLORS.info }} />
+                                style={{ width: `${Math.round(stats.inactive / stats.total * 100)}%`, background: COLORS.danger }} />
                         </div>
                     )}
                     <p className="text-[10px] text-gray-400 mt-1.5">
@@ -1298,7 +1251,7 @@ export function Assets() {
                                         <span className="text-sm text-gray-400">Loading assets…</span>
                                     </div>
                                 </td></tr>
-                            ) : tableAssets.length === 0 ? (
+                            ) : pagedAssets.length === 0 ? (
                                 <tr><td colSpan="7" className="py-14 text-center">
                                     <div className="flex flex-col items-center gap-3">
                                         <ComputerDesktopIcon className="h-10 w-10 text-gray-200 dark:text-gray-700" />
@@ -1308,9 +1261,9 @@ export function Assets() {
                                         )}
                                     </div>
                                 </td></tr>
-                            ) : tableAssets.map((asset, idx) => {
+                            ) : pagedAssets.map((asset, idx) => {
                                 const { id, assetTag, hostname, manufacturer, model, assetTypeDisplayName, assignedUserName, statusDisplayName, lastSyncDate } = asset;
-                                const isLast = idx === tableAssets.length - 1;
+                                const isLast = idx === pagedAssets.length - 1;
                                 const td = `py-3.5 px-5 ${isLast ? "" : "border-b border-gray-100 dark:border-gray-800/60"}`;
                                 const isConfirming = confirmDeleteId === id;
                                 const initials = (assignedUserName || "U").split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
@@ -1360,24 +1313,18 @@ export function Assets() {
                                                 </div>
                                             ) : (
                                                 <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                    <Tooltip content="View">
-                                                        <IconButton variant="text" size="sm" className="text-gray-400 hover:text-blue-600"
-                                                            onClick={() => navigate(`/dashboard/assets/${id}`)}>
-                                                            <EyeIcon className="h-4 w-4" />
-                                                        </IconButton>
-                                                    </Tooltip>
-                                                    <Tooltip content="Edit">
-                                                        <IconButton variant="text" size="sm" className="text-gray-400 hover:text-amber-500"
-                                                            onClick={() => navigate(`/dashboard/assets/${id}/edit`)}>
-                                                            <PencilSquareIcon className="h-4 w-4" />
-                                                        </IconButton>
-                                                    </Tooltip>
-                                                    <Tooltip content="Delete">
-                                                        <IconButton variant="text" size="sm" className="text-gray-400 hover:text-red-500"
-                                                            onClick={() => setConfirmDeleteId(id)}>
-                                                            <TrashIcon className="h-4 w-4" />
-                                                        </IconButton>
-                                                    </Tooltip>
+                                                    <button title="View" className="p-1.5 rounded-lg text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors"
+                                                        onClick={() => navigate(`/dashboard/assets/${id}`)}>
+                                                        <EyeIcon className="h-4 w-4" />
+                                                    </button>
+                                                    <button title="Edit" className="p-1.5 rounded-lg text-gray-400 hover:text-amber-500 hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors"
+                                                        onClick={() => navigate(`/dashboard/assets/${id}/edit`)}>
+                                                        <PencilSquareIcon className="h-4 w-4" />
+                                                    </button>
+                                                    <button title="Delete" className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
+                                                        onClick={() => setConfirmDeleteId(id)}>
+                                                        <TrashIcon className="h-4 w-4" />
+                                                    </button>
                                                 </div>
                                             )}
                                         </td>
@@ -1388,17 +1335,40 @@ export function Assets() {
                     </table>
                 </div>
 
-                {/* Footer */}
+                {/* Footer with pagination */}
                 {!loading && tableAssets.length > 0 && (
                     <div className="px-5 py-3 border-t border-gray-100 dark:border-gray-800 flex items-center justify-between">
                         <span className="text-xs text-gray-400">
-                            Showing <span className="font-semibold text-gray-600 dark:text-gray-300">{tableAssets.length}</span> asset{tableAssets.length !== 1 ? "s" : ""}
+                            Showing <span className="font-semibold text-gray-600 dark:text-gray-300">{currentPage * PAGE_SIZE + 1}–{Math.min((currentPage + 1) * PAGE_SIZE, tableAssets.length)}</span> of {tableAssets.length} asset{tableAssets.length !== 1 ? "s" : ""}
                         </span>
-                        {hasFilters && (
-                            <button onClick={clearFilters} className="text-xs font-semibold text-blue-500 hover:underline">
-                                Clear all filters
-                            </button>
-                        )}
+                        <div className="flex items-center gap-2">
+                            {hasFilters && (
+                                <button onClick={clearFilters} className="text-xs font-semibold text-blue-500 hover:underline mr-3">
+                                    Clear all filters
+                                </button>
+                            )}
+                            {totalPages > 1 && (
+                                <>
+                                    <button
+                                        onClick={() => { setCurrentPage(p => Math.max(0, p - 1)); document.getElementById("asset-table-section")?.scrollIntoView({ behavior: "smooth" }); }}
+                                        disabled={currentPage === 0}
+                                        className="px-2.5 py-1 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                                    >
+                                        ← Prev
+                                    </button>
+                                    <span className="text-xs text-gray-500 tabular-nums">
+                                        {currentPage + 1} / {totalPages}
+                                    </span>
+                                    <button
+                                        onClick={() => { setCurrentPage(p => Math.min(totalPages - 1, p + 1)); document.getElementById("asset-table-section")?.scrollIntoView({ behavior: "smooth" }); }}
+                                        disabled={currentPage >= totalPages - 1}
+                                        className="px-2.5 py-1 rounded-lg text-xs font-semibold border border-gray-200 dark:border-gray-700 disabled:opacity-30 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+                                    >
+                                        Next →
+                                    </button>
+                                </>
+                            )}
+                        </div>
                     </div>
                 )}
             </GlassCard>

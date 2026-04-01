@@ -3,11 +3,8 @@ import {
   Dialog,
   DialogHeader,
   DialogBody,
-  DialogFooter,
   Button,
   Typography,
-  Stepper,
-  Step,
   Input,
   Alert,
   Card,
@@ -98,12 +95,17 @@ export function MfaSetupModal({ isOpen, onClose, onComplete }) {
     }
   };
 
-  // Copy to clipboard
-  const handleCopy = (text, field) => {
-    navigator.clipboard.writeText(text);
-    setCopiedField(field);
-    toast.success('Copied to clipboard');
-    setTimeout(() => setCopiedField(null), 2000);
+  const COPY_FEEDBACK_DURATION_MS = 2000;
+
+  const handleCopy = async (text, field) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedField(field);
+      toast.success('Copied to clipboard');
+      setTimeout(() => setCopiedField(null), COPY_FEEDBACK_DURATION_MS);
+    } catch {
+      toast.error('Failed to copy. Please copy manually.');
+    }
   };
 
   // Download backup codes
@@ -392,26 +394,34 @@ Instructions:
   };
 
   return (
-    <Dialog open={isOpen} handler={onClose} size="md">
-      <DialogHeader className="flex flex-col items-start gap-2">
+    <Dialog open={isOpen} handler={onClose} size="md" className="bg-white dark:bg-gray-900">
+      <DialogHeader className="flex flex-col items-start gap-3 pb-2">
         <Typography variant="h4" className="dark:text-white">
           Enable Two-Factor Authentication
         </Typography>
-        <Stepper activeStep={activeStep} className="w-full">
-          {steps.map((step, index) => (
-            <Step
-              key={index}
-              completed={activeStep > index}
-              active={activeStep === index}
-            >
-              <step.icon className="w-4 h-4" />
-            </Step>
-          ))}
-        </Stepper>
+        {/* Lightweight step indicator */}
+        <div className="flex items-center gap-2 w-full">
+          {steps.map((step, index) => {
+            const Icon = step.icon;
+            const isActive = activeStep === index;
+            const isCompleted = activeStep > index;
+            return (
+              <div key={index} className="flex items-center gap-2 flex-1">
+                <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                  isCompleted ? 'bg-green-500 text-white' : isActive ? 'bg-blue-600 text-white' : 'bg-gray-200 dark:bg-gray-700 text-gray-500 dark:text-gray-400'
+                }`}>
+                  <Icon className="w-4 h-4" />
+                </div>
+                {index < steps.length - 1 && (
+                  <div className={`h-0.5 flex-1 rounded ${isCompleted ? 'bg-green-500' : 'bg-gray-200 dark:bg-gray-700'}`} />
+                )}
+              </div>
+            );
+          })}
+        </div>
       </DialogHeader>
       <DialogBody className="pt-0">{renderStepContent()}</DialogBody>
     </Dialog>
   );
 }
 
-export default MfaSetupModal;

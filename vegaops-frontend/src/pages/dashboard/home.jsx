@@ -382,8 +382,7 @@ export function Home() {
   const { user } = useAuth();
   const { selectedCompany, clearCompany, companies, loadingCompanies } = useCompany();
   const navigate = useNavigate();
-  const isUserRole = !user || user?.role === 'USER';
-  const { stats, timeline, charts, loading: dashLoading, refresh } = useDashboardData(30000, { skip: isUserRole });
+  const { stats, timeline, charts, loading: dashLoading, refresh } = useDashboardData(30000);
 
   const [assetStats, setAssetStats]       = useState(null);
   const [assetByStatus, setAssetByStatus] = useState([]);
@@ -416,40 +415,38 @@ export function Home() {
       .then(r => setRecentTickets(r.content || r.data?.content || []))
       .catch(() => {});
     // Direct ticket stats — guaranteed live count from ticket service
-    if (!isUserRole) {
-      ticketService.getTicketStats()
-        .then(r => setDirectTicketStats(r?.data || r))
-        .catch(() => {});
-      // Additional asset analytics
-      assetService.getAssetsByStatusStats()
-        .then(r => {
-          const d = r?.data || r || {};
-          setAssetByStatus(Object.entries(d).map(([name, value]) => ({
-            name: name.replace(/_/g, " "),
-            value,
-            fill: name === "ACTIVE" ? C.success : name === "STOCK" ? C.primary : name === "MAINTENANCE" ? C.warning : name === "RETIRED" ? "#64748b" : C.purple,
-          })).filter(d => d.value > 0));
-        }).catch(() => {});
-      assetService.getAssetsByTypeStats()
-        .then(r => {
-          const d = r?.data || r || {};
-          setAssetByType(Object.entries(d).map(([name, value], i) => ({
-            name: name.replace(/_/g, " "),
-            value,
-            fill: [C.cyan, C.success, C.warning, C.purple, C.orange, C.pink, C.danger, C.primary][i % 8],
-          })).filter(d => d.value > 0));
-        }).catch(() => {});
-      assetService.getAssetTrends(30)
-        .then(r => {
-          const d = r?.data || r || [];
-          setAssetTrends(Array.isArray(d) ? d.map(item => ({
-            date: item.date ? new Date(item.date).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "",
-            total: item.total || item.count || 0,
-            new: item.newAssets || item.created || 0,
-          })) : []);
-        }).catch(() => {});
-    }
-  }, [isUserRole]);
+    ticketService.getTicketStats()
+      .then(r => setDirectTicketStats(r?.data || r))
+      .catch(() => {});
+    // Additional asset analytics
+    assetService.getAssetsByStatusStats()
+      .then(r => {
+        const d = r?.data || r || {};
+        setAssetByStatus(Object.entries(d).map(([name, value]) => ({
+          name: name.replace(/_/g, " "),
+          value,
+          fill: name === "ACTIVE" ? C.success : name === "STOCK" ? C.primary : name === "MAINTENANCE" ? C.warning : name === "RETIRED" ? "#64748b" : C.purple,
+        })).filter(d => d.value > 0));
+      }).catch(() => {});
+    assetService.getAssetsByTypeStats()
+      .then(r => {
+        const d = r?.data || r || {};
+        setAssetByType(Object.entries(d).map(([name, value], i) => ({
+          name: name.replace(/_/g, " "),
+          value,
+          fill: [C.cyan, C.success, C.warning, C.purple, C.orange, C.pink, C.danger, C.primary][i % 8],
+        })).filter(d => d.value > 0));
+      }).catch(() => {});
+    assetService.getAssetTrends(30)
+      .then(r => {
+        const d = r?.data || r || [];
+        setAssetTrends(Array.isArray(d) ? d.map(item => ({
+          date: item.date ? new Date(item.date).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "",
+          total: item.total || item.count || 0,
+          new: item.newAssets || item.created || 0,
+        })) : []);
+      }).catch(() => {});
+  }, []);
 
   // ── Company-specific stats loader ─────────────────────────────────────────
   const COMPANY_STATUS_CHART_COLORS = {
@@ -596,8 +593,6 @@ export function Home() {
     CLOSED: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
   };
 
-  // USER role sees a simplified personal dashboard
-  if (user?.role === 'USER') return <UserHome user={user} />;
 
   return (
     <>

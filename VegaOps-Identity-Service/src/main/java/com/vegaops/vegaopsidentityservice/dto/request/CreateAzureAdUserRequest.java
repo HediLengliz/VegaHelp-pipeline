@@ -31,8 +31,8 @@ public class CreateAzureAdUserRequest {
     private String department;
     private String jobTitle;
 
-    // App role: "USER", "IT_SUPPORT", or "ADMIN"
-    private String appRole = "USER";
+    // App role: "IT_SUPPORT", "ADMIN", or "SUPER_ADMIN"
+    private String appRole = "IT_SUPPORT";
 
     private boolean accountEnabled = true;
 

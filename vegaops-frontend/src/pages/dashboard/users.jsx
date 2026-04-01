@@ -267,10 +267,9 @@ export function Users() {
     ].filter(item => item.value > 0);
 
     const roleData = [
+        { name: "Super Admin", value: Array.isArray(users) ? users.filter(u => u.role === 'SUPER_ADMIN').length : 0, color: COLORS.warning },
         { name: "Admin", value: adminUsers, color: COLORS.danger },
-        { name: "Manager", value: Array.isArray(users) ? users.filter(u => u.role === 'MANAGER').length : 0, color: COLORS.info },
-        { name: "User", value: Array.isArray(users) ? users.filter(u => u.role === 'USER').length : 0, color: COLORS.success },
-        { name: "Guest", value: Array.isArray(users) ? users.filter(u => u.role === 'GUEST').length : 0, color: COLORS.warning },
+        { name: "IT Support", value: Array.isArray(users) ? users.filter(u => u.role === 'IT_SUPPORT').length : 0, color: COLORS.info },
     ].filter(item => item.value > 0);
 
     const sortedUsers = [...(Array.isArray(users) ? users : [])].sort((a, b) => {

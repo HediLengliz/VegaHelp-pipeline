@@ -351,8 +351,7 @@ function ChatHistorySidebar({
 export function AiChatWidget() {
     const { user } = useAuth();
     const userId = user?.id || user?.sub || 'anonymous';
-    const isEndUser = user?.role === 'USER';
-    const activeGreeting = isEndUser ? USER_GREETING : DEFAULT_GREETING;
+    const activeGreeting = DEFAULT_GREETING;
     const [isOpen, setIsOpen] = useState(false);
     const [isMaximized, setIsMaximized] = useState(false);
     const [showHistory, setShowHistory] = useState(false);

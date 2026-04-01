@@ -33,6 +33,7 @@ public class AzureAdUserService {
     private final CompanyRepository companyRepository;
     private final IdentityEventPublisher eventPublisher;
     private final UserServiceClient userServiceClient;
+    private final IdentityCacheService identityCacheService;
 
     /**
      * List all Azure AD users merged with VegaOps app user data.
@@ -239,6 +240,8 @@ public class AzureAdUserService {
 
         eventPublisher.publishUserCreated(
                 adUser.id, request.getUserPrincipalName(), request.getDisplayName(), performedBy);
+
+        identityCacheService.evict();
 
         return OperationResponse.builder()
                 .success(true)

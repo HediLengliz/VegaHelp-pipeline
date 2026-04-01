@@ -6,6 +6,7 @@ import com.vegaops.ticketservice.entity.SuperOpsCompanyMapping;
 import com.vegaops.ticketservice.entity.SuperOpsRequesterCache;
 import com.vegaops.ticketservice.entity.SuperOpsSyncOutbox;
 import com.vegaops.ticketservice.entity.SuperOpsSyncOutbox.Operation;
+import com.vegaops.ticketservice.entity.SuperOpsTechnicianCache;
 import com.vegaops.ticketservice.entity.SuperOpsUserMapping;
 import com.vegaops.ticketservice.entity.Ticket;
 import com.vegaops.ticketservice.entity.enums.TicketCategory;
@@ -19,6 +20,7 @@ import com.vegaops.ticketservice.repository.SuperOpsClientCacheRepository;
 import com.vegaops.ticketservice.repository.SuperOpsCompanyMappingRepository;
 import com.vegaops.ticketservice.repository.SuperOpsRequesterCacheRepository;
 import com.vegaops.ticketservice.repository.SuperOpsSyncOutboxRepository;
+import com.vegaops.ticketservice.repository.SuperOpsTechnicianCacheRepository;
 import com.vegaops.ticketservice.repository.SuperOpsUserMappingRepository;
 import com.vegaops.ticketservice.repository.TicketRepository;
 import lombok.RequiredArgsConstructor;
@@ -67,6 +69,7 @@ public class SuperOpsSyncService {
     private final SuperOpsCompanyMappingRepository companyMappingRepository;
     private final SuperOpsClientCacheRepository clientCacheRepository;
     private final SuperOpsRequesterCacheRepository requesterCacheRepository;
+    private final SuperOpsTechnicianCacheRepository technicianCacheRepository;
     private final SuperOpsSyncOutboxRepository outboxRepository;
     private final SuperOpsUserMappingRepository userMappingRepository;
     private final TicketEventPublisher eventPublisher;
@@ -355,9 +358,77 @@ public class SuperOpsSyncService {
             changed = true;
         }
 
-        // ── Fill-in clientId if not yet set ──────────────────────────────────
+        // ── Fill-in clientId / clientName ──────────────────────────────────
         if (ticket.getSuperOpsClientId() == null && soTicket.getClientId() != null) {
             ticket.setSuperOpsClientId(soTicket.getClientId());
+            changed = true;
+        }
+        if (soTicket.getClientName() != null && !soTicket.getClientName().isBlank()
+                && !soTicket.getClientName().equals(ticket.getSuperOpsClientName())) {
+            ticket.setSuperOpsClientName(soTicket.getClientName());
+            changed = true;
+        }
+
+        // ── Ticket type (INCIDENT / SERVICE_REQUEST) ─────────────────────────
+        if (soTicket.getTicketType() != null && !soTicket.getTicketType().isBlank()
+                && !soTicket.getTicketType().equals(ticket.getSuperOpsTicketType())) {
+            ticket.setSuperOpsTicketType(soTicket.getTicketType());
+            changed = true;
+        }
+
+        // ── Site / location ──────────────────────────────────────────────────
+        if (soTicket.getSiteName() != null && !soTicket.getSiteName().isBlank()
+                && !soTicket.getSiteName().equals(ticket.getSuperOpsSiteName())) {
+            ticket.setSuperOpsSiteName(soTicket.getSiteName());
+            changed = true;
+        }
+
+        // ── Technician name + ID ────────────────────────────────────────────
+        if (soTicket.getTechnicianName() != null && !soTicket.getTechnicianName().isBlank()
+                && !soTicket.getTechnicianName().equals(ticket.getSuperOpsTechnicianName())) {
+            ticket.setSuperOpsTechnicianName(soTicket.getTechnicianName());
+            changed = true;
+        }
+        if (soTicket.getTechnicianId() != null && !soTicket.getTechnicianId().isBlank()
+                && !soTicket.getTechnicianId().equals(ticket.getSuperOpsTechnicianId())) {
+            ticket.setSuperOpsTechnicianId(soTicket.getTechnicianId());
+            changed = true;
+        }
+
+        // ── SLA fields ─────────────────────────────────────────────────────
+        if (soTicket.getSlaName() != null && !soTicket.getSlaName().isBlank()
+                && !soTicket.getSlaName().equals(ticket.getSuperOpsSlaName())) {
+            ticket.setSuperOpsSlaName(soTicket.getSlaName());
+            changed = true;
+        }
+        if (soTicket.getFirstResponseDueTime() != null
+                && !soTicket.getFirstResponseDueTime().equals(ticket.getSuperOpsFirstResponseDue())) {
+            ticket.setSuperOpsFirstResponseDue(soTicket.getFirstResponseDueTime());
+            changed = true;
+        }
+        if (soTicket.getFirstResponseTime() != null
+                && !soTicket.getFirstResponseTime().equals(ticket.getSuperOpsFirstResponseTime())) {
+            ticket.setSuperOpsFirstResponseTime(soTicket.getFirstResponseTime());
+            changed = true;
+        }
+        if (soTicket.getFirstResponseViolated() != null
+                && !soTicket.getFirstResponseViolated().equals(ticket.getSuperOpsFirstResponseViolated())) {
+            ticket.setSuperOpsFirstResponseViolated(soTicket.getFirstResponseViolated());
+            changed = true;
+        }
+        if (soTicket.getResolutionDueTime() != null
+                && !soTicket.getResolutionDueTime().equals(ticket.getSuperOpsResolutionDue())) {
+            ticket.setSuperOpsResolutionDue(soTicket.getResolutionDueTime());
+            changed = true;
+        }
+        if (soTicket.getResolutionTime() != null
+                && !soTicket.getResolutionTime().equals(ticket.getSuperOpsResolutionTime())) {
+            ticket.setSuperOpsResolutionTime(soTicket.getResolutionTime());
+            changed = true;
+        }
+        if (soTicket.getResolutionViolated() != null
+                && !soTicket.getResolutionViolated().equals(ticket.getSuperOpsResolutionViolated())) {
+            ticket.setSuperOpsResolutionViolated(soTicket.getResolutionViolated());
             changed = true;
         }
 
@@ -398,6 +469,18 @@ public class SuperOpsSyncService {
                 .superOpsTicketId(soTicket.getTicketId())
                 .superOpsDisplayId(soTicket.getDisplayId())
                 .superOpsClientId(soTicket.getClientId())
+                .superOpsClientName(soTicket.getClientName())
+                .superOpsTicketType(soTicket.getTicketType())
+                .superOpsSiteName(soTicket.getSiteName())
+                .superOpsTechnicianId(soTicket.getTechnicianId())
+                .superOpsTechnicianName(soTicket.getTechnicianName())
+                .superOpsSlaName(soTicket.getSlaName())
+                .superOpsFirstResponseDue(soTicket.getFirstResponseDueTime())
+                .superOpsFirstResponseTime(soTicket.getFirstResponseTime())
+                .superOpsFirstResponseViolated(soTicket.getFirstResponseViolated())
+                .superOpsResolutionDue(soTicket.getResolutionDueTime())
+                .superOpsResolutionTime(soTicket.getResolutionTime())
+                .superOpsResolutionViolated(soTicket.getResolutionViolated())
                 .resolutionCode(soTicket.getResolutionCode())
                 .createdBy("superops-sync")
                 .build();
@@ -470,8 +553,8 @@ public class SuperOpsSyncService {
         LocalDateTime now = LocalDateTime.now();
         log.info("[SuperOps] Starting clients & requesters cache sync...");
 
-        // 1. Fetch all clients from SuperOps
-        List<Map<String, String>> clients = superOpsClient.getClients(500);
+        // 1. Fetch all clients from SuperOps (paginated — fetches every single client)
+        List<Map<String, String>> clients = superOpsClient.getAllClientsPaginated();
         int clientsUpserted = 0;
 
         for (Map<String, String> c : clients) {
@@ -497,7 +580,7 @@ public class SuperOpsSyncService {
         int requestersUpserted = 0;
         for (SuperOpsClientCache client : clientCacheRepository.findAllByOrderByNameAsc()) {
             try {
-                List<Map<String, String>> users = superOpsClient.getClientUsers(client.getAccountId(), 200);
+                List<Map<String, String>> users = superOpsClient.getAllClientUsersPaginated(client.getAccountId());
                 for (Map<String, String> u : users) {
                     String userId = u.get("userId");
                     if (userId == null)
@@ -600,8 +683,8 @@ public class SuperOpsSyncService {
             return Map.of("status", "done", "created", 0, "linked", 0, "skipped", 0);
         }
 
-        // 2. Fetch current SuperOps clients (for name-based matching)
-        List<Map<String, String>> superOpsClients = superOpsClient.getClients(200);
+        // 2. Fetch current SuperOps clients (paginated — for name-based matching)
+        List<Map<String, String>> superOpsClients = superOpsClient.getAllClientsPaginated();
         Map<String, String> clientNameToId = new java.util.HashMap<>();
         for (Map<String, String> c : superOpsClients) {
             if (c.get("clientName") != null && c.get("clientId") != null) {
@@ -800,8 +883,8 @@ public class SuperOpsSyncService {
             return Map.of("status", "skipped", "reason", "SuperOps integration is disabled");
         }
 
-        log.info("[SuperOps] Starting sync-from-portal: fetching all clients...");
-        List<Map<String, String>> clients = superOpsClient.getClients(500);
+        log.info("[SuperOps] Starting sync-from-portal: fetching all clients (paginated)...");
+        List<Map<String, String>> clients = superOpsClient.getAllClientsPaginated();
 
         if (clients.isEmpty()) {
             return Map.of("status", "skipped", "reason", "No clients returned from SuperOps");
@@ -816,7 +899,7 @@ public class SuperOpsSyncService {
 
             List<Map<String, String>> requesters;
             try {
-                requesters = superOpsClient.getClientUsers(clientId, 200);
+                requesters = superOpsClient.getAllClientUsersPaginated(clientId);
             } catch (Exception e) {
                 log.warn("[SuperOps] Could not fetch requesters for client {}: {}", clientId, e.getMessage());
                 requesters = List.of();
@@ -859,6 +942,170 @@ public class SuperOpsSyncService {
             return Map.of("status", "error", "message", e.getMessage(),
                     "clientsFetched", payload.size());
         }
+    }
+
+    // ─── TECHNICIANS CACHE SYNC ─────────────────────────────────────────────
+
+    /**
+     * Pulls ALL technicians (MSP staff) from SuperOps and upserts into the local DB cache.
+     * Returns summary with count.
+     */
+    public Map<String, Object> syncTechnicians() {
+        if (!superOpsClient.isEnabled()) {
+            return Map.of("status", "skipped", "reason", "SuperOps integration is disabled");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        log.info("[SuperOps] Starting technicians cache sync...");
+
+        List<Map<String, String>> technicians = superOpsClient.getAllTechniciansPaginated();
+        int upserted = 0;
+
+        for (Map<String, String> t : technicians) {
+            String userId = t.get("userId");
+            if (userId == null) continue;
+
+            SuperOpsTechnicianCache cached = technicianCacheRepository.findByUserId(userId)
+                    .orElse(SuperOpsTechnicianCache.builder().userId(userId).build());
+
+            cached.setFirstName(t.get("firstName"));
+            cached.setLastName(t.get("lastName"));
+            cached.setEmail(t.get("email"));
+            cached.setSyncedAt(now);
+            technicianCacheRepository.save(cached);
+            upserted++;
+        }
+
+        log.info("[SuperOps] Upserted {} technicians into cache", upserted);
+        return Map.of("status", "done", "techniciansUpserted", upserted, "syncedAt", now.toString());
+    }
+
+    /** Returns cached technicians list (fast — no SuperOps API call). */
+    public List<SuperOpsTechnicianCache> getCachedTechnicians() {
+        return technicianCacheRepository.findAllByOrderByFirstNameAsc();
+    }
+
+    // ─── FULL PORTAL SYNC (every 7 hours) ────────────────────────────────────
+
+    /**
+     * Master sync — pulls EVERY entity from SuperOps and persists locally:
+     *   1. ALL clients (companies) — paginated
+     *   2. ALL requesters per client — paginated
+     *   3. ALL technicians (MSP staff) — paginated
+     *   4. ALL tickets — paginated (full re-import / upsert)
+     *   5. Push companies + requesters to Identity-Service
+     *
+     * Runs every 7 hours via scheduler. Can also be triggered manually via
+     * POST /superops/sync/full
+     */
+    public Map<String, Object> fullPortalSync() {
+        if (!superOpsClient.isEnabled()) {
+            return Map.of("status", "skipped", "reason", "SuperOps integration is disabled");
+        }
+
+        log.info("[SuperOps] ═══════════════════════════════════════════════════════════");
+        log.info("[SuperOps] FULL PORTAL SYNC starting — fetching ALL entities...");
+        log.info("[SuperOps] ═══════════════════════════════════════════════════════════");
+
+        LocalDateTime syncStart = LocalDateTime.now();
+        Map<String, Object> results = new java.util.LinkedHashMap<>();
+
+        // 1. Sync ALL clients + requesters (paginated)
+        try {
+            Map<String, Object> clientResult = syncClientsAndRequesters();
+            results.put("clients", clientResult);
+            log.info("[SuperOps] Full sync — clients + requesters done: {}", clientResult);
+        } catch (Exception e) {
+            log.error("[SuperOps] Full sync — clients + requesters failed: {}", e.getMessage());
+            results.put("clients", Map.of("status", "error", "message", e.getMessage()));
+        }
+
+        // 2. Sync ALL technicians (paginated)
+        try {
+            Map<String, Object> techResult = syncTechnicians();
+            results.put("technicians", techResult);
+            log.info("[SuperOps] Full sync — technicians done: {}", techResult);
+        } catch (Exception e) {
+            log.error("[SuperOps] Full sync — technicians failed: {}", e.getMessage());
+            results.put("technicians", Map.of("status", "error", "message", e.getMessage()));
+        }
+
+        // 3. Sync ALL tickets (page-by-page to avoid loading 80k+ tickets into memory)
+        try {
+            int created = 0, updated = 0, totalFetched = 0;
+            int page = 0;
+            boolean hasMore = true;
+
+            while (hasMore) {
+                List<SuperOpsTicket> batch = superOpsClient.getTicketPage(page, 100);
+                if (batch.isEmpty()) break;
+                totalFetched += batch.size();
+
+                for (SuperOpsTicket soTicket : batch) {
+                    try {
+                        Optional<Ticket> existing = ticketRepository.findBySuperOpsTicketId(soTicket.getTicketId());
+                        if (existing.isPresent()) {
+                            if (syncExistingTicket(existing.get(), soTicket)) updated++;
+                        } else {
+                            importFromSuperOps(soTicket);
+                            created++;
+                        }
+                    } catch (Exception e) {
+                        log.error("[SuperOps] Full sync — error processing ticket {}: {}",
+                                soTicket.getTicketId(), e.getMessage());
+                    }
+                }
+
+                hasMore = batch.size() == 100;
+                page++;
+
+                if (page % 100 == 0) {
+                    log.info("[SuperOps] Full sync — ticket progress: {} fetched, {} created, {} updated (page {})",
+                            totalFetched, created, updated, page);
+                }
+
+                if (page > 1000) {
+                    log.warn("[SuperOps] Full sync — hit 100,000 ticket safety cap at page {}", page);
+                    break;
+                }
+            }
+
+            results.put("tickets", Map.of(
+                    "totalFetched", totalFetched,
+                    "created", created,
+                    "updated", updated,
+                    "pages", page
+            ));
+            log.info("[SuperOps] Full sync — tickets done: {} fetched, {} created, {} updated ({} pages)",
+                    totalFetched, created, updated, page);
+        } catch (Exception e) {
+            log.error("[SuperOps] Full sync — tickets failed: {}", e.getMessage());
+            results.put("tickets", Map.of("status", "error", "message", e.getMessage()));
+        }
+
+        // 4. Sync companies to Identity-Service
+        try {
+            Map<String, Object> portalResult = syncCompaniesFromPortal();
+            results.put("identitySync", portalResult);
+            log.info("[SuperOps] Full sync — identity sync done: {}", portalResult);
+        } catch (Exception e) {
+            log.error("[SuperOps] Full sync — identity sync failed: {}", e.getMessage());
+            results.put("identitySync", Map.of("status", "error", "message", e.getMessage()));
+        }
+
+        long durationSec = java.time.Duration.between(syncStart, LocalDateTime.now()).getSeconds();
+        results.put("status", "done");
+        results.put("durationSeconds", durationSec);
+        results.put("syncedAt", syncStart.toString());
+
+        log.info("[SuperOps] ═══════════════════════════════════════════════════════════");
+        log.info("[SuperOps] FULL PORTAL SYNC completed in {}s", durationSec);
+        log.info("[SuperOps] ═══════════════════════════════════════════════════════════");
+
+        // Reset incremental sync time so next incremental picks up from now
+        lastSyncTime.set(syncStart);
+
+        return results;
     }
 
     /**

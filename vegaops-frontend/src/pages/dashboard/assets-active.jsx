@@ -11,34 +11,18 @@ import { companyService } from "@/services/companyService";
 import { toast } from "react-hot-toast";
 import { useCompany } from "@/contexts/CompanyContext";
 import { useAuth } from "@/contexts/AuthContext";
+import { StatusBadge } from "@/components/shared/StatusBadge";
+import { GlassCard } from "@/components/shared/GlassCard";
+
+const MAX_ASSET_FETCH_LIMIT = 500;
 
 const TABS = [
     { value: "all",      label: "All Assets",        Icon: ComputerDesktopIcon, color: "#207ba7" },
     { value: "active",   label: "Active",             Icon: CheckIcon,           color: "#22c55e" },
-    { value: "inactive", label: "Inactive / Locked",  Icon: ArchiveBoxIcon,      color: "#3b82f6" },
+    { value: "inactive", label: "Inactive / Locked",  Icon: ArchiveBoxIcon,      color: "#ef4444" },
 ];
 
-function GlassCard({ children, className = "" }) {
-    return (
-        <div className={`relative overflow-hidden rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm ${className}`}>
-            {children}
-        </div>
-    );
-}
-
-function StatusBadge({ status = "" }) {
-    const s = status.toLowerCase();
-    let bg = "bg-gray-100 dark:bg-gray-800 text-gray-500";
-    if (s.includes("active") || s.includes("deployed")) bg = "bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400";
-    if (s.includes("stock"))  bg = "bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400";
-    if (s.includes("maint"))  bg = "bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400";
-    if (s.includes("retir") || s.includes("inact")) bg = "bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400";
-    return (
-        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap ${bg}`}>
-            {status || "Unknown"}
-        </span>
-    );
-}
+// Shared components imported from @/components/shared
 
 export function AssetsActive() {
     const navigate = useNavigate();
@@ -77,7 +61,7 @@ export function AssetsActive() {
     const fetchAssets = useCallback(async () => {
         try {
             setLoading(true);
-            const all = await assetService.fetchAllAssets(500);
+            const all = await assetService.fetchAllAssets(MAX_ASSET_FETCH_LIMIT);
             setAssets(all);
         } catch {
             toast.error("Failed to load assets");

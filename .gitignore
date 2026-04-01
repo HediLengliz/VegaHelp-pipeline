@@ -4,9 +4,6 @@ target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 /documents
-/scripts
-/k8s
-/.github
 ### STS ###
 .apt_generated
 .classpath
@@ -50,3 +47,7 @@ tools/*.bin
 *.dump
 *_backup.sql
 vegaops_full_backup_*.sql
+
+
+scripts
+docs

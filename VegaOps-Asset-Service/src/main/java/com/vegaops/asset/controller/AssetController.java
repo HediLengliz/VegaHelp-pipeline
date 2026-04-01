@@ -396,6 +396,4 @@ public class AssetController {
                 return ResponseEntity.ok("Asset Service is running");
         }
 
-        // HELPER METHODS
-
 }

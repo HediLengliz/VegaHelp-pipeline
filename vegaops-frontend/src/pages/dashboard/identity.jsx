@@ -792,7 +792,7 @@ export function Identity() {
     email: '',
     firstName: '',
     lastName: '',
-    role: 'USER',
+    role: 'IT_SUPPORT',
     enabled: true
   });
 
@@ -833,7 +833,7 @@ export function Identity() {
   const [msUserEditOpen, setMsUserEditOpen] = useState(false);
   const [msUserToEdit, setMsUserToEdit] = useState(null);
   const [savingMsUser, setSavingMsUser] = useState(false);
-  const [msUserEditForm, setMsUserEditForm] = useState({ firstName: '', lastName: '', role: 'USER' });
+  const [msUserEditForm, setMsUserEditForm] = useState({ firstName: '', lastName: '', role: 'IT_SUPPORT' });
 
   const [msUserDeleteOpen, setMsUserDeleteOpen] = useState(false);
   const [msUserToDelete, setMsUserToDelete] = useState(null);
@@ -1063,7 +1063,7 @@ export function Identity() {
         email: user.email || '',
         firstName: user.firstName || '',
         lastName: user.lastName || '',
-        role: user.role || 'USER',
+        role: user.role || 'IT_SUPPORT',
         enabled: user.enabled !== false
       });
     } else {
@@ -1073,7 +1073,7 @@ export function Identity() {
         email: '',
         firstName: '',
         lastName: '',
-        role: 'USER',
+        role: 'IT_SUPPORT',
         enabled: true
       });
     }
@@ -1088,7 +1088,7 @@ export function Identity() {
       email: '',
       firstName: '',
       lastName: '',
-      role: 'USER',
+      role: 'IT_SUPPORT',
       enabled: true
     });
   }, []);
@@ -1128,7 +1128,7 @@ export function Identity() {
           lastName: nameParts.slice(1).join(' ') || '',
           department: user.department || '',
           jobTitle: user.role || 'Staff',
-          appRole: user.role || 'USER',
+          appRole: user.role || 'IT_SUPPORT',
         });
         details.push({ label: 'Azure AD', value: 'Account Created' });
         // Refresh azure users list
@@ -1570,8 +1570,7 @@ export function Identity() {
   const MS_ROLE_OPTIONS = [
     { value: 'IT_SUPPORT',  label: 'IT Support',        jobTitle: 'IT Support' },
     { value: 'ADMIN',       label: 'Admin',              jobTitle: 'Administrator' },
-    { value: 'SUPER_ADMIN', label: 'SuperOps Admin',     jobTitle: 'Super Administrator' },
-    { value: 'USER',        label: 'User',               jobTitle: 'User' },
+    { value: 'SUPER_ADMIN', label: 'Super Admin',        jobTitle: 'Super Administrator' },
   ];
 
   const handleOpenMsUserEdit = useCallback((user) => {
@@ -1579,7 +1578,7 @@ export function Identity() {
     setMsUserEditForm({
       firstName: user.firstName || '',
       lastName: user.lastName || '',
-      role: user.role || 'USER',
+      role: user.role || 'IT_SUPPORT',
     });
     setMsUserEditOpen(true);
   }, []);
@@ -1701,7 +1700,7 @@ export function Identity() {
 
   // Role distribution (filtered)
   const roleDistribution = chartUsers.reduce((acc, user) => {
-    const role = (user.role || 'USER').trim().toUpperCase().replace('ROLE_', '');
+    const role = (user.role || 'IT_SUPPORT').trim().toUpperCase().replace('ROLE_', '');
     acc[role] = (acc[role] || 0) + 1;
     return acc;
   }, {});
@@ -1743,25 +1742,7 @@ export function Identity() {
 
   // ── Extra chart data ──────────────────────────────────────────────────────────
 
-  const deptSource = selectedCompany ? companyUsers : allUsers;
 
-  const deptDistribution = useMemo(() => {
-    const counts = deptSource.reduce((acc, u) => {
-      const dept = u.department || 'Unknown';
-      acc[dept] = (acc[dept] || 0) + 1;
-      return acc;
-    }, {});
-    return Object.entries(counts).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 8);
-  }, [deptSource]);
-
-  const jobTitleDistribution = useMemo(() => {
-    const counts = deptSource.reduce((acc, u) => {
-      const title = u.jobTitle || 'Unknown';
-      acc[title] = (acc[title] || 0) + 1;
-      return acc;
-    }, {});
-    return Object.entries(counts).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value).slice(0, 8);
-  }, [deptSource]);
 
   const statusChartData = useMemo(() => {
     const source = selectedCompany ? companyUsers : allUsers;
@@ -2005,48 +1986,10 @@ export function Identity() {
 
 
 
-      {/* ── Diversity Charts ──────────────────────────────────────────────── */}
-      {(deptDistribution.length > 0 || statusChartData.length > 0 || jobTitleDistribution.length > 0) && (
+      {/* ── Charts ──────────────────────────────────────────────── */}
+      {statusChartData.length > 0 && (
         <div className="space-y-5">
-          {/* Row 1 — Department (bar) + Account Status (donut) */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-
-            {/* Department — horizontal bar */}
-            <GlassCard className={`transition-all duration-500 delay-150 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
-              <div className="px-6 pt-5 pb-2 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-bold text-gray-900 dark:text-white">By Department</p>
-                  <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{selectedCompany ? selectedCompany.displayName : 'All users'}</p>
-                </div>
-                <span className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ backgroundColor: `${COLORS.info}18` }}>
-                  <BuildingOfficeIcon className="w-4 h-4" style={{ color: COLORS.info }} />
-                </span>
-              </div>
-              <div className="px-5 pb-5">
-                {deptDistribution.length === 0 ? (
-                  <div className="flex items-center justify-center h-40 text-gray-400 dark:text-gray-600 text-xs">No department data</div>
-                ) : (
-                  <div className="space-y-2.5 mt-2">
-                    {deptDistribution.slice(0, 8).map((d, i) => {
-                      const max = deptDistribution[0]?.value || 1;
-                      const pct = Math.round((d.value / max) * 100);
-                      const hue = [COLORS.info, COLORS.primary, COLORS.purple, COLORS.success, COLORS.warning, COLORS.cyan, COLORS.danger, '#f472b6'];
-                      return (
-                        <div key={i}>
-                          <div className="flex items-center justify-between mb-1">
-                            <span className="text-xs text-gray-600 dark:text-gray-400 truncate max-w-[60%]">{d.name}</span>
-                            <span className="text-xs font-semibold text-gray-700 dark:text-gray-300 ml-2">{d.value}</span>
-                          </div>
-                          <div className="h-2 w-full rounded-full bg-gray-100 dark:bg-gray-800">
-                            <div className="h-full rounded-full transition-all duration-700" style={{ width: `${pct}%`, background: hue[i % hue.length] }} />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </GlassCard>
 
             {/* Account Status — donut + legend */}
             <GlassCard className={`transition-all duration-500 delay-200 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
@@ -2081,47 +2024,6 @@ export function Identity() {
                     </div>
                   ))}
                 </div>
-              </div>
-            </GlassCard>
-          </div>
-
-          {/* Row 2 — Job Title (bar) + Diversity line trend placeholder */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-
-            {/* Job Title — horizontal bars */}
-            <GlassCard className={`transition-all duration-500 delay-250 ${mounted ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'}`}>
-              <div className="px-6 pt-5 pb-2 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-bold text-gray-900 dark:text-white">By Job Title</p>
-                  <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{selectedCompany ? selectedCompany.displayName : 'All users'}</p>
-                </div>
-                <span className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ backgroundColor: `${COLORS.purple}18` }}>
-                  <CpuChipIcon className="w-4 h-4" style={{ color: COLORS.purple }} />
-                </span>
-              </div>
-              <div className="px-5 pb-5">
-                {jobTitleDistribution.length === 0 ? (
-                  <div className="flex items-center justify-center h-40 text-gray-400 dark:text-gray-600 text-xs">No job title data</div>
-                ) : (
-                  <div className="space-y-2.5 mt-2">
-                    {jobTitleDistribution.slice(0, 8).map((d, i) => {
-                      const max = jobTitleDistribution[0]?.value || 1;
-                      const pct = Math.round((d.value / max) * 100);
-                      const purples = ['#a855f7','#8b5cf6','#7c3aed','#c084fc','#6366f1','#818cf8','#d946ef','#e879f9'];
-                      return (
-                        <div key={i}>
-                          <div className="flex items-center justify-between mb-1">
-                            <span className="text-xs text-gray-600 dark:text-gray-400 truncate max-w-[60%]">{d.name}</span>
-                            <span className="text-xs font-semibold text-gray-700 dark:text-gray-300 ml-2">{d.value}</span>
-                          </div>
-                          <div className="h-2 w-full rounded-full bg-gray-100 dark:bg-gray-800">
-                            <div className="h-full rounded-full transition-all duration-700" style={{ width: `${pct}%`, background: purples[i % purples.length] }} />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
               </div>
             </GlassCard>
 
@@ -2293,7 +2195,7 @@ export function Identity() {
                         </div>
                       </td>
                       <td className="px-6 py-4">
-                        <Chip value={(user.role || "USER").replace("ROLE_", "")} color={getRoleColor(user.role)} size="sm" className="w-fit text-xs" variant="ghost" />
+                        <Chip value={(user.role || "IT_SUPPORT").replace("ROLE_", "")} color={getRoleColor(user.role)} size="sm" className="w-fit text-xs" variant="ghost" />
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
@@ -2395,7 +2297,7 @@ export function Identity() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4"><Chip value={(user.role || "USER").replace("ROLE_", "")} color={getRoleColor(user.role)} size="sm" className="w-fit text-xs" variant="ghost" /></td>
+                      <td className="px-6 py-4"><Chip value={(user.role || "IT_SUPPORT").replace("ROLE_", "")} color={getRoleColor(user.role)} size="sm" className="w-fit text-xs" variant="ghost" /></td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
                           {user.enabled !== false ? <CheckCircleIcon className="w-4 h-4 text-green-500" /> : <XCircleIcon className="w-4 h-4 text-red-500" />}
@@ -2976,7 +2878,7 @@ export function Identity() {
                 </div>
               )}
               <div className="px-3 py-2.5 rounded-xl bg-blue-50 dark:bg-blue-900/20 border border-blue-100 dark:border-blue-800/40 text-xs text-blue-700 dark:text-blue-400">
-                User will be registered in VegaOps with role <strong>USER</strong> and a temporary password. A welcome email will be sent.
+                User will be registered in VegaOps with role <strong>IT Support</strong> and a temporary password. A welcome email will be sent.
               </div>
             </div>
             {/* Footer */}

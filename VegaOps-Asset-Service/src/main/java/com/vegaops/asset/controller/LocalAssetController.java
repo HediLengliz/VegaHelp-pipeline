@@ -25,7 +25,7 @@ public class LocalAssetController {
     private final AssetRepository       assetRepository;
     private final AssetService          assetService;
 
-    /** Receive a full hardware snapshot from the local device agent. */
+    // Endpoint for the VegaOps Device Agent to sync hardware info
     @PostMapping("/sync")
     public ResponseEntity<Map<String, Object>> syncLocalAsset(
             @RequestBody LocalAssetSyncRequest request,
@@ -37,11 +37,7 @@ public class LocalAssetController {
         return ResponseEntity.ok(result);
     }
 
-    /**
-     * Returns the stored asset record for the currently authenticated user.
-     * The frontend calls this after the local agent POSTs data, so the page
-     * can show the persisted snapshot alongside live agent data.
-     */
+    // Endpoint for users to retrieve their own hardware info based on JWT claims
     @GetMapping("/my-hardware")
     public ResponseEntity<?> getMyHardware(@AuthenticationPrincipal Jwt jwt) {
         if (jwt == null) return ResponseEntity.status(401).build();

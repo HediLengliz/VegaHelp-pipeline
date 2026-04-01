@@ -5,12 +5,17 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
-  # Database Configuration (Fallback and Local)
+  elasticsearch:
+    uris: ${ELASTICSEARCH_URI:http://localhost:9200}
+  # Database Configuration - passwords must be set via environment variables
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:vegaops_asset}
     username: ${DB_USERNAME:vegaops}
-    password: ${DB_PASSWORD:vegaOPS@159}
+    password: ${DB_PASSWORD:}
     driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
 
   config:
     import: optional:configserver:${CONFIG_URL:http://localhost:8888}
@@ -39,7 +44,7 @@ integration:
 
   powershell:
     enabled: ${POWERSHELL_ENABLED:true}
-    host: ${POWERSHELL_HOST:192.168.124.169}
+    host: ${POWERSHELL_HOST:localhost}
     port: ${POWERSHELL_PORT:8888}
 
 springdoc:
@@ -50,5 +55,5 @@ springdoc:
 
 logging:
   level:
-    com.vegaops.asset: DEBUG
+    com.vegaops.asset: ${LOG_LEVEL_APP:INFO}
     org.springframework.web: INFO

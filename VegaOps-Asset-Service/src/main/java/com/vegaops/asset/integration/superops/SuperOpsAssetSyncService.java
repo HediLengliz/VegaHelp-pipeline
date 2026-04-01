@@ -9,6 +9,7 @@ import com.vegaops.asset.entity.enums.AssetType;
 import com.vegaops.asset.repository.AssetRepository;
 import com.vegaops.asset.repository.StorageDeviceRepository;
 import com.vegaops.asset.service.AssetCacheService;
+import com.vegaops.asset.service.AssetIndexService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,12 +37,15 @@ public class SuperOpsAssetSyncService {
     private final StorageDeviceRepository storageDeviceRepository;
     private final ObjectMapper objectMapper;
     private final AssetCacheService cache;
+    private final AssetIndexService assetIndexService;
 
     @Value("${integration.superops.portal-hw-url:http://localhost:3099}")
     private String portalHwUrl;
 
     private static final DateTimeFormatter SO_FORMATTER =
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS");
+    private static final String SUPEROPS_TAG_PREFIX = "SO-";
+    private static final String WORKGROUP_DOMAIN = "WORKGROUP";
 
     /**
      * Auto-sync every 15 minutes.
@@ -51,6 +55,29 @@ public class SuperOpsAssetSyncService {
         if (!client.isEnabled()) return;
         log.info("[SuperOps-Asset-Sync] Scheduled sync starting...");
         syncAll();
+    }
+
+    /**
+     * Deep full sync every 7 hours — fetches every single asset from SuperOps.
+     * Runs alongside the 15-minute incremental sync as a safety net to ensure
+     * nothing is missed. Also attempts hardware enrichment for any assets
+     * missing CPU/RAM data.
+     *
+     * 7 hours = 25,200,000 ms. Initial delay: 10 minutes.
+     */
+    @Scheduled(fixedDelay = 25200000, initialDelay = 600000)
+    public void deepFullSync() {
+        if (!client.isEnabled()) return;
+        log.info("[SuperOps-Asset-Sync] ═══ 7-HOUR DEEP FULL SYNC starting ═══");
+        Map<String, Object> result = syncAll();
+        log.info("[SuperOps-Asset-Sync] ═══ 7-HOUR DEEP FULL SYNC complete: {} ═══", result);
+
+        // Also try hardware enrichment for any assets missing CPU data
+        try {
+            syncHardwareEnrichment(50);
+        } catch (Exception e) {
+            log.warn("[SuperOps-Asset-Sync] Hardware enrichment failed (non-fatal): {}", e.getMessage());
+        }
     }
 
     /**
@@ -90,6 +117,7 @@ public class SuperOpsAssetSyncService {
                         updateAsset(a, dto);
                         Asset saved = assetRepository.save(a);
                         if (dto.getDisksJson() != null) syncStorageDevices(saved, dto.getDisksJson());
+                        assetIndexService.index(saved);
                         updated++;
                     } else {
                         createAsset(dto);
@@ -114,12 +142,12 @@ public class SuperOpsAssetSyncService {
     }
 
     private void createAsset(SuperOpsAssetDto dto) {
-        String assetTag = "SO-" + dto.getSuperOpsId().substring(
+        String assetTag = SUPEROPS_TAG_PREFIX + dto.getSuperOpsId().substring(
                 Math.max(0, dto.getSuperOpsId().length() - 10));
 
         // Ensure uniqueness
         if (assetRepository.findByAssetTag(assetTag).isPresent()) {
-            assetTag = "SO-" + dto.getSuperOpsId();
+            assetTag = SUPEROPS_TAG_PREFIX + dto.getSuperOpsId();
         }
 
         Asset asset = Asset.builder()
@@ -129,6 +157,7 @@ public class SuperOpsAssetSyncService {
 
         updateAsset(asset, dto);
         Asset saved = assetRepository.save(asset);
+        assetIndexService.index(saved);
 
         // Persist storage devices after asset has an ID
         if (dto.getDisksJson() != null) {
@@ -202,14 +231,14 @@ public class SuperOpsAssetSyncService {
         asset.setLastSyncDate(LocalDateTime.now());
 
         // Domain joined
-        if (dto.getDomain() != null && !dto.getDomain().equalsIgnoreCase("WORKGROUP")) {
+        if (dto.getDomain() != null && !dto.getDomain().equalsIgnoreCase(WORKGROUP_DOMAIN)) {
             asset.setDomainJoined(true);
         }
 
         // Hostname fallback (ensure it's never null — required column)
         if (asset.getHostname() == null) asset.setHostname(dto.getSuperOpsId());
         // SerialNumber fallback
-        if (asset.getSerialNumber() == null) asset.setSerialNumber("SO-" + dto.getSuperOpsId());
+        if (asset.getSerialNumber() == null) asset.setSerialNumber(SUPEROPS_TAG_PREFIX + dto.getSuperOpsId());
 
         // ── Hardware specs (populated when SuperOps API exposes totalRam/processor/disks) ──
         applyHardwareSpecs(asset, dto);
@@ -306,7 +335,8 @@ public class SuperOpsAssetSyncService {
 
                 JsonNode data = resp.path("data");
                 applyPortalHardware(fresh, data);
-                assetRepository.save(fresh);
+                Asset enrichedAsset = assetRepository.save(fresh);
+                assetIndexService.index(enrichedAsset);
                 enriched++;
             } catch (Exception e) {
                 log.debug("[SuperOps-Portal-HW] Failed for {}: {}", asset.getSuperOpsId(), e.getMessage());

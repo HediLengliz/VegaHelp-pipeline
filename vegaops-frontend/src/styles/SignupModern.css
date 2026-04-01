@@ -100,8 +100,6 @@ html {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #ffffff !important;
-    /* Force white background */
     background: var(--vn-panel-white, #ffffff);
     padding: 40px;
     border-left: 1px solid var(--vn-border, rgba(0, 0, 0, 0.1));
@@ -318,13 +316,10 @@ html {
 }
 
 .submit-btn:disabled {
-    background: #f1f5f9;
-    color: #94a3b8;
-    border-color: #e2e8f0;
+    background: var(--vn-border-light, #f1f5f9);
+    color: var(--vn-text-gray, #94a3b8);
+    border-color: var(--vn-border-light, #e2e8f0);
     cursor: not-allowed;
-}
-
-.submit-btn:disabled {
     opacity: 0.5;
     filter: grayscale(1);
 }
@@ -402,7 +397,7 @@ html {
 
 .social-login-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 1rem;
   margin-bottom: 1.5rem;
 }

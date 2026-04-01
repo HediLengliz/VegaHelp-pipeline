@@ -1,14 +1,15 @@
 package com.vegaops.asset.integration.superops;
 
+import com.vegaops.asset.dto.response.AssetResponse;
 import com.vegaops.asset.entity.Asset;
 import com.vegaops.asset.repository.AssetRepository;
+import com.vegaops.asset.service.AssetService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.reactive.function.client.WebClient;
-import reactor.core.publisher.Mono;
 
 import java.time.Duration;
 import java.util.List;
@@ -23,6 +24,7 @@ public class SuperOpsAssetController {
     private final SuperOpsAssetClient superOpsAssetClient;
     private final SuperOpsAssetSyncService syncService;
     private final AssetRepository assetRepository;
+    private final AssetService assetService;
 
     @Value("${integration.superops.portal-hw-url:http://localhost:3099}")
     private String portalHwUrl;
@@ -81,6 +83,20 @@ public class SuperOpsAssetController {
         log.info("[SuperOps-Asset] Portal hardware sync triggered (limit={})", limit);
         Map<String, Object> result = syncService.syncPortalHardware(limit);
         return ResponseEntity.ok(result);
+    }
+
+    /**
+     * Get all locally-synced assets for a given SuperOps client (company).
+     * GET /superops/assets/by-client/{superOpsClientId}
+     */
+    @GetMapping("/by-client/{superOpsClientId}")
+    public ResponseEntity<Map<String, Object>> getAssetsByClient(@PathVariable String superOpsClientId) {
+        List<AssetResponse> responses = assetService.getAssetsBySuperOpsClientId(superOpsClientId);
+        return ResponseEntity.ok(Map.of(
+                "assets", responses,
+                "total", responses.size(),
+                "superOpsClientId", superOpsClientId
+        ));
     }
 
     /** Shows whether hardware fields are currently enabled in the list query. */

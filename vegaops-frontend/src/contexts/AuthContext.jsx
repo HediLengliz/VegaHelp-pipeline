@@ -5,20 +5,9 @@ import { userService } from '@/services/authService';
 import { assetService } from '@/services/assetService';
 import { useNavigate } from 'react-router-dom';
 import { resolveMediaUrl } from '@/utils/media';
+import { useMsalSafe } from '@/hooks/useMsalSafe';
 
 const AuthContext = createContext(null);
-
-// Safe MSAL hook that won't throw if MSAL is not available
-const useMsalSafe = () => {
-  try {
-    // Dynamically import to avoid errors if MSAL is not initialized
-    const { useMsal } = require('@azure/msal-react');
-    return useMsal();
-  } catch (error) {
-    // MSAL not available, return null instance
-    return { instance: null };
-  }
-};
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
@@ -45,6 +34,20 @@ export const AuthProvider = ({ children }) => {
 
   const navigate = useNavigate();
   const { instance } = useMsalSafe();
+
+  // Shared helper: silently fetch user's asset in the background
+  const fetchUserAsset = useCallback((userData) => {
+    const username = userData?.username || userData?.email;
+    if (!username) return;
+    assetService.lookupAssetByUser(username)
+      .then((asset) => {
+        if (asset) {
+          setUserAsset(asset);
+          localStorage.setItem('userAssetId', asset.assetId || '');
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const checkAuth = useCallback(async () => {
     try {
@@ -142,40 +145,14 @@ export const AuthProvider = ({ children }) => {
         setUser(fullUserData);
         setIsAuthenticated(true);
 
-        // Silent background asset fetch - fire and forget
-        const username = fullUserData.username || fullUserData.email;
-        if (username) {
-          assetService.lookupAssetByUser(username)
-            .then(asset => {
-              if (asset) {
-                setUserAsset(asset);
-                localStorage.setItem('userAssetId', asset.assetId || '');
-              }
-            })
-            .catch(() => {});
-        }
-
+        fetchUserAsset(fullUserData);
         return { success: true, data: fullUserData };
       } catch (profileError) {
         console.error("Failed to fetch full profile after login:", profileError);
-        // Fallback to basic user data if profile fetch fails
         const userData = authData.user;
         setUser(userData);
         setIsAuthenticated(true);
-
-        // Silent background asset fetch - fire and forget
-        const username = userData?.username || userData?.email;
-        if (username) {
-          assetService.lookupAssetByUser(username)
-            .then(asset => {
-              if (asset) {
-                setUserAsset(asset);
-                localStorage.setItem('userAssetId', asset.assetId || '');
-              }
-            })
-            .catch(() => {});
-        }
-
+        fetchUserAsset(userData);
         return { success: true, data: userData };
       }
     } catch (error) {
@@ -215,11 +192,7 @@ export const AuthProvider = ({ children }) => {
       setUser(fullUserData);
       setIsAuthenticated(true);
 
-      // Silent background asset fetch - fire and forget
-      const username = fullUserData.username || fullUserData.email;
-      if (username) {
-        assetService.lookupAssetByUser(username).catch(() => {});
-      }
+      fetchUserAsset(fullUserData);
 
       return {
         success: true,
@@ -263,9 +236,17 @@ export const AuthProvider = ({ children }) => {
       return { success: true, pendingApproval: !!authData.pendingApproval, data: authData };
     } catch (error) {
       console.error('Registration failed:', error);
+      // Extract field-level validation errors from the response (returned by @Valid failures)
+      const validationErrors = error.response?.data?.data;
+      let errorMessage;
+      if (validationErrors && typeof validationErrors === 'object') {
+        errorMessage = Object.values(validationErrors).join('. ');
+      } else {
+        errorMessage = error.response?.data?.message || 'Registration failed. Please try again.';
+      }
       return {
         success: false,
-        error: error.response?.data?.message || 'Registration failed. Please try again.'
+        error: errorMessage
       };
     }
   };
@@ -286,7 +267,7 @@ export const AuthProvider = ({ children }) => {
         };
       }
 
-      // Social login always uses sessionStorage by default or localStorage if you prefer
+      // Social login stores tokens in localStorage for persistence across tabs
       localStorage.setItem('accessToken', authData.accessToken);
       if (authData.refreshToken) {
         localStorage.setItem('refreshToken', authData.refreshToken);

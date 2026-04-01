@@ -1,0 +1,241 @@
+name: DevSecOps Pipeline
+
+on:
+  pull_request:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: read
+
+jobs:
+  # ──────────────────────────────────────────────
+  # Job 1: Semgrep SAST
+  # ──────────────────────────────────────────────
+  semgrep-sast:
+    name: Semgrep SAST
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run Semgrep
+        run: |
+          semgrep ci \
+            --config p/default \
+            --config p/owasp-top-ten \
+            --config p/cwe-top-25 \
+            --config p/secrets \
+            --config p/sql-injection \
+            --config semgrep-rules/ \
+            --sarif \
+            --output semgrep-results.sarif \
+            --error \
+            || true
+        env:
+          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
+
+      - name: Upload SARIF to GitHub Security
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: semgrep-results.sarif
+          category: semgrep
+
+  # ──────────────────────────────────────────────
+  # Job 2: Trivy FS/IaC Scan
+  # ──────────────────────────────────────────────
+  trivy-fs:
+    name: Trivy FS & IaC Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Run Trivy FS scan
+        uses: aquasecurity/trivy-action@0.31.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: 1
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-fs-results.sarif
+          trivyignores: .trivyignore
+
+      - name: Upload Trivy FS SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-fs-results.sarif
+          category: trivy-fs
+
+      - name: Run Trivy IaC scan
+        if: always()
+        uses: aquasecurity/trivy-action@0.31.0
+        with:
+          scan-type: config
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: 1
+          format: sarif
+          output: trivy-iac-results.sarif
+          trivyignores: .trivyignore
+
+      - name: Upload Trivy IaC SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-iac-results.sarif
+          category: trivy-iac
+
+  # ──────────────────────────────────────────────
+  # Job 3: Lint & Format
+  # ──────────────────────────────────────────────
+  lint-and-format:
+    name: Lint & Format
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: temurin
+          cache: maven
+
+      - name: Run Checkstyle
+        run: ./mvnw checkstyle:check -pl '!VegaOps-Discovery,!VegaOps-ConfigServer,!VegaOps-Gateway' --no-transfer-progress
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: vegaops-frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: cd vegaops-frontend && npm ci --legacy-peer-deps
+
+      - name: Run ESLint
+        run: cd vegaops-frontend && npm run lint
+
+      - name: Run Prettier check
+        run: cd vegaops-frontend && npm run format
+
+  # ──────────────────────────────────────────────
+  # Job 4: Tests & Coverage
+  # ──────────────────────────────────────────────
+  tests-and-coverage:
+    name: Tests & Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: temurin
+          cache: maven
+
+      - name: Run Maven verify (tests + JaCoCo)
+        run: ./mvnw verify --no-transfer-progress -Dspring.profiles.active=test
+
+      - name: Upload JaCoCo reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-reports
+          path: "**/target/site/jacoco/"
+          retention-days: 14
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: vegaops-frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: cd vegaops-frontend && npm ci --legacy-peer-deps
+
+      - name: Run Vitest with coverage
+        run: cd vegaops-frontend && npm run test:coverage
+
+      - name: Upload frontend coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage
+          path: vegaops-frontend/coverage/
+          retention-days: 14
+
+  # ──────────────────────────────────────────────
+  # Job 5: Trivy Image Scan (depends on tests)
+  # ──────────────────────────────────────────────
+  trivy-image:
+    name: Trivy Image Scan
+    runs-on: ubuntu-latest
+    needs: [tests-and-coverage]
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - { name: vegaops-discovery, context: VegaOps-Discovery }
+          - { name: vegaops-config, context: VegaOps-ConfigServer }
+          - { name: vegaops-gateway, context: VegaOps-Gateway }
+          - { name: vegaops-identity, context: VegaOps-Identity-Service }
+          - { name: vegaops-ticket, context: VegaOps-Ticket-Service }
+          - { name: vegaops-audit, context: VegaOps-Audit-Service }
+          - { name: vegaops-asset, context: VegaOps-Asset-Service }
+          - { name: vegaops-bitlocker, context: VegaOps-Bitlocker-Service }
+          - { name: vegaops-user, context: VegaOps-User-Service }
+          - { name: vegaops-ai, context: VegaOps-AI-Service }
+          - { name: vegaops-notification, context: VegaOps-Notification-Service }
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: temurin
+          cache: maven
+
+      - name: Build JAR
+        run: ./mvnw package -pl ${{ matrix.service.context }} -am -DskipTests --no-transfer-progress
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            -t ${{ matrix.service.name }}:scan \
+            -f ${{ matrix.service.context }}/Dockerfile \
+            ${{ matrix.service.context }}
+
+      - name: Scan image with Trivy
+        uses: aquasecurity/trivy-action@0.31.0
+        with:
+          image-ref: "${{ matrix.service.name }}:scan"
+          severity: CRITICAL,HIGH
+          exit-code: 1
+          ignore-unfixed: true
+          format: sarif
+          output: "trivy-image-${{ matrix.service.name }}.sarif"
+          trivyignores: .trivyignore
+
+      - name: Upload Trivy Image SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: "trivy-image-${{ matrix.service.name }}.sarif"
+          category: "trivy-image-${{ matrix.service.name }}"

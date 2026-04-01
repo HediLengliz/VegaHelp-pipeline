@@ -72,7 +72,7 @@ public class UserServiceClient {
                     "email", email,
                     "firstName", firstName != null ? firstName : "",
                     "lastName", lastName != null ? lastName : "",
-                    "role", role != null ? role : "USER",
+                    "role", role != null ? role : "IT_SUPPORT",
                     "password", password != null && !password.isBlank() ? password : "AZErty123"
             ));
             if (adUsername  != null) payload.put("adUsername",  adUsername);

@@ -5,7 +5,7 @@ services:
     container_name: vegaops-postgres
     environment:
       POSTGRES_USER: vegaops
-      POSTGRES_PASSWORD: vegaOPS@159
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: vegaops
     ports:
       - "5432:5432"
@@ -25,7 +25,7 @@ services:
     container_name: vegaops-pgadmin
     environment:
       PGADMIN_DEFAULT_EMAIL: admin@veganext.local
-      PGADMIN_DEFAULT_PASSWORD: vegaOPS@159
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:?Set PGADMIN_DEFAULT_PASSWORD in .env}
       PGADMIN_CONFIG_SERVER_MODE: "False"
       PGADMIN_CONFIG_ALLOW_SPECIAL_EMAIL_DOMAINS: "['local']"
     ports:
@@ -43,11 +43,11 @@ services:
     container_name: vegaops-keycloak
     environment:
       KEYCLOAK_ADMIN: vegaadmin
-      KEYCLOAK_ADMIN_PASSWORD: vegaOPS@159
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: vegaops
-      KC_DB_PASSWORD: vegaOPS@159
+      KC_DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       KC_SPI_EMAIL_SENDER: maildev
       KC_FEATURES: preview
       KC_HEALTH_ENABLED: "true"
@@ -315,14 +315,16 @@ services:
       DB_PORT: 5432
       DB_NAME: vegaops_identity
       DB_USERNAME: vegaops
-      DB_PASSWORD: vegaOPS@159
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      REDIS_HOST: localhost
+      REDIS_PORT: 6379
       KEYCLOAK_URL: http://localhost:8180
       KEYCLOAK_REALM: vegaops
       MSGRAPH_ENABLED: "true"
-      # Azure AD App Registration (veganext - global)
-      AZURE_TENANT_ID: ${AZURE_TENANT_ID:-1b87de2a-bf6b-495c-94a4-0a3291bad360}
-      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:-0ee83c98-b733-4d73-89b6-aafec24843d3}
-      AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:-PiZ8Q~UUfGR-AADET6AwsOElHmFFWGNWNMNs6cj_}
+      # Azure AD App Registration - set in .env file
+      AZURE_TENANT_ID: ${AZURE_TENANT_ID:?Set AZURE_TENANT_ID in .env}
+      AZURE_CLIENT_ID: ${AZURE_CLIENT_ID:?Set AZURE_CLIENT_ID in .env}
+      AZURE_CLIENT_SECRET: ${AZURE_CLIENT_SECRET:?Set AZURE_CLIENT_SECRET in .env}
       KAFKA_BOOTSTRAP_SERVERS: localhost:9092
       # LDAP / Active Directory Configuration
       # PowerShell Webhook on Windows Server 2022 (PRIMARY METHOD)
@@ -367,10 +369,13 @@ services:
       DB_PORT: 5432
       DB_NAME: vegaops_ticket
       DB_USERNAME: vegaops
-      DB_PASSWORD: vegaOPS@159
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_REALM: vegaops
       KAFKA_SERVERS: kafka:29092
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      ELASTICSEARCH_URI: http://elasticsearch:9200
       MAIL_HOST: maildev
       MAIL_PORT: 1025
       INTEGRATION_SUPEROPS_ENABLED: "true"
@@ -388,6 +393,10 @@ services:
       keycloak:
         condition: service_healthy
       discovery:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      elasticsearch:
         condition: service_healthy
     networks:
       - vegaops-network
@@ -413,7 +422,7 @@ services:
       DB_PORT: 5432
       DB_NAME: vegaops_audit
       DB_USERNAME: vegaops
-      DB_PASSWORD: vegaOPS@159
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_REALM: vegaops
       KAFKA_SERVERS: kafka:29092
@@ -446,7 +455,7 @@ services:
       DB_PORT: 5432
       DB_NAME: vegaops_asset
       DB_USERNAME: vegaops
-      DB_PASSWORD: vegaOPS@159
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_REALM: vegaops
       KAFKA_SERVERS: kafka:29092
@@ -456,6 +465,7 @@ services:
       SUPEROPS_LIVE_METRICS_SCRIPT_ID: ${SUPEROPS_LIVE_METRICS_SCRIPT_ID:-3652526508985016320}
       INTEGRATION_SUPEROPS_PORTAL_HW_URL: http://172.17.0.1:3099
       REDIS_HOST: redis
+      ELASTICSEARCH_URI: http://elasticsearch:9200
     depends_on:
       config:
         condition: service_healthy
@@ -466,6 +476,8 @@ services:
       keycloak:
         condition: service_healthy
       redis:
+        condition: service_healthy
+      elasticsearch:
         condition: service_healthy
     networks:
       - vegaops-network
@@ -485,7 +497,7 @@ services:
       DB_PORT: 5432
       DB_NAME: vegaops_bitlocker
       DB_USERNAME: vegaops
-      DB_PASSWORD: vegaOPS@159
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       SUPEROPS_BITLOCKER_KEY_SCRIPT_ID: ${SUPEROPS_BITLOCKER_KEY_SCRIPT_ID:-3652396905738002432}
       SUPEROPS_BITLOCKER_STATUS_SCRIPT_ID: ${SUPEROPS_BITLOCKER_STATUS_SCRIPT_ID:-3652396098191876096}
       SUPEROPS_BITLOCKER_ENABLE_SCRIPT_ID: ${SUPEROPS_BITLOCKER_ENABLE_SCRIPT_ID:-3652396743087087616}
@@ -521,26 +533,26 @@ services:
       DB_PORT: 5432
       DB_NAME: vegaops_users
       DB_USERNAME: vegaops
-      DB_PASSWORD: vegaOPS@159
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_REALM: vegaops
       KEYCLOAK_CLIENT_ID: vegaops
       KEYCLOAK_ADMIN_USER: vegaadmin
-      KEYCLOAK_ADMIN_PASSWORD: vegaOPS@159
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in .env}
       MAIL_HOST: maildev
       MAIL_PORT: 1025
       MAIL_USERNAME: ""
       MAIL_PASSWORD: ""
-      MAIL_FROM: lengliz01hedi@gmail.com
+      MAIL_FROM: ${MAIL_FROM:-noreply@veganext.com}
       MAIL_FROM_NAME: "VegaHelp Team"
       MAIL_SMTP_AUTH: "false"
       MAIL_STARTTLS: "false"
       APP_BASE_URL: "https://localhost:3000"
-      TWILIO_ACCOUNT_SID: AC80678c90fa9ab99e993ca9f3e6f093a4
-      TWILIO_AUTH_TOKEN: 3c2fc98c72cb81f64d41ba83e2268bcc
-      TWILIO_PHONE_NUMBER: "+21629472997"
+      TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
+      TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
+      TWILIO_PHONE_NUMBER: ${TWILIO_PHONE_NUMBER:-}
       IDENTITY_SERVICE_URL: http://identity-service:8081
     depends_on:
       config:
@@ -581,16 +593,14 @@ services:
       DB_PORT: 5432
       DB_NAME: vegaops_ai
       DB_USERNAME: vegaops
-      DB_PASSWORD: vegaOPS@159
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       REDIS_HOST: redis
       REDIS_PORT: 6379
       KAFKA_SERVERS: kafka:29092
       # AI Configuration
       AI_DEMO_MODE: "false"
       AI_PROVIDER: openrouter
-      # ⚠️ IMPORTANT: The free OpenRouter model has strict rate limits (429 errors)
-      # For production use, get a paid API key from openrouter.ai or use OpenAI/Anthropic
-      OPENROUTER_API_KEY: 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
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: nvidia/nemotron-3-nano-30b-a3b:free # Better option with paid key
       # Alternative providers (uncomment to use):
       # AI_PROVIDER: openai
@@ -640,7 +650,7 @@ services:
       DB_PORT: 5432
       DB_NAME: vegaops_notification
       DB_USERNAME: vegaops
-      DB_PASSWORD: vegaOPS@159
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       KAFKA_SERVERS: kafka:29092
       REDIS_HOST: redis
       REDIS_PORT: 6379

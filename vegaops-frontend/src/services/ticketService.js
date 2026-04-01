@@ -231,6 +231,16 @@ export const ticketService = {
     });
     return response.data;
   },
+  /** Fetches all conversation entries for a SuperOps ticket (Content, Replies, Notifications). */
+  getSuperOpsConversations: async (superOpsTicketId) => {
+    const response = await api.get(`/superops/tickets/${superOpsTicketId}/conversations`);
+    return response.data?.conversations || [];
+  },
+  /** Fetches all notes (public + private) for a SuperOps ticket. */
+  getSuperOpsNotes: async (superOpsTicketId) => {
+    const response = await api.get(`/superops/tickets/${superOpsTicketId}/notes`);
+    return response.data?.notes || [];
+  },
 };
 
 export default ticketService;

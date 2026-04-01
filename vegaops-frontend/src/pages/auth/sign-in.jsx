@@ -1,23 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { AuthLeftPanel } from '../../components/AuthLeftPanel';
 import { MfaLogin } from '../../components/mfa/MfaLogin';
 import { EyeIcon, EyeSlashIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
-import { useGoogleLogin } from '@react-oauth/google';
-import { useMsal } from '@azure/msal-react';
 import { loginRequest } from "../../config/msalConfig";
 import { toast } from 'react-hot-toast';
+import { useMsalSafe } from '../../hooks/useMsalSafe';
+import { useCapsLock } from '../../hooks/useCapsLock';
+import { MICROSOFT_LOGO_URL } from '../../data/constants';
 import '../../styles/SignupModern.css';
-
-// Safe MSAL hook — useMsal() throws if MsalProvider isn't in the tree
-const useMsalSafe = () => {
-  try {
-    return useMsal();
-  } catch {
-    return { instance: null, accounts: [] };
-  }
-};
 
 export default function SignIn() {
   const navigate = useNavigate();
@@ -33,7 +25,7 @@ export default function SignIn() {
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [isCapsLockOn, setIsCapsLockOn] = useState(false);
+  const { handleKeyEvent, handleFieldBlur, isActiveFor } = useCapsLock();
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -43,21 +35,6 @@ export default function SignIn() {
     }));
     if (errors[name]) setErrors(prev => ({ ...prev, [name]: '' }));
   };
-
-  useEffect(() => {
-    const handleKey = (e) => {
-      if (e.key === 'CapsLock') {
-        // getModifierState is unreliable on the CapsLock key itself across browsers —
-        // toggle our own state instead so turning it off is always detected
-        setIsCapsLockOn(prev => !prev);
-      } else {
-        // For every other key, getModifierState is the ground truth
-        setIsCapsLockOn(e.getModifierState('CapsLock'));
-      }
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, []);
 
   const validateForm = () => {
     const newErrors = {};
@@ -98,37 +75,7 @@ export default function SignIn() {
     }
   };
 
-  const googleLogin = useGoogleLogin({
-    onSuccess: async (tokenResponse) => {
-      setLoading(true);
-      try {
-        const result = await socialLogin('GOOGLE', tokenResponse.access_token);
-        if (result.success) {
-          toast.success('Successfully logged in with Google!');
-          navigate('/dashboard/home');
-        } else if (result.requiresMfa) {
-          toast.success('Please complete 2FA verification.');
-        } else {
-          setErrors({ submit: result.error || 'Google login failed' });
-          toast.error(result.error || 'Google login failed');
-        }
-      } catch (err) {
-        toast.error('An error occurred during Google login');
-      } finally {
-        setLoading(false);
-      }
-    },
-    onError: () => {
-      toast.error('Google Login Failed');
-    },
-  });
-
   const handleSocialLogin = async (provider) => {
-    if (provider === 'google') {
-      googleLogin();
-      return;
-    }
-
     if (provider === 'microsoft') {
       if (!instance) {
         toast.error('Microsoft login is not available in this environment. Please use Google or email login.');
@@ -165,7 +112,7 @@ export default function SignIn() {
       return;
     }
 
-    alert(`${provider} login not implemented yet.`);
+    toast.error(`${provider} login is not available yet.`);
   };
 
   // Show MFA verification screen if MFA is pending
@@ -202,11 +149,19 @@ export default function SignIn() {
           <form onSubmit={handleSubmit}>
             <div className="input-group">
               <label>Username or Email</label>
-              <input
-                type="text" name="usernameOrEmail" placeholder="Enter your username or email"
-                value={formData.usernameOrEmail} onChange={handleChange}
-                className={errors.usernameOrEmail ? 'input-error' : ''} required
-              />
+              <div className="input-wrapper">
+                <input
+                  type="text" name="usernameOrEmail" placeholder="Enter your username or email"
+                  value={formData.usernameOrEmail} onChange={handleChange}
+                  onKeyDown={handleKeyEvent} onBlur={handleFieldBlur}
+                  className={errors.usernameOrEmail ? 'input-error' : ''} required
+                />
+                {isActiveFor('usernameOrEmail') && (
+                  <div className="caps-lock-warning visible">
+                    <ExclamationTriangleIcon className="h-4 w-4" /> Caps
+                  </div>
+                )}
+              </div>
               {errors.usernameOrEmail && <span className="error-text">{errors.usernameOrEmail}</span>}
             </div>
 
@@ -222,12 +177,16 @@ export default function SignIn() {
                   placeholder="••••••••"
                   value={formData.password}
                   onChange={handleChange}
+                  onKeyDown={handleKeyEvent}
+                  onBlur={handleFieldBlur}
                   className={errors.password ? 'input-error' : ''}
                   required
                 />
-                <div className={`caps-lock-warning ${isCapsLockOn ? 'visible' : ''}`}>
-                  <ExclamationTriangleIcon className="h-4 w-4" /> Caps
-                </div>
+                {isActiveFor('password') && (
+                  <div className="caps-lock-warning visible">
+                    <ExclamationTriangleIcon className="h-4 w-4" /> Caps
+                  </div>
+                )}
                 <button
                   type="button"
                   className="password-toggle"
@@ -257,12 +216,8 @@ export default function SignIn() {
             </div>
 
             <div className="social-login-grid">
-              <button type="button" className="social-btn" onClick={() => handleSocialLogin('google')}>
-                <img src="https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png" alt="Google" className="h-5 w-5" />
-                <span>Google</span>
-              </button>
               <button type="button" className="social-btn" onClick={() => handleSocialLogin('microsoft')}>
-                <img src="https://upload.wikimedia.org/wikipedia/commons/4/44/Microsoft_logo.svg" alt="Microsoft" className="h-5 w-5" />
+                <img src={MICROSOFT_LOGO_URL} alt="Microsoft" className="h-5 w-5" />
                 <span>Microsoft</span>
               </button>
             </div>

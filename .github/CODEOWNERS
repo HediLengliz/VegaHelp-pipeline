@@ -1,0 +1,10 @@
+# VegaOps Code Owners
+# All files owned by vegadev01 by default
+* @vegadev01
+
+# Security-sensitive files require explicit review
+.semgrepignore @vegadev01
+.trivyignore @vegadev01
+trivy.yaml @vegadev01
+semgrep-rules/ @vegadev01
+.github/workflows/ @vegadev01

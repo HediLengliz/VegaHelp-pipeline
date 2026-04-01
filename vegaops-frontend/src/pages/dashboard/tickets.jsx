@@ -50,6 +50,9 @@ import {
     TagIcon,
     FlagIcon,
     ArrowRightIcon,
+    MapPinIcon,
+    WrenchScrewdriverIcon,
+    BoltIcon,
 } from "@heroicons/react/24/outline";
 import {
     StarIcon as StarIconSolid,
@@ -120,89 +123,136 @@ const priorityAccent = (p) => ({
     LOW: "border-l-4 border-l-emerald-400",
 }[p] || "border-l-4 border-l-gray-200 dark:border-l-gray-700");
 
+// ============ TICKET TYPE BADGE ============
+const TICKET_TYPE_CFG = {
+    INCIDENT: {
+        icon: BoltIcon,
+        bg: "bg-red-50 dark:bg-red-500/10",
+        text: "text-red-700 dark:text-red-300",
+        border: "border-red-200 dark:border-red-800",
+        label: "Incident",
+    },
+    SERVICE_REQUEST: {
+        icon: WrenchScrewdriverIcon,
+        bg: "bg-violet-50 dark:bg-violet-500/10",
+        text: "text-violet-700 dark:text-violet-300",
+        border: "border-violet-200 dark:border-violet-800",
+        label: "Service",
+    },
+};
+
+const TicketTypeBadge = ({ type }) => {
+    const cfg = TICKET_TYPE_CFG[type] || TICKET_TYPE_CFG.INCIDENT;
+    const Icon = cfg.icon;
+    return (
+        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide border ${cfg.bg} ${cfg.text} ${cfg.border}`}>
+            <Icon className="h-3 w-3 shrink-0" />
+            {cfg.label}
+        </span>
+    );
+};
+
 // ── Shared ticket row ─────────────────────────────────────────────────────
 const TicketRow = ({ ticket, activeTab, clientNameMap, onView, onAudit, onCompliance, onDelete, isRegularUser, canFileCompliance, getViolationLabel, formatDate, navigate }) => (
     <tr
-        className={`group bg-white dark:bg-gray-900 hover:bg-blue-50 dark:hover:bg-gray-800 border-b border-transparent dark:border-gray-800 transition-all cursor-pointer ${priorityAccent(ticket.priority)}`}
+        className={`group bg-white dark:bg-gray-900 hover:bg-blue-50/60 dark:hover:bg-gray-800/80 border-b border-gray-100 dark:border-gray-800 transition-all cursor-pointer ${priorityAccent(ticket.priority)}`}
         onClick={() => onView(ticket)}
     >
-        {/* # — always visible */}
-        <td className="py-3 px-3 w-[80px] shrink-0">
-            <span className="text-[11px] font-bold text-[#1a6386] dark:text-white font-mono tracking-tight whitespace-nowrap">
+        {/* Type — always visible */}
+        <td className="py-3 px-3 w-[90px]">
+            <TicketTypeBadge type={ticket.superOpsTicketType} />
+        </td>
+
+        {/* ID — always visible */}
+        <td className="py-3 px-3 w-[90px]">
+            <span className="text-[11px] font-bold text-[#1a6386] dark:text-cyan-400 font-mono tracking-tight whitespace-nowrap">
                 #{ticket.superOpsDisplayId || ticket.ticketNumber}
             </span>
         </td>
 
-        {/* Subject — always visible, fills remaining space */}
+        {/* Subject — fills remaining space */}
         <td className="py-3 px-3">
-            <span className="text-[13px] font-medium text-gray-800 dark:text-gray-100 line-clamp-1 block">{ticket.subject}</span>
-        </td>
-
-        {/* Status / Violation — always visible */}
-        <td className="py-3 px-3 w-[130px]">
-            {activeTab === "compliance" ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 whitespace-nowrap">
-                    <span className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" />
-                    {getViolationLabel(ticket.complianceViolationType)}
-                </span>
-            ) : (
-                <StatusBadge status={ticket.status} />
-            )}
-        </td>
-
-        {/* Priority — hidden on mobile */}
-        <td className="py-3 px-3 w-[96px] hidden sm:table-cell">
-            <PriorityBadge priority={ticket.priority} />
-        </td>
-
-        {/* Client + Technician — hidden below lg, non-compliance only */}
-        {activeTab !== "compliance" && (
-            <>
-                <td className="py-3 px-3 w-[140px] hidden lg:table-cell">
-                    {ticket.superOpsClientId ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-transparent text-indigo-700 dark:text-indigo-300 max-w-[128px] truncate">
-                            <BuildingOfficeIcon className="h-3 w-3 shrink-0" />
-                            <span className="truncate">{clientNameMap[ticket.superOpsClientId] || ticket.superOpsClientId}</span>
-                        </span>
-                    ) : <span className="text-gray-300 dark:text-gray-600 text-xs select-none">—</span>}
-                </td>
-                <td className="py-3 px-3 w-[140px] hidden lg:table-cell">
-                    {ticket.assigneeName ? (
-                        <div className="flex items-center gap-1.5 max-w-[128px]">
-                            <img
-                                src={`https://ui-avatars.com/api/?name=${encodeURIComponent(ticket.assigneeName)}&background=1a6386&color=fff&size=24`}
-                                className="w-5 h-5 rounded-full shrink-0"
-                                alt=""
-                            />
-                            <span className="text-[12px] text-gray-700 dark:text-gray-300 truncate">{ticket.assigneeName}</span>
-                        </div>
-                    ) : <span className="text-[11px] text-gray-400 dark:text-gray-500 italic">Unassigned</span>}
-                </td>
-            </>
-        )}
-
-        {/* Requester — hidden on mobile */}
-        <td className="py-3 px-3 w-[130px] hidden md:table-cell">
-            <div className="flex items-center gap-1.5 max-w-[120px]">
-                <img
-                    src={`https://ui-avatars.com/api/?name=${encodeURIComponent(ticket.requesterName || "User")}&background=6b7280&color=fff&size=24`}
-                    className="w-5 h-5 rounded-full shrink-0"
-                    alt=""
-                />
-                <span className="text-[12px] text-gray-700 dark:text-gray-300 truncate">{ticket.requesterName || "Unknown"}</span>
+            <div className="flex flex-col gap-0.5">
+                <span className="text-[13px] font-medium text-gray-800 dark:text-gray-100 line-clamp-1 block">{ticket.subject}</span>
+                <div className="flex items-center gap-2">
+                    <StatusBadge status={activeTab === "compliance" ? null : ticket.status} />
+                    <PriorityBadge priority={ticket.priority} />
+                </div>
             </div>
         </td>
 
-        {/* Date — hidden on mobile */}
-        <td className="py-3 px-3 w-[96px] hidden sm:table-cell">
-            <span className="text-[11px] text-gray-400 dark:text-gray-500 whitespace-nowrap">
-                {formatDate(activeTab === "compliance" ? ticket.complianceFiledAt : ticket.createdAt)}
-            </span>
+        {/* Requester — hidden on mobile */}
+        <td className="py-3 px-3 w-[150px] hidden md:table-cell">
+            <div className="flex items-center gap-2 max-w-[140px]">
+                <img
+                    src={`https://ui-avatars.com/api/?name=${encodeURIComponent(ticket.requesterName || "User")}&background=6366f1&color=fff&size=28&bold=true`}
+                    className="w-6 h-6 rounded-full shrink-0 ring-2 ring-white dark:ring-gray-800"
+                    alt=""
+                />
+                <div className="min-w-0">
+                    <span className="text-[12px] font-medium text-gray-700 dark:text-gray-200 truncate block">{ticket.requesterName || "Unknown"}</span>
+                    {ticket.requesterEmail && (
+                        <span className="text-[10px] text-gray-400 dark:text-gray-500 truncate block">{ticket.requesterEmail}</span>
+                    )}
+                </div>
+            </div>
+        </td>
+
+        {/* Company — hidden below lg, non-compliance only */}
+        {activeTab !== "compliance" && (
+            <td className="py-3 px-3 w-[150px] hidden lg:table-cell">
+                {ticket.superOpsClientId ? (
+                    <div className="flex items-center gap-1.5 max-w-[140px]">
+                        <div className="w-6 h-6 rounded-md bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center shrink-0">
+                            <BuildingOfficeIcon className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-400" />
+                        </div>
+                        <span className="text-[12px] font-medium text-gray-700 dark:text-gray-300 truncate">{ticket.superOpsClientName || clientNameMap[ticket.superOpsClientId] || ticket.superOpsClientId}</span>
+                    </div>
+                ) : <span className="text-gray-300 dark:text-gray-600 text-xs select-none">—</span>}
+            </td>
+        )}
+
+        {/* Location — hidden below lg */}
+        {activeTab !== "compliance" && (
+            <td className="py-3 px-3 w-[130px] hidden lg:table-cell">
+                {ticket.superOpsSiteName ? (
+                    <div className="flex items-center gap-1.5 max-w-[120px]">
+                        <MapPinIcon className="h-3.5 w-3.5 text-emerald-500 shrink-0" />
+                        <span className="text-[11px] text-gray-600 dark:text-gray-400 truncate">{ticket.superOpsSiteName}</span>
+                    </div>
+                ) : <span className="text-gray-300 dark:text-gray-600 text-xs select-none">—</span>}
+            </td>
+        )}
+
+        {/* Technician — hidden below xl */}
+        {activeTab !== "compliance" && (
+            <td className="py-3 px-3 w-[140px] hidden xl:table-cell">
+                {ticket.superOpsTechnicianName ? (
+                    <div className="flex items-center gap-1.5 max-w-[130px]">
+                        <img
+                            src={`https://ui-avatars.com/api/?name=${encodeURIComponent(ticket.superOpsTechnicianName)}&background=059669&color=fff&size=24&bold=true`}
+                            className="w-5 h-5 rounded-full shrink-0 ring-2 ring-white dark:ring-gray-800"
+                            alt=""
+                        />
+                        <span className="text-[11px] font-medium text-gray-600 dark:text-gray-400 truncate">{ticket.superOpsTechnicianName}</span>
+                    </div>
+                ) : <span className="text-gray-300 dark:text-gray-600 text-xs select-none">—</span>}
+            </td>
+        )}
+
+        {/* Created — hidden on mobile */}
+        <td className="py-3 px-3 w-[110px] hidden sm:table-cell">
+            <div className="flex items-center gap-1.5">
+                <CalendarIcon className="h-3.5 w-3.5 text-gray-400 shrink-0" />
+                <span className="text-[11px] text-gray-500 dark:text-gray-400 whitespace-nowrap">
+                    {formatDate(activeTab === "compliance" ? ticket.complianceFiledAt : ticket.createdAt)}
+                </span>
+            </div>
         </td>
 
         {/* Actions — always visible, sticky right */}
         <td
-            className="py-2 px-2 w-[148px] sticky right-0 bg-white dark:bg-gray-900 group-hover:bg-blue-50 dark:group-hover:bg-gray-800 flex-shrink-0 transition-colors shadow-[-8px_0_12px_-4px_rgba(0,0,0,0.04)] dark:shadow-[-8px_0_12px_-4px_rgba(0,0,0,0.5)] border-l border-transparent dark:border-gray-800"
+            className="py-2 px-2 w-[120px] sticky right-0 bg-white dark:bg-gray-900 group-hover:bg-blue-50/60 dark:group-hover:bg-gray-800/80 flex-shrink-0 transition-colors shadow-[-8px_0_12px_-4px_rgba(0,0,0,0.04)] dark:shadow-[-8px_0_12px_-4px_rgba(0,0,0,0.5)] border-l border-gray-100 dark:border-gray-800"
             onClick={(e) => e.stopPropagation()}
         >
             <div className="flex items-center gap-0.5 justify-end">
@@ -238,11 +288,6 @@ const TicketRow = ({ ticket, activeTab, clientNameMap, onView, onAudit, onCompli
                                 </button>
                             </Tooltip>
                         )}
-                        <Tooltip content="Edit">
-                            <button onClick={() => navigate(`/dashboard/tickets/${ticket.id}/edit`)} className="p-1.5 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-400 hover:text-gray-700 dark:hover:text-gray-200 transition-colors">
-                                <PencilIcon className="h-3.5 w-3.5" />
-                            </button>
-                        </Tooltip>
                         <Tooltip content="Delete">
                             <button onClick={() => onDelete(ticket.id)} className="p-1.5 rounded-lg hover:bg-red-100 dark:hover:bg-red-900/30 text-gray-400 hover:text-red-500 transition-colors">
                                 <TrashIcon className="h-3.5 w-3.5" />
@@ -1293,47 +1338,48 @@ export function Tickets() {
                         <table className="w-full table-auto">
                             <thead>
                                 <tr className="bg-gray-50 dark:bg-gray-800/50 border-b border-gray-200 dark:border-gray-800">
-                                    {/* # */}
-                                    <th className="py-2.5 px-3 text-left w-[80px]">
-                                        <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">#</span>
+                                    {/* Type */}
+                                    <th className="py-2.5 px-3 text-left w-[90px]">
+                                        <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">Type</span>
                                     </th>
-                                    {/* Subject */}
+                                    {/* ID */}
+                                    <th className="py-2.5 px-3 text-left w-[90px]">
+                                        <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">ID</span>
+                                    </th>
+                                    {/* Subject + Status + Priority */}
                                     <th className="py-2.5 px-3 text-left">
                                         <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">Subject</span>
                                     </th>
-                                    {/* Status / Violation */}
-                                    <th className="py-2.5 px-3 text-left w-[130px]">
-                                        <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">
-                                            {activeTab === "compliance" ? "Violation" : "Status"}
-                                        </span>
-                                    </th>
-                                    {/* Priority */}
-                                    <th className="py-2.5 px-3 text-left w-[96px] hidden sm:table-cell">
-                                        <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">Priority</span>
-                                    </th>
-                                    {/* Client + Technician */}
-                                    {activeTab !== "compliance" && (
-                                        <>
-                                            <th className="py-2.5 px-3 text-left w-[140px] hidden lg:table-cell">
-                                                <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">Client</span>
-                                            </th>
-                                            <th className="py-2.5 px-3 text-left w-[140px] hidden lg:table-cell">
-                                                <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">Technician</span>
-                                            </th>
-                                        </>
-                                    )}
                                     {/* Requester */}
-                                    <th className="py-2.5 px-3 text-left w-[130px] hidden md:table-cell">
+                                    <th className="py-2.5 px-3 text-left w-[150px] hidden md:table-cell">
                                         <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">Requester</span>
                                     </th>
-                                    {/* Date */}
-                                    <th className="py-2.5 px-3 text-left w-[96px] hidden sm:table-cell">
+                                    {/* Company */}
+                                    {activeTab !== "compliance" && (
+                                        <th className="py-2.5 px-3 text-left w-[150px] hidden lg:table-cell">
+                                            <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">Company</span>
+                                        </th>
+                                    )}
+                                    {/* Location */}
+                                    {activeTab !== "compliance" && (
+                                        <th className="py-2.5 px-3 text-left w-[130px] hidden lg:table-cell">
+                                            <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">Location</span>
+                                        </th>
+                                    )}
+                                    {/* Technician */}
+                                    {activeTab !== "compliance" && (
+                                        <th className="py-2.5 px-3 text-left w-[140px] hidden xl:table-cell">
+                                            <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">Technician</span>
+                                        </th>
+                                    )}
+                                    {/* Created */}
+                                    <th className="py-2.5 px-3 text-left w-[110px] hidden sm:table-cell">
                                         <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">
                                             {activeTab === "compliance" ? "Filed" : "Created"}
                                         </span>
                                     </th>
                                     {/* Actions — sticky right */}
-                                    <th className="py-2.5 px-3 text-right w-[148px] sticky right-0 bg-gray-50 dark:bg-gray-800 border-l border-transparent dark:border-gray-800">
+                                    <th className="py-2.5 px-3 text-right w-[120px] sticky right-0 bg-gray-50 dark:bg-gray-800 border-l border-gray-100 dark:border-gray-800">
                                         <span className="text-[10px] font-bold uppercase tracking-widest text-gray-400 dark:text-gray-500">Actions</span>
                                     </th>
                                 </tr>

@@ -1,0 +1,22 @@
+name: Sync Backup Branch
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  sync-backup:
+    name: Sync main → backup
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Force-push to backup
+        run: git push origin main:backup --force

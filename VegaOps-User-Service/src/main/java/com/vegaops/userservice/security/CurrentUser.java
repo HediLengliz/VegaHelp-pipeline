@@ -101,7 +101,7 @@ public class CurrentUser {
             return Optional.of(Role.MANAGER);
         if (isItSupport())
             return Optional.of(Role.IT_SUPPORT);
-        return Optional.of(Role.USER);
+        return Optional.of(Role.IT_SUPPORT);
     }
 
     // Get the current user's authorities

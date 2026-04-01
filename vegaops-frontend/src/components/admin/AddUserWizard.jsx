@@ -263,12 +263,6 @@ function UserDetailsStep({ data, onChange, environmentType, tenantDomain }) {
 function AppRoleStep({ value, onChange }) {
   const roles = [
     {
-      key: 'USER',
-      label: 'End User',
-      desc: 'Standard company employee. Can create tickets, view their own device, and use the self-service AI assistant. No admin access.',
-      color: 'green',
-    },
-    {
       key: 'IT_SUPPORT',
       label: 'IT Support',
       desc: 'Can view and manage assets, unlock accounts, reset passwords, and handle tickets across companies.',
@@ -279,6 +273,12 @@ function AppRoleStep({ value, onChange }) {
       label: 'Administrator',
       desc: 'Full access to all management features including user creation, role management, and system config.',
       color: 'red',
+    },
+    {
+      key: 'SUPER_ADMIN',
+      label: 'Super Admin',
+      desc: 'Unrestricted system access including role management, service configuration, and audit oversight.',
+      color: 'purple',
     },
   ];
 
@@ -367,7 +367,7 @@ const DEFAULT_FORM = {
   forceChangePasswordNextSignIn: true,
   department: '',
   jobTitle: '',
-  appRole: 'USER',
+  appRole: 'IT_SUPPORT',
   accountEnabled: true,
   samAccountName: '',
   ouPath: '',
@@ -375,8 +375,7 @@ const DEFAULT_FORM = {
 
 export function AddUserWizard({ open, onClose, onSuccess, companyId = null, companyName = null }) {
   const [step, setStep] = useState(1);
-  // Company users default to USER role; standalone creation defaults to IT_SUPPORT
-  const [form, setForm] = useState({ ...DEFAULT_FORM, appRole: companyId ? 'USER' : 'IT_SUPPORT' });
+  const [form, setForm] = useState({ ...DEFAULT_FORM, appRole: 'IT_SUPPORT' });
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState(null); // { success, message }
   const [tenantDomain, setTenantDomain] = useState('veganext.com');

@@ -15,6 +15,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import com.vegaops.ticketservice.entity.SuperOpsTechnicianCache;
+import com.vegaops.ticketservice.integration.superops.dto.SuperOpsConversation;
+import com.vegaops.ticketservice.integration.superops.dto.SuperOpsNote;
+
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -425,6 +429,96 @@ public class SuperOpsController {
             log.info("[SuperOps] User mapping removed: {}", superOpsUserId);
         });
         return ResponseEntity.ok(Map.of("status", "deleted", "superOpsUserId", superOpsUserId));
+    }
+
+    // ─── FULL PORTAL SYNC ────────────────────────────────────────────────────
+
+    /**
+     * Triggers a FULL portal sync — fetches every single entity from SuperOps:
+     * all tickets (paginated), all clients, all requesters, all technicians.
+     * Runs automatically every 7 hours; use this endpoint to trigger manually.
+     *
+     * POST /superops/sync/full
+     */
+    @PostMapping("/sync/full")
+    public ResponseEntity<Map<String, Object>> triggerFullSync() {
+        if (!superOpsClient.isEnabled()) {
+            return ResponseEntity.ok(Map.of("status", "skipped", "reason", "SuperOps integration is disabled"));
+        }
+
+        log.info("[SuperOps] Full portal sync triggered via API");
+        CompletableFuture.runAsync(() -> {
+            try {
+                superOpsSyncService.fullPortalSync();
+            } catch (Exception e) {
+                log.error("[SuperOps] Manual full portal sync failed: {}", e.getMessage(), e);
+            }
+        });
+        return ResponseEntity.accepted().body(Map.of(
+                "status", "accepted",
+                "message", "Full portal sync started in background — this may take several minutes"
+        ));
+    }
+
+    // ─── TECHNICIANS CACHE ──────────────────────────────────────────────────
+
+    /** Returns cached technicians — instant, no SuperOps API call. */
+    @GetMapping("/cache/technicians")
+    public ResponseEntity<List<SuperOpsTechnicianCache>> getCachedTechnicians() {
+        return ResponseEntity.ok(superOpsSyncService.getCachedTechnicians());
+    }
+
+    /** Triggers a manual technician cache sync. */
+    @PostMapping("/cache/technicians/sync")
+    public ResponseEntity<Map<String, Object>> syncTechnicians() {
+        if (!superOpsClient.isEnabled()) {
+            return ResponseEntity.ok(Map.of("status", "skipped", "reason", "SuperOps integration is disabled"));
+        }
+        Map<String, Object> result = superOpsSyncService.syncTechnicians();
+        return ResponseEntity.ok(result);
+    }
+
+    // ─── TICKET CONVERSATIONS (from SuperOps) ────────────────────────────────
+
+    /**
+     * Fetches all conversation entries for a ticket directly from SuperOps.
+     * The frontend filters by conversation type to populate the 4 tabs:
+     *   - Content tab:      DESCRIPTION + REQ_REPLY + TECH_REPLY
+     *   - Conversations tab: REQ_REPLY + TECH_REPLY (the back-and-forth thread)
+     *   - General Updates:   REQ_NOTIFICATION + TECH_NOTIFICATION
+     *
+     * GET /superops/tickets/{superOpsTicketId}/conversations
+     */
+    @GetMapping("/tickets/{superOpsTicketId}/conversations")
+    public ResponseEntity<?> getTicketConversations(@PathVariable String superOpsTicketId) {
+        if (!superOpsClient.isEnabled()) {
+            return ResponseEntity.ok(Map.of("error", "SuperOps integration is disabled"));
+        }
+
+        List<SuperOpsConversation> conversations = superOpsClient.getTicketConversations(superOpsTicketId);
+        return ResponseEntity.ok(Map.of(
+                "conversations", conversations,
+                "total", conversations.size()
+        ));
+    }
+
+    /**
+     * Fetches all notes (public + private) for a ticket directly from SuperOps.
+     * Used by the Notes tab on the ticket detail page.
+     *
+     * GET /superops/tickets/{superOpsTicketId}/notes
+     */
+    @GetMapping("/tickets/{superOpsTicketId}/notes")
+    public ResponseEntity<?> getTicketNotes(@PathVariable String superOpsTicketId) {
+        if (!superOpsClient.isEnabled()) {
+            return ResponseEntity.ok(Map.of("error", "SuperOps integration is disabled"));
+        }
+
+        List<SuperOpsNote> notes = superOpsClient.getTicketNotes(superOpsTicketId);
+        return ResponseEntity.ok(Map.of(
+                "notes", notes,
+                "total", notes.size()
+        ));
     }
 
     // ─── WEBHOOK LISTENER ────────────────────────────────────────────────────

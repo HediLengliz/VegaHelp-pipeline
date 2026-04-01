@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vegaops.asset.dto.request.*;
 import com.vegaops.asset.dto.response.*;
+import com.vegaops.asset.elasticsearch.AssetDocument;
+import com.vegaops.asset.elasticsearch.AssetSearchRepository;
 import com.vegaops.asset.entity.*;
 import com.vegaops.asset.entity.enums.*;
 import com.vegaops.asset.event.AssetEventPublisher;
@@ -12,6 +14,7 @@ import com.vegaops.asset.repository.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,6 +38,8 @@ public class AssetService {
     private final AssetEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
     private final AssetCacheService cache;
+    private final AssetSearchRepository assetSearchRepository;
+    private final AssetIndexService assetIndexService;
 
     private static final AtomicLong assetTagCounter = new AtomicLong(System.currentTimeMillis() % 100000);
 
@@ -120,6 +125,7 @@ public class AssetService {
 
         asset = assetRepository.save(asset);
         cache.evict();
+        assetIndexService.index(asset);
 
         // Add storage devices
         if (request.getStorageDevices() != null) {
@@ -149,15 +155,23 @@ public class AssetService {
     // READ
     @Transactional(readOnly = true)
     public AssetResponse getAsset(UUID id) {
-        Asset asset = findById(id);
-        return mapToResponse(asset);
+        return cache.getById(id.toString()).orElseGet(() -> {
+            Asset asset = findById(id);
+            AssetResponse resp = mapToResponse(asset);
+            cache.putById(id.toString(), resp);
+            return resp;
+        });
     }
 
     @Transactional(readOnly = true)
     public AssetResponse getAssetByTag(String assetTag) {
-        Asset asset = assetRepository.findByAssetTag(assetTag)
-                .orElseThrow(() -> new AssetNotFoundException("Asset not found: " + assetTag));
-        return mapToResponse(asset);
+        return cache.getByTag(assetTag).orElseGet(() -> {
+            Asset asset = assetRepository.findByAssetTag(assetTag)
+                    .orElseThrow(() -> new AssetNotFoundException("Asset not found: " + assetTag));
+            AssetResponse resp = mapToResponse(asset);
+            cache.putByTag(assetTag, resp);
+            return resp;
+        });
     }
 
     @Transactional(readOnly = true)
@@ -261,7 +275,8 @@ public class AssetService {
 
         asset.setUpdatedBy(userId);
         asset = assetRepository.save(asset);
-        cache.evict();
+        cache.evictAsset(asset.getId().toString(), asset.getAssetTag());
+        assetIndexService.index(asset);
 
         if (!changes.isEmpty()) {
             recordHistory(asset, "UPDATED", "multiple", null, changes.toString(), userId, userName, "Asset updated");
@@ -291,7 +306,8 @@ public class AssetService {
         asset.setUpdatedBy(userId);
 
         asset = assetRepository.save(asset);
-        cache.evict();
+        cache.evictAsset(asset.getId().toString(), asset.getAssetTag());
+        assetIndexService.index(asset);
 
         recordHistory(asset, "ASSIGNED", "assignedUser", previousUser, request.getUserName(),
                 userId, userName, "Asset assigned to " + request.getUserName());
@@ -314,7 +330,8 @@ public class AssetService {
         asset.setUpdatedBy(userId);
 
         asset = assetRepository.save(asset);
-        cache.evict();
+        cache.evictAsset(asset.getId().toString(), asset.getAssetTag());
+        assetIndexService.index(asset);
 
         recordHistory(asset, "UNASSIGNED", "assignedUser", previousUser, null,
                 userId, userName, "Asset unassigned from " + previousUser);
@@ -347,6 +364,13 @@ public class AssetService {
     }
 
     @Transactional(readOnly = true)
+    public List<AssetResponse> getAssetsBySuperOpsClientId(String superOpsClientId) {
+        return assetRepository.findBySuperOpsClientId(superOpsClientId).stream()
+                .map(this::mapToResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public Page<AssetResponse> getAssetsByType(AssetType type, Pageable pageable) {
         return assetRepository.findByAssetType(type, pageable).map(this::mapToResponse);
     }
@@ -376,9 +400,47 @@ public class AssetService {
         return assetRepository.findUnassignedAssets(pageable).map(this::mapToResponse);
     }
 
+    /**
+     * Sanitize user input for Elasticsearch queries.
+     * Removes special characters that could break wildcard/query_string queries.
+     */
+    private String sanitizeSearchQuery(String query) {
+        if (query == null) return "";
+        // Remove ES reserved characters to prevent query injection
+        return query.replaceAll("[+\\-=&|><!(){}\\[\\]^\"~*?:\\\\/]", " ").trim();
+    }
+
     @Transactional(readOnly = true)
     public Page<AssetResponse> searchAssets(String query, Pageable pageable) {
-        return assetRepository.searchAssets(query, pageable).map(this::mapToResponse);
+        try {
+            String sanitized = sanitizeSearchQuery(query).toLowerCase();
+            if (sanitized.isBlank()) return Page.empty(pageable);
+
+            Page<AssetDocument> esPage = assetSearchRepository.searchByQuery(sanitized, pageable);
+            List<UUID> ids = esPage.getContent().stream()
+                    .map(doc -> UUID.fromString(doc.getId()))
+                    .toList();
+
+            if (ids.isEmpty()) {
+                return Page.empty(pageable);
+            }
+
+            // Bulk-load full entities from DB (preserving ES relevance order)
+            Map<UUID, Asset> assetMap = assetRepository.findAllById(ids).stream()
+                    .collect(Collectors.toMap(Asset::getId, a -> a));
+
+            List<AssetResponse> ordered = ids.stream()
+                    .map(assetMap::get)
+                    .filter(Objects::nonNull)
+                    .map(this::mapToResponse)
+                    .toList();
+
+            return new PageImpl<>(ordered, pageable, esPage.getTotalElements());
+        } catch (Exception e) {
+            log.warn("[ES] Search failed, falling back to DB: {}", e.getMessage());
+            // Fallback to PostgreSQL full-text search
+            return assetRepository.searchAssets(query, pageable).map(this::mapToResponse);
+        }
     }
 
     // STATISTICS
@@ -471,8 +533,10 @@ public class AssetService {
 
         recordHistory(asset, "DELETED", "asset", asset.getAssetTag(), null, userId, userName, "Asset deleted");
 
+        String assetId = asset.getId().toString();
         assetRepository.delete(asset);
         cache.evict();
+        assetIndexService.delete(assetId);
 
         eventPublisher.publishAssetDeleted(asset);
     }
@@ -484,7 +548,13 @@ public class AssetService {
                 .orElseThrow(() -> new AssetNotFoundException("Asset not found: " + id));
     }
 
+    private static final String ASSET_TAG_FORMAT = "%06d";
+    private static final String DEFAULT_TAG_PREFIX = "AS";
+
     private String generateAssetTag(AssetType type) {
+        if (type == null) {
+            return DEFAULT_TAG_PREFIX + String.format(ASSET_TAG_FORMAT, assetTagCounter.incrementAndGet());
+        }
         String prefix = switch (type) {
             case LAPTOP -> "LT";
             case DESKTOP -> "DT";
@@ -497,16 +567,17 @@ public class AssetService {
             case NETWORK_DEVICE -> "ND";
             case MONITOR -> "MN";
             case PERIPHERAL -> "PH";
-            default -> "AS";
+            case OTHER -> DEFAULT_TAG_PREFIX;
         };
-        return prefix + String.format("%06d", assetTagCounter.incrementAndGet());
+        return prefix + String.format(ASSET_TAG_FORMAT, assetTagCounter.incrementAndGet());
     }
 
+    private static final int BATTERY_HEALTH_OK_THRESHOLD = 80;
+    private static final int BATTERY_HEALTH_DEGRADED_THRESHOLD = 50;
+
     private String calculateBatteryStatus(int healthPercentage) {
-        if (healthPercentage >= 80)
-            return "OK";
-        if (healthPercentage >= 50)
-            return "Degraded";
+        if (healthPercentage >= BATTERY_HEALTH_OK_THRESHOLD) return "OK";
+        if (healthPercentage >= BATTERY_HEALTH_DEGRADED_THRESHOLD) return "Degraded";
         return "Replace";
     }
 

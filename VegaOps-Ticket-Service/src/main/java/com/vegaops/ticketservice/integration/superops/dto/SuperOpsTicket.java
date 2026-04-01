@@ -50,8 +50,39 @@ public class SuperOpsTicket {
     private Map<String, Object> requester;
     private Map<String, Object> technician;
     private Map<String, Object> client;
+    private Map<String, Object> site;
+
+    @JsonProperty("ticketType")
+    private String ticketType;
+
+    // SLA fields from SuperOps
+    private Map<String, Object> sla;
+    private String firstResponseDueTime;
+    private String firstResponseTime;
+    private Boolean firstResponseViolated;
+    private String resolutionDueTime;
+    private String resolutionTime;
+    private Boolean resolutionViolated;
 
     // ─── Convenience getters ─────────────────────────────────────────────────
+
+    public String getSlaId() {
+        if (sla == null) return null;
+        Object v = sla.get("id");
+        return v != null ? v.toString() : null;
+    }
+
+    public String getSlaName() {
+        if (sla == null) return null;
+        Object v = sla.get("name");
+        return v != null ? v.toString() : null;
+    }
+
+    public String getTechnicianId() {
+        if (technician == null) return null;
+        Object v = technician.get("userId");
+        return v != null ? v.toString() : null;
+    }
 
     public String getRequesterEmail() {
         if (requester == null)
@@ -92,6 +123,20 @@ public class SuperOpsTicket {
         if (client == null)
             return null;
         Object v = client.get("name");
+        return v != null ? v.toString() : null;
+    }
+
+    public String getSiteName() {
+        if (site == null)
+            return null;
+        Object v = site.get("name");
+        return v != null ? v.toString() : null;
+    }
+
+    public String getSiteId() {
+        if (site == null)
+            return null;
+        Object v = site.get("id");
         return v != null ? v.toString() : null;
     }
 }

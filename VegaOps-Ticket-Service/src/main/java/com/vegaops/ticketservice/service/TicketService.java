@@ -18,6 +18,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.vegaops.ticketservice.repository.*;
 
+import com.vegaops.ticketservice.elasticsearch.TicketDocument;
+import com.vegaops.ticketservice.elasticsearch.TicketSearchRepository;
+
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.*;
@@ -38,6 +41,9 @@ public class TicketService {
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
     private final SuperOpsSyncService superOpsSyncService;
+    private final TicketIndexService ticketIndexService;
+    private final TicketCacheService ticketCacheService;
+    private final TicketSearchRepository ticketSearchRepository;
 
     // CREATE TICKET
     public TicketResponse createTicket(CreateTicketRequest request, String userId, String userName, String userEmail) {
@@ -113,6 +119,10 @@ public class TicketService {
 
         // Push to SuperOps asynchronously (non-blocking)
         superOpsSyncService.pushNewTicket(ticket);
+
+        // Index in Elasticsearch and evict cache
+        ticketIndexService.index(ticket);
+        ticketCacheService.evict();
 
         log.info("Ticket created: {}", ticketNumber);
         return mapToResponse(ticket);
@@ -222,6 +232,10 @@ public class TicketService {
         superOpsSyncService.pushStatusUpdate(ticket);
         superOpsSyncService.pushFieldUpdate(ticket);
 
+        // Re-index and evict cache
+        ticketIndexService.index(ticket);
+        ticketCacheService.evictTicket(ticket.getId().toString(), ticket.getTicketNumber());
+
         return mapToResponse(ticket);
     }
 
@@ -255,6 +269,10 @@ public class TicketService {
         }
 
         eventPublisher.publishTicketAssigned(ticket);
+
+        // Re-index and evict cache
+        ticketIndexService.index(ticket);
+        ticketCacheService.evictTicket(ticket.getId().toString(), ticket.getTicketNumber());
 
         return mapToResponse(ticket);
     }
@@ -302,6 +320,9 @@ public class TicketService {
 
         eventPublisher.publishTicketEscalated(ticket);
 
+        ticketIndexService.index(ticket);
+        ticketCacheService.evictTicket(ticket.getId().toString(), ticket.getTicketNumber());
+
         return mapToResponse(ticket);
     }
 
@@ -322,6 +343,9 @@ public class TicketService {
 
         eventPublisher.publishTicketResolved(ticket);
         superOpsSyncService.pushStatusUpdate(ticket);
+
+        ticketIndexService.index(ticket);
+        ticketCacheService.evictTicket(ticket.getId().toString(), ticket.getTicketNumber());
 
         return mapToResponse(ticket);
     }
@@ -369,6 +393,9 @@ public class TicketService {
         eventPublisher.publishTicketClosed(ticket);
         superOpsSyncService.pushStatusUpdate(ticket);
 
+        ticketIndexService.index(ticket);
+        ticketCacheService.evictTicket(ticket.getId().toString(), ticket.getTicketNumber());
+
         return mapToResponse(ticket);
     }
 
@@ -386,6 +413,9 @@ public class TicketService {
 
         eventPublisher.publishTicketUpdated(ticket);
 
+        ticketIndexService.index(ticket);
+        ticketCacheService.evictTicket(ticket.getId().toString(), ticket.getTicketNumber());
+
         return mapToResponse(ticket);
     }
 
@@ -399,6 +429,11 @@ public class TicketService {
         superOpsSyncService.pushDeletion(ticket);
 
         ticketRepository.delete(ticket);
+
+        // Remove from ES index and evict cache
+        ticketIndexService.delete(ticket.getId().toString());
+        ticketCacheService.evict();
+
         log.info("Ticket {} deleted successfully", ticket.getTicketNumber());
     }
 
@@ -458,10 +493,34 @@ public class TicketService {
         return ticketRepository.findSlaBreachedTickets(pageable).map(this::mapToResponse);
     }
 
-    // SEARCH TICKETS
+    // SEARCH TICKETS (Elasticsearch with PostgreSQL fallback)
     @Transactional(readOnly = true)
     public Page<TicketResponse> searchTickets(String query, Pageable pageable) {
-        return ticketRepository.searchFullText(query, pageable).map(this::mapToResponse);
+        try {
+            String sanitized = query.trim().toLowerCase();
+            if (sanitized.isBlank()) return Page.empty(pageable);
+
+            Page<TicketDocument> esPage = ticketSearchRepository.searchByQuery(sanitized, pageable);
+            List<UUID> ids = esPage.getContent().stream()
+                    .map(doc -> UUID.fromString(doc.getId()))
+                    .toList();
+
+            if (ids.isEmpty()) return Page.empty(pageable);
+
+            Map<UUID, Ticket> ticketMap = ticketRepository.findAllById(ids).stream()
+                    .collect(Collectors.toMap(Ticket::getId, t -> t));
+
+            List<TicketResponse> ordered = ids.stream()
+                    .map(ticketMap::get)
+                    .filter(Objects::nonNull)
+                    .map(this::mapToResponse)
+                    .toList();
+
+            return new org.springframework.data.domain.PageImpl<>(ordered, pageable, esPage.getTotalElements());
+        } catch (Exception e) {
+            log.warn("[ES] Ticket search failed, falling back to DB: {}", e.getMessage());
+            return ticketRepository.searchFullText(query, pageable).map(this::mapToResponse);
+        }
     }
 
     // STATISTICS
@@ -864,9 +923,20 @@ public class TicketService {
                 .isOpen(ticket.isOpen())
                 // SuperOps
                 .superOpsClientId(ticket.getSuperOpsClientId())
+                .superOpsClientName(ticket.getSuperOpsClientName())
                 .superOpsTicketId(ticket.getSuperOpsTicketId())
                 .superOpsDisplayId(ticket.getSuperOpsDisplayId())
                 .superOpsTechnicianId(ticket.getSuperOpsTechnicianId())
+                .superOpsTechnicianName(ticket.getSuperOpsTechnicianName())
+                .superOpsTicketType(ticket.getSuperOpsTicketType())
+                .superOpsSiteName(ticket.getSuperOpsSiteName())
+                .superOpsSlaName(ticket.getSuperOpsSlaName())
+                .superOpsFirstResponseDue(ticket.getSuperOpsFirstResponseDue())
+                .superOpsFirstResponseTime(ticket.getSuperOpsFirstResponseTime())
+                .superOpsFirstResponseViolated(ticket.getSuperOpsFirstResponseViolated())
+                .superOpsResolutionDue(ticket.getSuperOpsResolutionDue())
+                .superOpsResolutionTime(ticket.getSuperOpsResolutionTime())
+                .superOpsResolutionViolated(ticket.getSuperOpsResolutionViolated())
                 .build();
     }
 
@@ -940,6 +1010,22 @@ public class TicketService {
                 .ageInHours(base.getAgeInHours())
                 .isOverdue(base.isOverdue())
                 .isOpen(base.isOpen())
+                // SuperOps
+                .superOpsClientId(base.getSuperOpsClientId())
+                .superOpsClientName(base.getSuperOpsClientName())
+                .superOpsTicketId(base.getSuperOpsTicketId())
+                .superOpsDisplayId(base.getSuperOpsDisplayId())
+                .superOpsTechnicianId(base.getSuperOpsTechnicianId())
+                .superOpsTechnicianName(base.getSuperOpsTechnicianName())
+                .superOpsTicketType(base.getSuperOpsTicketType())
+                .superOpsSiteName(base.getSuperOpsSiteName())
+                .superOpsSlaName(base.getSuperOpsSlaName())
+                .superOpsFirstResponseDue(base.getSuperOpsFirstResponseDue())
+                .superOpsFirstResponseTime(base.getSuperOpsFirstResponseTime())
+                .superOpsFirstResponseViolated(base.getSuperOpsFirstResponseViolated())
+                .superOpsResolutionDue(base.getSuperOpsResolutionDue())
+                .superOpsResolutionTime(base.getSuperOpsResolutionTime())
+                .superOpsResolutionViolated(base.getSuperOpsResolutionViolated())
                 // Detail specific
                 .comments(comments)
                 .attachments(attachments)

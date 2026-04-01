@@ -27,12 +27,13 @@ import {
   PhoneIcon,
   ArrowPathIcon,
   LinkIcon,
+  BoltIcon,
+  WrenchScrewdriverIcon,
 } from "@heroicons/react/24/outline";
 import { CheckCircleIcon as CheckCircleSolid } from "@heroicons/react/24/solid";
 import { ticketService } from "@/services/ticketService";
 import { commentService } from "@/services/commentService";
 import { slaService } from "@/services/slaService";
-import { auditService } from "@/services/auditService";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "react-toastify";
 
@@ -79,15 +80,35 @@ const PRIORITY_CFG = {
   LOW: { gradient: "from-emerald-500 to-teal-600", bg: "bg-emerald-50 dark:bg-emerald-900/30", text: "text-emerald-700 dark:text-emerald-300", bar: "bg-emerald-500", pulse: false },
 };
 
-const AUDIT_ICON_CFG = {
-  CREATED: { icon: PlusIcon, color: "from-emerald-500 to-green-600", bg: "bg-emerald-100 dark:bg-emerald-900/30" },
-  UPDATED: { icon: PencilIcon, color: "from-blue-500 to-cyan-600", bg: "bg-blue-100 dark:bg-blue-900/30" },
-  ASSIGNED: { icon: UserIcon, color: "from-purple-500 to-indigo-600", bg: "bg-purple-100 dark:bg-purple-900/30" },
-  CLOSED: { icon: CheckCircleIcon, color: "from-slate-500 to-gray-600", bg: "bg-slate-100 dark:bg-slate-800" },
-  REOPENED: { icon: ArrowUturnLeftIcon, color: "from-amber-500 to-orange-600", bg: "bg-amber-100 dark:bg-amber-900/30" },
-  COMMENTED: { icon: ChatBubbleLeftRightIcon, color: "from-pink-500 to-rose-600", bg: "bg-pink-100 dark:bg-pink-900/30" },
-  ESCALATED: { icon: FlagIcon, color: "from-red-500 to-rose-600", bg: "bg-red-100 dark:bg-red-900/30" },
+// ─── Ticket type badge ───────────────────────────────────────────────────────
+const TICKET_TYPE_CFG = {
+  INCIDENT: {
+    icon: BoltIcon,
+    bg: "bg-red-50 dark:bg-red-500/10",
+    text: "text-red-700 dark:text-red-300",
+    border: "border-red-200 dark:border-red-800",
+    label: "Incident",
+  },
+  SERVICE_REQUEST: {
+    icon: WrenchScrewdriverIcon,
+    bg: "bg-violet-50 dark:bg-violet-500/10",
+    text: "text-violet-700 dark:text-violet-300",
+    border: "border-violet-200 dark:border-violet-800",
+    label: "Service Request",
+  },
 };
+
+function TicketTypeBadge({ type }) {
+  const cfg = TICKET_TYPE_CFG[type];
+  if (!cfg) return null;
+  const Icon = cfg.icon;
+  return (
+    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold uppercase tracking-wide ${cfg.bg} ${cfg.text} ${cfg.border}`}>
+      <Icon className="h-3.5 w-3.5 shrink-0" />
+      {cfg.label}
+    </span>
+  );
+}
 
 // ─── Status display labels ────────────────────────────────────────────────────
 const STATUS_LABELS = {
@@ -194,28 +215,30 @@ export default function TicketDetailPage() {
   const [ticket, setTicket] = useState(null);
   const [comments, setComments] = useState([]);
   const [sla, setSla] = useState(null);
-  const [audits, setAudits] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState("comments");
+  const [activeTab, setActiveTab] = useState(null); // resolved after ticket loads
   const [newComment, setNewComment] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [statusChanging, setStatusChanging] = useState(false);
 
+  // SuperOps conversation data (fetched from portal via API)
+  const [soConversations, setSoConversations] = useState([]);
+  const [soNotes, setSoNotes] = useState([]);
+  const [soLoading, setSoLoading] = useState(false);
+
   const load = useCallback(async (silent = false) => {
     if (!id) return;
     if (!silent) setLoading(true);
     try {
-      const [detail, cmts, slaData, history] = await Promise.all([
+      const [detail, cmts, slaData] = await Promise.all([
         ticketService.getTicketDetail(id).catch(() => ticketService.getTicketById(id).catch(() => null)),
         commentService.getComments(id).catch(() => []),
         slaService.getSlaStatus(id).catch(() => null),
-        auditService.getTicketHistory(id).catch(() => []),
       ]);
       setTicket(detail);
       setComments(cmts || []);
       setSla(slaData);
-      setAudits(history || []);
     } catch {
       toast.error("Failed to load ticket");
     } finally {
@@ -225,11 +248,43 @@ export default function TicketDetailPage() {
 
   useEffect(() => { load(); }, [load]);
 
-  // Silent auto-refresh every 3s to pick up SuperOps sync changes
+  // Fetch SuperOps conversations + notes when the ticket is linked
+  const loadSuperOpsData = useCallback(async (soTicketId, silent = false) => {
+    if (!soTicketId) return;
+    if (!silent) setSoLoading(true);
+    try {
+      const [convos, notes] = await Promise.all([
+        ticketService.getSuperOpsConversations(soTicketId).catch(() => []),
+        ticketService.getSuperOpsNotes(soTicketId).catch(() => []),
+      ]);
+      setSoConversations(convos);
+      setSoNotes(notes);
+    } catch {
+      // silent fail — SuperOps data is supplementary
+    } finally {
+      setSoLoading(false);
+    }
+  }, []);
+
+  // Load SuperOps data once we have the ticket and it's linked
+  useEffect(() => {
+    if (ticket?.superOpsTicketId) {
+      loadSuperOpsData(ticket.superOpsTicketId);
+    }
+  }, [ticket?.superOpsTicketId, loadSuperOpsData]);
+
+  // Set default tab once ticket loads
+  useEffect(() => {
+    if (ticket) {
+      setActiveTab(prev => prev === null ? "so-content" : prev);
+    }
+  }, [!!ticket]);
+
+  // Silent auto-refresh every 30s to pick up sync changes
   useEffect(() => {
     const interval = setInterval(() => {
-      load(true); // silent=true: no loading spinner during background refresh
-    }, 3000);
+      load(true);
+    }, 30000);
     return () => clearInterval(interval);
   }, [load]);
 
@@ -310,9 +365,25 @@ export default function TicketDetailPage() {
   const priorityCfg = PRIORITY_CFG[ticket.priority] || PRIORITY_CFG.MEDIUM;
   const isClosed = ["CLOSED", "CANCELLED", "RESOLVED", "RESOLVED_NO_USER_RESPONSE"].includes(ticket.status);
 
+  // ── Derived SuperOps data per tab ─────────────────────────────────────────
+  const soContent = soConversations.filter(c =>
+    c.type === "DESCRIPTION" || c.type === "REQ_REPLY" || c.type === "TECH_REPLY"
+  );
+  const soSideConvos = soConversations.filter(c =>
+    c.type === "REQ_REPLY" || c.type === "TECH_REPLY"
+  );
+  const soUpdates = soConversations.filter(c =>
+    c.type === "REQ_NOTIFICATION" || c.type === "TECH_NOTIFICATION"
+  );
+
+  const hasSuperOps = !!ticket.superOpsTicketId;
+
   const TABS = [
-    { id: "comments", label: "Comments", icon: ChatBubbleLeftRightIcon, count: comments.length },
-    { id: "activity", label: "Activity", icon: ClipboardDocumentListIcon, count: audits.length },
+    { id: "so-content",  label: "Content",        icon: DocumentTextIcon,          count: soContent.length },
+    { id: "so-convos",   label: "Conversations",   icon: ChatBubbleLeftRightIcon,   count: soSideConvos.length },
+    { id: "so-notes",    label: "Notes",            icon: ClipboardDocumentListIcon, count: soNotes.length },
+    { id: "so-updates",  label: "Updates",          icon: ArrowPathIcon,             count: soUpdates.length },
+    { id: "comments",    label: "Comments",         icon: ChatBubbleLeftRightIcon,   count: comments.length },
   ];
 
   return (
@@ -328,56 +399,41 @@ export default function TicketDetailPage() {
       </button>
 
       {/* ── Hero header ──────────────────────────────────────────────────── */}
-      <div className="bg-white dark:bg-gray-800/60 rounded-2xl border border-gray-200 dark:border-gray-700/60 shadow-sm mb-5 overflow-hidden">
-        {/* priority color bar */}
+      <div className="bg-white dark:bg-gray-900/80 rounded-2xl border border-gray-200 dark:border-gray-700/60 shadow-sm mb-5 overflow-hidden">
         <div className={`h-1 bg-gradient-to-r ${priorityCfg.gradient}`} />
-        <div className="p-6">
+        <div className="p-5 lg:p-6">
+
+          {/* Top row: badges + subject + actions */}
           <div className="flex flex-col lg:flex-row lg:items-start gap-4">
-            {/* ticket number + subject */}
             <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2 mb-2">
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-50 dark:bg-sky-900/30 border border-sky-200 dark:border-sky-700/50 text-xs font-bold text-sky-700 dark:text-sky-300">
-                  <HashtagIcon className="w-3 h-3" />
-                  {ticket.ticketNumber}
+              <div className="flex items-center gap-2 mb-2 flex-wrap">
+                <TicketTypeBadge type={ticket.superOpsTicketType} />
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 dark:bg-sky-900/30 border border-sky-200 dark:border-sky-700/50 text-[11px] font-bold text-sky-700 dark:text-sky-300 font-mono">
+                  #{ticket.superOpsDisplayId || ticket.ticketNumber}
                 </span>
-                <span className="text-xs text-gray-400 dark:text-gray-500">{ticket.source?.replace(/_/g, " ")}</span>
-              </div>
-              <h1 className="text-xl font-bold text-gray-900 dark:text-white leading-tight mb-3">
-                {ticket.subject}
-              </h1>
-              <div className="flex flex-wrap gap-2">
                 <StatusBadge status={ticket.status} statusDisplayName={ticket.statusDisplayName} />
                 <PriorityBadge priority={ticket.priority} />
-                {ticket.category && (
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gray-100 dark:bg-gray-700 text-xs font-medium text-gray-600 dark:text-gray-300">
-                    <FolderIcon className="w-3 h-3" />
-                    {ticket.category?.replace(/_/g, " ")}
-                  </span>
-                )}
-                {ticket.tags?.map(tag => (
-                  <span key={tag} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-900/20 text-xs text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800">
-                    <TagIcon className="w-3 h-3" />{tag}
-                  </span>
-                ))}
               </div>
+              <h1 className="text-lg lg:text-xl font-bold text-gray-900 dark:text-white leading-tight">
+                {ticket.subject}
+              </h1>
             </div>
 
-            {/* actions */}
-            <div className="flex flex-wrap gap-2 lg:flex-col lg:items-end">
+            {/* Modern action buttons */}
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => navigate(`/dashboard/tickets/${id}/edit`)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold border border-gray-200 dark:border-gray-600 text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all shadow-sm"
               >
-                <PencilIcon className="w-4 h-4" />Edit
+                <PencilIcon className="w-3.5 h-3.5" />Edit
               </button>
               {!isClosed && ticket.status !== "RESOLVED" && (
                 <button
                   disabled={actionLoading}
                   onClick={() => handleStatusAction("resolve")}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold transition-colors disabled:opacity-50"
-                  style={{ background: "linear-gradient(135deg,#059669,#047857)", color: "#ffffff", boxShadow: "0 2px 8px rgba(5,150,105,0.4)" }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 shadow-sm shadow-emerald-600/30 transition-all disabled:opacity-50"
                 >
-                  {actionLoading ? <Spinner className="w-4 h-4" style={{ color: "#ffffff" }} /> : <CheckCircleSolid className="w-4 h-4" />}
+                  {actionLoading ? <Spinner className="w-3.5 h-3.5" /> : <CheckCircleSolid className="w-3.5 h-3.5" />}
                   Resolve
                 </button>
               )}
@@ -385,10 +441,9 @@ export default function TicketDetailPage() {
                 <button
                   disabled={actionLoading}
                   onClick={() => handleStatusAction("close")}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold transition-colors disabled:opacity-50"
-                  style={{ background: "linear-gradient(135deg,#475569,#334155)", color: "#ffffff", boxShadow: "0 2px 8px rgba(71,85,105,0.4)" }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-slate-600 hover:bg-slate-700 shadow-sm shadow-slate-600/30 transition-all disabled:opacity-50"
                 >
-                  {actionLoading ? <Spinner className="w-4 h-4" style={{ color: "#ffffff" }} /> : <XMarkIcon className="w-4 h-4" />}
+                  {actionLoading ? <Spinner className="w-3.5 h-3.5" /> : <XMarkIcon className="w-3.5 h-3.5" />}
                   Close
                 </button>
               )}
@@ -396,15 +451,81 @@ export default function TicketDetailPage() {
                 <button
                   disabled={actionLoading}
                   onClick={() => handleStatusAction("reopen")}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold transition-colors disabled:opacity-50"
-                  style={{ background: "linear-gradient(135deg,#d97706,#b45309)", color: "#ffffff", boxShadow: "0 2px 8px rgba(217,119,6,0.4)" }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-amber-600 hover:bg-amber-700 shadow-sm shadow-amber-600/30 transition-all disabled:opacity-50"
                 >
-                  {actionLoading ? <Spinner className="w-4 h-4" style={{ color: "#ffffff" }} /> : <ArrowUturnLeftIcon className="w-4 h-4" />}
+                  {actionLoading ? <Spinner className="w-3.5 h-3.5" /> : <ArrowUturnLeftIcon className="w-3.5 h-3.5" />}
                   Reopen
                 </button>
               )}
             </div>
           </div>
+
+          {/* Info strip — Requester | Technician | Company | Location | Created */}
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5 mt-5 pt-4 border-t border-gray-100 dark:border-gray-700/50">
+            {/* Requester */}
+            <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-gray-50/80 dark:bg-gray-800/60">
+              <Avatar
+                src={`https://ui-avatars.com/api/?name=${encodeURIComponent(ticket.requesterName || "User")}&background=6366f1&color=fff&size=32&bold=true`}
+                size="xs"
+                className="border-2 border-white dark:border-gray-700 shadow-sm shrink-0"
+              />
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 leading-none mb-0.5">Requester</p>
+                <p className="text-xs font-semibold text-gray-800 dark:text-gray-200 truncate">{ticket.requesterName || "Unknown"}</p>
+              </div>
+            </div>
+
+            {/* Technician */}
+            <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-gray-50/80 dark:bg-gray-800/60">
+              <Avatar
+                src={`https://ui-avatars.com/api/?name=${encodeURIComponent(ticket.superOpsTechnicianName || ticket.assigneeName || "T")}&background=059669&color=fff&size=32&bold=true`}
+                size="xs"
+                className="border-2 border-white dark:border-gray-700 shadow-sm shrink-0"
+              />
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 leading-none mb-0.5">Technician</p>
+                <p className="text-xs font-semibold text-gray-800 dark:text-gray-200 truncate">{ticket.superOpsTechnicianName || ticket.assigneeName || "—"}</p>
+              </div>
+            </div>
+
+            {/* Company */}
+            <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-gray-50/80 dark:bg-gray-800/60">
+              <div className="w-7 h-7 rounded-lg bg-indigo-100 dark:bg-indigo-900/40 flex items-center justify-center shrink-0">
+                <BuildingOfficeIcon className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 leading-none mb-0.5">Company</p>
+                <p className="text-xs font-semibold text-gray-800 dark:text-gray-200 truncate">
+                  {ticket.superOpsClientName || ticket.superOpsClientId || "—"}
+                </p>
+              </div>
+            </div>
+
+            {/* Location */}
+            <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-gray-50/80 dark:bg-gray-800/60">
+              <div className="w-7 h-7 rounded-lg bg-emerald-100 dark:bg-emerald-900/40 flex items-center justify-center shrink-0">
+                <MapPinIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 leading-none mb-0.5">Location</p>
+                <p className="text-xs font-semibold text-gray-800 dark:text-gray-200 truncate">
+                  {ticket.superOpsSiteName || ticket.requesterLocation || "—"}
+                </p>
+              </div>
+            </div>
+
+            {/* Created */}
+            <div className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-gray-50/80 dark:bg-gray-800/60">
+              <div className="w-7 h-7 rounded-lg bg-sky-100 dark:bg-sky-900/40 flex items-center justify-center shrink-0">
+                <CalendarIcon className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500 leading-none mb-0.5">Created</p>
+                <p className="text-xs font-semibold text-gray-800 dark:text-gray-200 whitespace-nowrap">{formatDate(ticket.createdAt)}</p>
+              </div>
+            </div>
+          </div>
+
         </div>
       </div>
 
@@ -414,44 +535,229 @@ export default function TicketDetailPage() {
         {/* ── Left: description + tabs ──────────────────────────────────── */}
         <div className="lg:col-span-2 space-y-5">
 
-          {/* Description */}
-          <div className="bg-white dark:bg-gray-800/60 rounded-2xl border border-gray-200 dark:border-gray-700/60 shadow-sm p-5">
-            <div className="flex items-center gap-2 mb-3">
-              <DocumentTextIcon className="w-4 h-4 text-gray-500 dark:text-gray-400" />
-              <h2 className="text-sm font-semibold text-gray-700 dark:text-gray-300">Description</h2>
-            </div>
-            <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-wrap">
-              {ticket.description || <span className="text-gray-400 italic">No description provided.</span>}
-            </p>
-          </div>
-
           {/* Tabs */}
           <div className="bg-white dark:bg-gray-800/60 rounded-2xl border border-gray-200 dark:border-gray-700/60 shadow-sm overflow-hidden">
-            {/* Tab header */}
-            <div className="flex border-b border-gray-200 dark:border-gray-700/60">
-              {TABS.map(tab => {
-                const Icon = tab.icon;
-                const active = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-2 px-5 py-3.5 text-sm font-medium border-b-2 transition-colors ${active
-                      ? "border-sky-500 text-sky-600 dark:text-sky-400"
-                      : "border-transparent text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
-                      }`}
-                  >
-                    <Icon className="w-4 h-4" />
-                    {tab.label}
-                    {tab.count > 0 && (
-                      <span className={`text-xs px-1.5 py-0.5 rounded-full font-bold ${active ? "bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300" : "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400"}`}>
-                        {tab.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+            {/* Tab header — pill style */}
+            <div className="px-4 pt-4 pb-3 border-b border-gray-200 dark:border-gray-700/60">
+              <div className="flex gap-1 bg-gray-100 dark:bg-gray-800 rounded-xl p-1 overflow-x-auto">
+                {TABS.map(tab => {
+                  const Icon = tab.icon;
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${active
+                        ? "bg-white dark:bg-gray-700 text-gray-900 dark:text-white shadow-sm ring-1 ring-gray-900/5 dark:ring-gray-600"
+                        : "text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200"
+                        }`}
+                    >
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      {tab.label}
+                      {tab.count > 0 && (
+                        <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${active ? "bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300" : "bg-gray-200 dark:bg-gray-600 text-gray-500 dark:text-gray-400"}`}>
+                          {tab.count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+
+            {/* ── Content tab (Description + Requester/Tech replies from SuperOps) ── */}
+            {activeTab === "so-content" && (
+              <div className="p-5">
+                {!hasSuperOps ? (
+                  <div className="text-center py-10">
+                    <DocumentTextIcon className="w-10 h-10 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
+                    <p className="text-sm text-gray-500 dark:text-gray-400">This ticket is not linked to SuperOps.</p>
+                    {ticket.description && (
+                      <div className="mt-4 text-left max-w-2xl mx-auto bg-gray-50 dark:bg-gray-700/50 rounded-xl p-4">
+                        <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-wrap">{ticket.description}</p>
+                      </div>
+                    )}
+                  </div>
+                ) : soLoading ? (
+                  <div className="flex justify-center py-10"><Spinner className="w-6 h-6 text-sky-500" /></div>
+                ) : soContent.length === 0 ? (
+                  <div className="text-center py-10">
+                    <DocumentTextIcon className="w-10 h-10 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
+                    <p className="text-sm text-gray-500 dark:text-gray-400">No content from SuperOps yet.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {soContent.map((c, i) => {
+                      const isDescription = c.type === "DESCRIPTION";
+                      const isTech = c.type === "TECH_REPLY";
+                      return (
+                        <div key={c.conversationId || i} className="flex items-start gap-3">
+                          <Avatar
+                            src={`https://ui-avatars.com/api/?name=${encodeURIComponent(c.userName || "U")}&background=${isTech ? "059669" : isDescription ? "6366f1" : "0ea5e9"}&color=fff&size=32`}
+                            size="sm"
+                            className="border-2 border-white dark:border-gray-700 shadow-sm flex-shrink-0 mt-0.5"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className={`rounded-2xl rounded-tl-sm px-4 py-3 ${isDescription ? "bg-indigo-50 dark:bg-indigo-900/20 border border-indigo-200 dark:border-indigo-800" : isTech ? "bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800" : "bg-sky-50 dark:bg-sky-900/20 border border-sky-200 dark:border-sky-800"}`}>
+                              <div className="flex items-center gap-2 mb-1.5">
+                                <span className="text-xs font-semibold text-gray-800 dark:text-gray-200">{c.userName || c.userEmail || "Unknown"}</span>
+                                <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${isDescription ? "bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300" : isTech ? "bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300" : "bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300"}`}>
+                                  {isDescription ? "Description" : isTech ? "Technician" : "Requester"}
+                                </span>
+                                <span className="text-xs text-gray-400 dark:text-gray-500">{timeAgo(c.time)}</span>
+                              </div>
+                              <div className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-wrap" dangerouslySetInnerHTML={{ __html: c.content }} />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ── Conversations tab (Requester <-> Technician replies from SuperOps) ── */}
+            {activeTab === "so-convos" && (
+              <div className="p-5">
+                {!hasSuperOps ? (
+                  <div className="text-center py-10">
+                    <ChatBubbleLeftRightIcon className="w-10 h-10 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
+                    <p className="text-sm text-gray-500 dark:text-gray-400">This ticket is not linked to SuperOps.</p>
+                  </div>
+                ) : soLoading ? (
+                  <div className="flex justify-center py-10"><Spinner className="w-6 h-6 text-sky-500" /></div>
+                ) : soSideConvos.length === 0 ? (
+                  <div className="text-center py-10">
+                    <ChatBubbleLeftRightIcon className="w-10 h-10 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
+                    <p className="text-sm text-gray-500 dark:text-gray-400">No conversations yet.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {soSideConvos.map((c, i) => {
+                      const isTech = c.type === "TECH_REPLY";
+                      return (
+                        <div key={c.conversationId || i} className={`flex items-start gap-3 ${isTech ? "" : "flex-row-reverse"}`}>
+                          <Avatar
+                            src={`https://ui-avatars.com/api/?name=${encodeURIComponent(c.userName || "U")}&background=${isTech ? "059669" : "0ea5e9"}&color=fff&size=32`}
+                            size="sm"
+                            className="border-2 border-white dark:border-gray-700 shadow-sm flex-shrink-0 mt-0.5"
+                          />
+                          <div className={`max-w-[75%] min-w-0`}>
+                            <div className={`rounded-2xl px-4 py-3 ${isTech ? "rounded-tl-sm bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800" : "rounded-tr-sm bg-sky-50 dark:bg-sky-900/20 border border-sky-200 dark:border-sky-800"}`}>
+                              <div className="flex items-center gap-2 mb-1.5">
+                                <span className="text-xs font-semibold text-gray-800 dark:text-gray-200">{c.userName || c.userEmail || "Unknown"}</span>
+                                <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${isTech ? "bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300" : "bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300"}`}>
+                                  {isTech ? "Technician" : "Requester"}
+                                </span>
+                                <span className="text-xs text-gray-400 dark:text-gray-500">{timeAgo(c.time)}</span>
+                              </div>
+                              <div className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-wrap" dangerouslySetInnerHTML={{ __html: c.content }} />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ── Notes tab (Public + Private from SuperOps) ── */}
+            {activeTab === "so-notes" && (
+              <div className="p-5">
+                {!hasSuperOps ? (
+                  <div className="text-center py-10">
+                    <ClipboardDocumentListIcon className="w-10 h-10 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
+                    <p className="text-sm text-gray-500 dark:text-gray-400">This ticket is not linked to SuperOps.</p>
+                  </div>
+                ) : soLoading ? (
+                  <div className="flex justify-center py-10"><Spinner className="w-6 h-6 text-sky-500" /></div>
+                ) : soNotes.length === 0 ? (
+                  <div className="text-center py-10">
+                    <ClipboardDocumentListIcon className="w-10 h-10 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
+                    <p className="text-sm text-gray-500 dark:text-gray-400">No notes yet.</p>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {soNotes.map((n, i) => {
+                      const isPrivate = n.privacyType === "PRIVATE";
+                      return (
+                        <div key={n.noteId || i} className="flex items-start gap-3">
+                          <Avatar
+                            src={`https://ui-avatars.com/api/?name=${encodeURIComponent(n.userName || "U")}&background=${isPrivate ? "d97706" : "8b5cf6"}&color=fff&size=32`}
+                            size="sm"
+                            className="border-2 border-white dark:border-gray-700 shadow-sm flex-shrink-0 mt-0.5"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className={`rounded-2xl rounded-tl-sm px-4 py-3 ${isPrivate ? "bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800" : "bg-violet-50 dark:bg-violet-900/20 border border-violet-200 dark:border-violet-800"}`}>
+                              <div className="flex items-center gap-2 mb-1.5">
+                                <span className="text-xs font-semibold text-gray-800 dark:text-gray-200">{n.userName || n.userEmail || "Unknown"}</span>
+                                <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${isPrivate ? "bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-700" : "bg-violet-100 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300"}`}>
+                                  {isPrivate ? "Private" : "Public"}
+                                </span>
+                                <span className="text-xs text-gray-400 dark:text-gray-500">{timeAgo(n.time)}</span>
+                              </div>
+                              <div className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed whitespace-pre-wrap" dangerouslySetInnerHTML={{ __html: n.content }} />
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ── Updates tab (Notifications from SuperOps) ── */}
+            {activeTab === "so-updates" && (
+              <div className="p-5">
+                {!hasSuperOps ? (
+                  <div className="text-center py-10">
+                    <ArrowPathIcon className="w-10 h-10 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
+                    <p className="text-sm text-gray-500 dark:text-gray-400">This ticket is not linked to SuperOps.</p>
+                  </div>
+                ) : soLoading ? (
+                  <div className="flex justify-center py-10"><Spinner className="w-6 h-6 text-sky-500" /></div>
+                ) : soUpdates.length === 0 ? (
+                  <div className="text-center py-10">
+                    <ArrowPathIcon className="w-10 h-10 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
+                    <p className="text-sm text-gray-500 dark:text-gray-400">No updates yet.</p>
+                  </div>
+                ) : (
+                  <div className="relative">
+                    {/* vertical timeline line */}
+                    <div className="absolute left-5 top-2 bottom-2 w-px bg-gradient-to-b from-transparent via-gray-200 dark:via-gray-700 to-transparent" />
+                    <div className="space-y-4">
+                      {soUpdates.map((u, i) => {
+                        const isReq = u.type === "REQ_NOTIFICATION";
+                        return (
+                          <div key={u.conversationId || i} className="flex gap-4 relative">
+                            <div className={`relative z-10 flex-shrink-0 w-10 h-10 rounded-xl flex items-center justify-center ${isReq ? "bg-sky-100 dark:bg-sky-900/30" : "bg-teal-100 dark:bg-teal-900/30"}`}>
+                              <div className={`p-1.5 rounded-lg bg-gradient-to-br ${isReq ? "from-sky-500 to-blue-600" : "from-teal-500 to-emerald-600"}`}>
+                                <ArrowPathIcon className="w-3.5 h-3.5 text-white" />
+                              </div>
+                            </div>
+                            <div className="flex-1 bg-gray-50 dark:bg-gray-700/50 rounded-2xl rounded-tl-sm px-4 py-3 min-w-0">
+                              <div className="flex items-start justify-between gap-2 flex-wrap">
+                                <div className="flex items-center gap-2">
+                                  <span className="text-xs font-semibold text-gray-800 dark:text-gray-200">{u.userName || u.userEmail || "System"}</span>
+                                  <span className={`text-xs px-1.5 py-0.5 rounded-full font-medium ${isReq ? "bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300" : "bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300"}`}>
+                                    {isReq ? "Requester Notification" : "Tech Notification"}
+                                  </span>
+                                </div>
+                                <span className="text-xs text-gray-400 dark:text-gray-500 whitespace-nowrap">{timeAgo(u.time)}</span>
+                              </div>
+                              <div className="text-sm text-gray-600 dark:text-gray-400 mt-1.5 leading-relaxed whitespace-pre-wrap" dangerouslySetInnerHTML={{ __html: u.content }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Comments tab */}
             {activeTab === "comments" && (
@@ -529,80 +835,11 @@ export default function TicketDetailPage() {
               </div>
             )}
 
-            {/* Activity tab */}
-            {activeTab === "activity" && (
-              <div className="p-5">
-                {audits.length === 0 ? (
-                  <div className="text-center py-10">
-                    <ClipboardDocumentListIcon className="w-10 h-10 text-gray-300 dark:text-gray-600 mx-auto mb-2" />
-                    <p className="text-sm text-gray-500 dark:text-gray-400">No activity recorded yet.</p>
-                  </div>
-                ) : (
-                  <div className="relative">
-                    {/* vertical line */}
-                    <div className="absolute left-5 top-2 bottom-2 w-px bg-gradient-to-b from-transparent via-gray-200 dark:via-gray-700 to-transparent" />
-                    <div className="space-y-5">
-                      {audits.map((a, i) => {
-                        const key = a.action?.split("_")[0];
-                        const cfg = AUDIT_ICON_CFG[key] || AUDIT_ICON_CFG.UPDATED;
-                        const Icon = cfg.icon;
-                        return (
-                          <div key={a.id || i} className="flex gap-4 relative">
-                            <div className={`relative z-10 flex-shrink-0 w-10 h-10 rounded-xl ${cfg.bg} flex items-center justify-center`}>
-                              <div className={`p-1.5 rounded-lg bg-gradient-to-br ${cfg.color}`}>
-                                <Icon className="w-3.5 h-3.5 text-white" />
-                              </div>
-                            </div>
-                            <div className="flex-1 bg-gray-50 dark:bg-gray-700/50 rounded-2xl rounded-tl-sm px-4 py-3 min-w-0">
-                              <div className="flex items-start justify-between gap-2 flex-wrap">
-                                <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">{a.action?.replace(/_/g, " ")}</span>
-                                <span className="text-xs text-gray-400 dark:text-gray-500 whitespace-nowrap">{timeAgo(a.timestamp)}</span>
-                              </div>
-                              {a.description && <p className="text-xs text-gray-600 dark:text-gray-400 mt-1 leading-relaxed">{a.description}</p>}
-                              <div className="flex items-center gap-2 mt-2">
-                                <Avatar src={`https://ui-avatars.com/api/?name=${encodeURIComponent(a.userName || "U")}&background=random&size=20`} size="xs" className="border border-white dark:border-gray-600" />
-                                <span className="text-xs text-gray-500 dark:text-gray-400">{a.userName || "System"}</span>
-                              </div>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
           </div>
         </div>
 
         {/* ── Right: sidebar ────────────────────────────────────────────── */}
         <div className="space-y-5">
-
-          {/* Requester */}
-          <div className="bg-white dark:bg-gray-800/60 rounded-2xl border border-gray-200 dark:border-gray-700/60 shadow-sm p-5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-3">Requester</h2>
-            <div className="flex items-center gap-3 mb-3">
-              <Avatar
-                src={`https://ui-avatars.com/api/?name=${encodeURIComponent(ticket.requesterName || "User")}&background=0ea5e9&color=fff&size=48`}
-                size="md"
-                className="border-2 border-white dark:border-gray-700 shadow-md"
-              />
-              <div>
-                <p className="text-sm font-semibold text-gray-900 dark:text-white">{ticket.requesterName || "Unknown"}</p>
-                {ticket.requesterEmail && <p className="text-xs text-gray-500 dark:text-gray-400">{ticket.requesterEmail}</p>}
-              </div>
-            </div>
-            {ticket.requesterPhone && (
-              <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                <PhoneIcon className="w-3.5 h-3.5" />{ticket.requesterPhone}
-              </div>
-            )}
-            {ticket.requesterLocation && (
-              <div className="flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400 mt-1">
-                <MapPinIcon className="w-3.5 h-3.5" />{ticket.requesterLocation}
-              </div>
-            )}
-          </div>
 
           {/* Status quick-change */}
           <div className="bg-white dark:bg-gray-800/60 rounded-2xl border border-gray-200 dark:border-gray-700/60 shadow-sm p-5">
@@ -657,73 +894,76 @@ export default function TicketDetailPage() {
           {/* Metadata */}
           <div className="bg-white dark:bg-gray-800/60 rounded-2xl border border-gray-200 dark:border-gray-700/60 shadow-sm p-5">
             <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400 mb-1">Details</h2>
-            <MetaRow icon={CalendarIcon} label="Created">{formatDate(ticket.createdAt)}</MetaRow>
             <MetaRow icon={ClockIcon} label="Updated">{formatDate(ticket.updatedAt)}</MetaRow>
             {ticket.resolvedAt && <MetaRow icon={CheckCircleIcon} label="Resolved">{formatDate(ticket.resolvedAt)}</MetaRow>}
             {ticket.closedAt && <MetaRow icon={XMarkIcon} label="Closed">{formatDate(ticket.closedAt)}</MetaRow>}
-            <MetaRow icon={FolderIcon} label="Category">{ticket.category?.replace(/_/g, " ")}</MetaRow>
             {ticket.subcategory && <MetaRow icon={FolderIcon} label="Subcategory">{ticket.subcategory}</MetaRow>}
-            <MetaRow icon={GlobeAltIcon} label="Source">{ticket.source?.replace(/_/g, " ")}</MetaRow>
             {ticket.assignedTo && <MetaRow icon={UserIcon} label="Assigned To">{ticket.assignedTo}</MetaRow>}
             {ticket.requesterDepartment && <MetaRow icon={BuildingOfficeIcon} label="Department">{ticket.requesterDepartment}</MetaRow>}
           </div>
 
-          {/* SuperOps sync panel */}
-          <div className="bg-white dark:bg-gray-800/60 rounded-2xl border border-gray-200 dark:border-gray-700/60 shadow-sm p-5">
-            <div className="flex items-center gap-2 mb-3">
-              <ArrowPathIcon className="w-4 h-4 text-gray-500 dark:text-gray-400" />
-              <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">SuperOps Sync</h2>
-            </div>
-            {ticket.superOpsTicketId ? (
-              <div className="space-y-2">
-                <div className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
-                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">Linked</span>
-                </div>
-                {ticket.superOpsDisplayId && (
-                  <div className="flex items-center justify-between py-2 px-3 rounded-lg bg-sky-50 dark:bg-sky-900/20 border border-sky-200 dark:border-sky-800">
-                    <div>
-                      <p className="text-xs text-sky-500 dark:text-sky-400 mb-0.5">SuperOps ID</p>
-                      <p className="text-sm font-bold text-sky-700 dark:text-sky-300">{ticket.superOpsDisplayId}</p>
-                    </div>
-                    <a
-                      href={`https://veganextin.superops.ai/tickets/${ticket.superOpsTicketId}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-1 text-xs text-sky-600 dark:text-sky-400 hover:text-sky-800 dark:hover:text-sky-200 transition-colors"
-                    >
-                      <LinkIcon className="w-3.5 h-3.5" />
-                      Open
-                    </a>
-                  </div>
-                )}
-                <p className="text-xs text-gray-400 dark:text-gray-500">Auto-syncs every 1 min</p>
-              </div>
-            ) : (
-              <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-gray-400 flex-shrink-0" />
-                <span className="text-xs text-gray-500 dark:text-gray-400">Not linked to SuperOps</span>
-              </div>
-            )}
-          </div>
-
-          {/* SLA */}
-          {sla && (
+          {/* SLA — from SuperOps */}
+          {(ticket.superOpsSlaName || ticket.superOpsFirstResponseViolated != null || sla) && (
             <div className="bg-white dark:bg-gray-800/60 rounded-2xl border border-gray-200 dark:border-gray-700/60 shadow-sm p-5">
-              <div className="flex items-center gap-2 mb-3">
-                <ShieldExclamationIcon className="w-4 h-4 text-gray-500 dark:text-gray-400" />
-                <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">SLA Status</h2>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <ShieldExclamationIcon className="w-4 h-4 text-gray-500 dark:text-gray-400" />
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">SLA Status</h2>
+                </div>
+                {ticket.superOpsSlaName && (
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-100 dark:bg-sky-900/40 text-sky-700 dark:text-sky-300">{ticket.superOpsSlaName}</span>
+                )}
               </div>
-              <SLABar
-                label="Response SLA"
-                breached={ticket.slaResponseBreached || sla?.responseBreached}
-                pct={sla?.responsePercentage}
-              />
-              <SLABar
-                label="Resolution SLA"
-                breached={ticket.slaResolutionBreached || sla?.resolutionBreached}
-                pct={sla?.resolutionPercentage}
-              />
+
+              {/* Response SLA */}
+              <div className="mb-3">
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-xs text-gray-600 dark:text-gray-400">Response SLA</span>
+                  {ticket.superOpsFirstResponseViolated != null ? (
+                    ticket.superOpsFirstResponseViolated
+                      ? <span className="text-xs font-semibold text-red-600 dark:text-red-400">Breached</span>
+                      : <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">On Track</span>
+                  ) : sla ? (
+                    sla.responseBreached
+                      ? <span className="text-xs font-semibold text-red-600 dark:text-red-400">Breached</span>
+                      : <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">On Track</span>
+                  ) : null}
+                </div>
+                {ticket.superOpsFirstResponseDue && (
+                  <p className="text-[10px] text-gray-400 dark:text-gray-500">Due: {formatDate(ticket.superOpsFirstResponseDue)}</p>
+                )}
+                {ticket.superOpsFirstResponseTime && (
+                  <p className="text-[10px] text-gray-400 dark:text-gray-500">Responded: {formatDate(ticket.superOpsFirstResponseTime)}</p>
+                )}
+                <div className="h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden mt-1">
+                  <div className={`h-full rounded-full transition-all duration-500 ${ticket.superOpsFirstResponseViolated ? "bg-red-500" : "bg-emerald-500"}`} style={{ width: ticket.superOpsFirstResponseViolated ? "100%" : ticket.superOpsFirstResponseTime ? "100%" : "40%" }} />
+                </div>
+              </div>
+
+              {/* Resolution SLA */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-xs text-gray-600 dark:text-gray-400">Resolution SLA</span>
+                  {ticket.superOpsResolutionViolated != null ? (
+                    ticket.superOpsResolutionViolated
+                      ? <span className="text-xs font-semibold text-red-600 dark:text-red-400">Breached</span>
+                      : <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">On Track</span>
+                  ) : sla ? (
+                    sla.resolutionBreached
+                      ? <span className="text-xs font-semibold text-red-600 dark:text-red-400">Breached</span>
+                      : <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">On Track</span>
+                  ) : null}
+                </div>
+                {ticket.superOpsResolutionDue && (
+                  <p className="text-[10px] text-gray-400 dark:text-gray-500">Due: {formatDate(ticket.superOpsResolutionDue)}</p>
+                )}
+                {ticket.superOpsResolutionTime && (
+                  <p className="text-[10px] text-gray-400 dark:text-gray-500">Resolved: {formatDate(ticket.superOpsResolutionTime)}</p>
+                )}
+                <div className="h-1.5 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden mt-1">
+                  <div className={`h-full rounded-full transition-all duration-500 ${ticket.superOpsResolutionViolated ? "bg-red-500" : "bg-emerald-500"}`} style={{ width: ticket.superOpsResolutionViolated ? "100%" : ticket.superOpsResolutionTime ? "100%" : "40%" }} />
+                </div>
+              </div>
             </div>
           )}
 

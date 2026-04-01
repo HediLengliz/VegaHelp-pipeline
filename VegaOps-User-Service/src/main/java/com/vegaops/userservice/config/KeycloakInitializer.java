@@ -123,7 +123,7 @@ public class KeycloakInitializer {
             // Set password
             CredentialRepresentation credential = new CredentialRepresentation();
             credential.setType(CredentialRepresentation.PASSWORD);
-            credential.setValue("vegaOPS@159");
+            credential.setValue(System.getenv().getOrDefault("KEYCLOAK_DEFAULT_PASSWORD", "changeme"));
             credential.setTemporary(false);
             user.setCredentials(Collections.singletonList(credential));
 

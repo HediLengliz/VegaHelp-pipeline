@@ -1,66 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { AuthLeftPanel } from '../../components/AuthLeftPanel';
 import { EyeIcon, EyeSlashIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
-import { useGoogleLogin } from '@react-oauth/google';
-import { useMsal } from '@azure/msal-react';
 import { loginRequest } from "../../config/msalConfig";
 import { toast } from 'react-hot-toast';
+import { useMsalSafe } from '../../hooks/useMsalSafe';
+import { useCapsLock } from '../../hooks/useCapsLock';
+import { COUNTRY_CODES } from '../../data/countryCodes';
+import { MICROSOFT_LOGO_URL } from '../../data/constants';
 import '../../styles/SignupModern.css';
 
-// Safe MSAL hook — useMsal() throws if MsalProvider isn't in the tree
-const useMsalSafe = () => {
-  try {
-    return useMsal();
-  } catch {
-    return { instance: null, accounts: [] };
-  }
-};
-
-const countryCodes = [
-  { code: '+216', country: 'Tunisia', flag: '🇹🇳' },
-  { code: '+1', country: 'United States', flag: '🇺🇸' },
-  { code: '+44', country: 'United Kingdom', flag: '🇬🇧' },
-  { code: '+33', country: 'France', flag: '🇫🇷' },
-  { code: '+49', country: 'Germany', flag: '🇩🇪' },
-  { code: '+39', country: 'Italy', flag: '🇮🇹' },
-  { code: '+34', country: 'Spain', flag: '🇪🇸' },
-  { code: '+31', country: 'Netherlands', flag: '🇳🇱' },
-  { code: '+32', country: 'Belgium', flag: '🇧🇪' },
-  { code: '+41', country: 'Switzerland', flag: '🇨🇭' },
-  { code: '+46', country: 'Sweden', flag: '🇸🇪' },
-  { code: '+47', country: 'Norway', flag: '🇳🇴' },
-  { code: '+45', country: 'Denmark', flag: '🇩🇰' },
-  { code: '+353', country: 'Ireland', flag: '🇮🇪' },
-  { code: '+351', country: 'Portugal', flag: '🇵🇹' },
-  { code: '+30', country: 'Greece', flag: '🇬🇷' },
-  { code: '+213', country: 'Algeria', flag: '🇩🇿' },
-  { code: '+212', country: 'Morocco', flag: '🇲🇦' },
-  { code: '+20', country: 'Egypt', flag: '🇪🇬' },
-  { code: '+971', country: 'UAE', flag: '🇦🇪' },
-  { code: '+966', country: 'Saudi Arabia', flag: '🇸🇦' },
-  { code: '+974', country: 'Qatar', flag: '🇶🇦' },
-  { code: '+965', country: 'Kuwait', flag: '🇰🇼' },
-  { code: '+90', country: 'Turkey', flag: '🇹🇷' },
-  { code: '+91', country: 'India', flag: '🇮🇳' },
-  { code: '+86', country: 'China', flag: '🇨🇳' },
-  { code: '+81', country: 'Japan', flag: '🇯🇵' },
-  { code: '+82', country: 'South Korea', flag: '🇰🇷' },
-  { code: '+65', country: 'Singapore', flag: '🇸🇬' },
-  { code: '+61', country: 'Australia', flag: '🇦🇺' },
-  { code: '+64', country: 'New Zealand', flag: '🇳🇿' },
-  { code: '+55', country: 'Brazil', flag: '🇧🇷' },
-  { code: '+54', country: 'Argentina', flag: '🇦🇷' },
-  { code: '+52', country: 'Mexico', flag: '🇲🇽' },
-  { code: '+234', country: 'Nigeria', flag: '🇳🇬' },
-  { code: '+27', country: 'South Africa', flag: '🇿🇦' },
-];
+const MIN_PASSWORD_LENGTH = 8;
+const ALLOWED_EMAIL_DOMAIN = import.meta.env.VITE_ALLOWED_EMAIL_DOMAIN || 'veganext.com';
 
 export default function SignUp() {
   const navigate = useNavigate();
   const { register, socialLogin } = useAuth();
   const { instance } = useMsalSafe();
+  const { handleKeyEvent, handleFieldBlur, isActiveFor } = useCapsLock();
 
   const [formData, setFormData] = useState({
     username: '',
@@ -72,12 +30,11 @@ export default function SignUp() {
     confirmPassword: ''
   });
 
-  const [selectedCountry, setSelectedCountry] = useState(countryCodes[0]);
+  const [selectedCountry, setSelectedCountry] = useState(COUNTRY_CODES[0]);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [isCapsLockOn, setIsCapsLockOn] = useState(false);
   const [passwordStrength, setPasswordStrength] = useState(0);
 
   const calculateStrength = (pass) => {
@@ -91,30 +48,50 @@ export default function SignUp() {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-    if (name === 'password') calculateStrength(value);
+    let sanitized = value;
+
+    switch (name) {
+      case 'firstName':
+      case 'lastName':
+        sanitized = value.replace(/[^a-zA-Z\u00C0-\u00FF\s'-]/g, '');
+        break;
+      case 'username':
+        sanitized = value.replace(/[^a-zA-Z0-9._-]/g, '').toLowerCase();
+        break;
+      case 'email':
+        sanitized = value.replace(/[^a-zA-Z0-9.@_+-]/g, '').toLowerCase();
+        break;
+      case 'phoneNumber':
+        sanitized = value.replace(/[^0-9]/g, '');
+        break;
+      default:
+        break;
+    }
+
+    setFormData(prev => ({ ...prev, [name]: sanitized }));
+    if (name === 'password') calculateStrength(sanitized);
     if (errors[name]) setErrors(prev => ({ ...prev, [name]: '' }));
   };
-
-  useEffect(() => {
-    const handleKey = (e) => {
-      if (e.key === 'CapsLock') {
-        setIsCapsLockOn(prev => !prev);
-      } else {
-        setIsCapsLockOn(e.getModifierState('CapsLock'));
-      }
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, []);
 
   const validateForm = () => {
     const newErrors = {};
     if (!formData.username.trim()) newErrors.username = 'Username is required';
-    if (!formData.email.trim()) newErrors.email = 'Email is required';
-    if (!formData.password) newErrors.password = 'Password is required';
-    if (formData.password.length < 8) newErrors.password = 'Min 8 characters';
-    if (formData.password !== formData.confirmPassword) newErrors.confirmPassword = 'Passwords do not match';
+    if (!formData.email.trim()) {
+      newErrors.email = 'Email is required';
+    } else {
+      const domainPattern = new RegExp(`^[^@]+@${ALLOWED_EMAIL_DOMAIN.replace('.', '\\.')}$`, 'i');
+      if (!domainPattern.test(formData.email.trim())) {
+        newErrors.email = `Only @${ALLOWED_EMAIL_DOMAIN} users can register`;
+      }
+    }
+    if (!formData.password) {
+      newErrors.password = 'Password is required';
+    } else if (formData.password.length < MIN_PASSWORD_LENGTH) {
+      newErrors.password = `Min ${MIN_PASSWORD_LENGTH} characters`;
+    }
+    if (formData.password !== formData.confirmPassword) {
+      newErrors.confirmPassword = 'Passwords do not match';
+    }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -126,7 +103,8 @@ export default function SignUp() {
     setLoading(true);
     try {
       const fullPhone = `${selectedCountry.code}${formData.phoneNumber}`;
-      const result = await register({ ...formData, phoneNumber: fullPhone });
+      const { confirmPassword, ...payload } = formData;
+      const result = await register({ ...payload, phoneNumber: fullPhone });
       if (result.success) {
         navigate('/auth/pending-approval');
       } else {
@@ -139,36 +117,10 @@ export default function SignUp() {
     }
   };
 
-  const googleHandle = useGoogleLogin({
-    onSuccess: async (tokenResponse) => {
-      setLoading(true);
-      try {
-        const result = await socialLogin('GOOGLE', tokenResponse.access_token);
-        if (result.success) {
-          toast.success('Successfully registered/logged in with Google!');
-          navigate('/dashboard/home');
-        } else {
-          setErrors({ submit: result.error || 'Google signup failed' });
-          toast.error(result.error || 'Google signup failed');
-        }
-      } catch (err) {
-        toast.error('An error occurred during Google signup');
-      } finally {
-        setLoading(false);
-      }
-    },
-    onError: () => toast.error('Google Signup Failed'),
-  });
-
-  const handleSocialAction = async (provider) => {
-    if (provider === 'google') {
-      googleHandle();
-      return;
-    }
-
+  const handleSocialLogin = async (provider) => {
     if (provider === 'microsoft') {
       if (!instance) {
-        toast.error('Microsoft login is not available in this environment. Please use Google or email registration.');
+        toast.error('Microsoft login is not available in this environment.');
         return;
       }
       setLoading(true);
@@ -218,7 +170,7 @@ export default function SignUp() {
       <div className="right-panel">
         <div className="signup-form">
           <h2>Create Account</h2>
-          <p className="signup-subtitle">Enter your details and join the VegaOps ecosystem.</p>
+          <p className="signup-subtitle">Enter your details and join the VegaHelp Platform.</p>
 
           {errors.submit && <div className="alert-error">{errors.submit}</div>}
 
@@ -226,37 +178,69 @@ export default function SignUp() {
             <div className="flex gap-4 mb-2">
               <div className="input-group flex-1">
                 <label>First Name</label>
-                <input
-                  type="text" name="firstName" placeholder="John"
-                  value={formData.firstName} onChange={handleChange} required
-                />
+                <div className="input-wrapper">
+                  <input
+                    type="text" name="firstName" placeholder="John"
+                    value={formData.firstName} onChange={handleChange}
+                    onKeyDown={handleKeyEvent} onBlur={handleFieldBlur} required
+                  />
+                  {isActiveFor('firstName') && (
+                    <div className="caps-lock-warning visible">
+                      <ExclamationTriangleIcon className="h-4 w-4" /> Caps
+                    </div>
+                  )}
+                </div>
               </div>
               <div className="input-group flex-1">
                 <label>Last Name</label>
-                <input
-                  type="text" name="lastName" placeholder="Doe"
-                  value={formData.lastName} onChange={handleChange} required
-                />
+                <div className="input-wrapper">
+                  <input
+                    type="text" name="lastName" placeholder="Doe"
+                    value={formData.lastName} onChange={handleChange}
+                    onKeyDown={handleKeyEvent} onBlur={handleFieldBlur} required
+                  />
+                  {isActiveFor('lastName') && (
+                    <div className="caps-lock-warning visible">
+                      <ExclamationTriangleIcon className="h-4 w-4" /> Caps
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
             <div className="input-group">
               <label>Username</label>
-              <input
-                type="text" name="username" placeholder="johndoe"
-                value={formData.username} onChange={handleChange}
-                className={errors.username ? 'input-error' : ''} required
-              />
+              <div className="input-wrapper">
+                <input
+                  type="text" name="username" placeholder="johndoe"
+                  value={formData.username} onChange={handleChange}
+                  onKeyDown={handleKeyEvent} onBlur={handleFieldBlur}
+                  className={errors.username ? 'input-error' : ''} required
+                />
+                {isActiveFor('username') && (
+                  <div className="caps-lock-warning visible">
+                    <ExclamationTriangleIcon className="h-4 w-4" /> Caps
+                  </div>
+                )}
+              </div>
               {errors.username && <span className="error-text">{errors.username}</span>}
             </div>
 
             <div className="input-group">
               <label>Email Address</label>
-              <input
-                type="email" name="email" placeholder="john@example.com"
-                value={formData.email} onChange={handleChange}
-                className={errors.email ? 'input-error' : ''} required
-              />
+              <div className="input-wrapper">
+                <input
+                  type="email" name="email" placeholder="john@veganext.com"
+                  value={formData.email} onChange={handleChange}
+                  onKeyDown={handleKeyEvent} onBlur={handleFieldBlur}
+                  className={errors.email ? 'input-error' : ''} required
+                />
+                {isActiveFor('email') && (
+                  <div className="caps-lock-warning visible">
+                    <ExclamationTriangleIcon className="h-4 w-4" /> Caps
+                  </div>
+                )}
+              </div>
               {errors.email && <span className="error-text">{errors.email}</span>}
             </div>
 
@@ -265,21 +249,32 @@ export default function SignUp() {
               <div className="flex gap-3">
                 <div style={{ width: '120px' }}>
                   <select
-                    value={selectedCountry.code}
-                    onChange={(e) => setSelectedCountry(countryCodes.find(c => c.code === e.target.value))}
+                    value={`${selectedCountry.country}|${selectedCountry.code}`}
+                    onChange={(e) => {
+                      const [country, code] = e.target.value.split('|');
+                      setSelectedCountry(COUNTRY_CODES.find(c => c.country === country && c.code === code) || COUNTRY_CODES[0]);
+                    }}
                   >
-                    {countryCodes.map(c => (
-                      <option key={`${c.country}-${c.code}`} value={c.code}>{c.flag} {c.code}</option>
+                    {COUNTRY_CODES.map(c => (
+                      <option key={`${c.country}-${c.code}`} value={`${c.country}|${c.code}`}>{c.flag} {c.code}</option>
                     ))}
                   </select>
                 </div>
                 <div className="flex-1">
                   <input
-                    type="tel" name="phoneNumber" placeholder="123 456 78"
-                    value={formData.phoneNumber} onChange={handleChange} required
+                    type="tel" name="phoneNumber" placeholder="12345678"
+                    inputMode="numeric" pattern="[0-9]*"
+                    value={formData.phoneNumber} onChange={handleChange}
+                    onKeyDown={(e) => {
+                      if (!/[0-9]/.test(e.key) && !['Backspace','Delete','Tab','ArrowLeft','ArrowRight','Home','End'].includes(e.key) && !e.ctrlKey && !e.metaKey) {
+                        e.preventDefault();
+                      }
+                    }}
+                    required
                   />
                 </div>
               </div>
+              {errors.phoneNumber && <span className="error-text">{errors.phoneNumber}</span>}
             </div>
 
             <div className="input-group">
@@ -291,12 +286,16 @@ export default function SignUp() {
                   placeholder="••••••••"
                   value={formData.password}
                   onChange={handleChange}
+                  onKeyDown={handleKeyEvent}
+                  onBlur={handleFieldBlur}
                   className={errors.password ? 'input-error' : ''}
                   required
                 />
-                <div className={`caps-lock-warning ${isCapsLockOn ? 'visible' : ''}`}>
-                  <ExclamationTriangleIcon className="h-4 w-4" /> Caps
-                </div>
+                {isActiveFor('password') && (
+                  <div className="caps-lock-warning visible">
+                    <ExclamationTriangleIcon className="h-4 w-4" /> Caps
+                  </div>
+                )}
                 <button
                   type="button"
                   className="password-toggle"
@@ -327,8 +326,15 @@ export default function SignUp() {
                   placeholder="••••••••"
                   value={formData.confirmPassword}
                   onChange={handleChange}
+                  onKeyDown={handleKeyEvent}
+                  onBlur={handleFieldBlur}
                   className={errors.confirmPassword ? 'input-error' : ''} required
                 />
+                {isActiveFor('confirmPassword') && (
+                  <div className="caps-lock-warning visible">
+                    <ExclamationTriangleIcon className="h-4 w-4" /> Caps
+                  </div>
+                )}
                 <button
                   type="button"
                   className="password-toggle"
@@ -349,12 +355,8 @@ export default function SignUp() {
             </div>
 
             <div className="social-login-grid">
-              <button type="button" className="social-btn" onClick={() => handleSocialAction('google')}>
-                <img src="https://www.gstatic.com/images/branding/product/1x/gsa_512dp.png" alt="Google" className="h-5 w-5" />
-                <span>Google</span>
-              </button>
-              <button type="button" className="social-btn" onClick={() => handleSocialAction('microsoft')}>
-                <img src="https://upload.wikimedia.org/wikipedia/commons/4/44/Microsoft_logo.svg" alt="Microsoft" className="h-5 w-5" />
+              <button type="button" className="social-btn" onClick={() => handleSocialLogin('microsoft')}>
+                <img src={MICROSOFT_LOGO_URL} alt="Microsoft" className="h-5 w-5" />
                 <span>Microsoft</span>
               </button>
             </div>

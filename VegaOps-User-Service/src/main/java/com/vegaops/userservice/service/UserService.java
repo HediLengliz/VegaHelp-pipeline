@@ -36,6 +36,7 @@ public class UserService {
     private final EmailService emailService;
     private final SmsService smsService;
     private final IdentityServiceClient identityServiceClient;
+    private final UserCacheService userCacheService;
 
     @Value("${app.base-url:http://localhost:3000}")
     private String appBaseUrl;
@@ -95,6 +96,7 @@ public class UserService {
         user = userRepository.save(user);
         log.info("User {} updated their profile", user.getUsername());
 
+        userCacheService.evictUser(user.getId().toString());
         return UserDto.fromEntity(user);
     }
 
@@ -123,6 +125,7 @@ public class UserService {
         user = userRepository.save(user);
         log.info("User {} updated by admin", user.getUsername());
 
+        userCacheService.evictUser(user.getId().toString());
         return UserDto.fromEntity(user);
     }
 
@@ -148,6 +151,7 @@ public class UserService {
 
         // Delete from database
         userRepository.delete(user);
+        userCacheService.evict();
         log.info("User {} deleted", user.getUsername());
     }
 
@@ -161,6 +165,7 @@ public class UserService {
         user = userRepository.save(user);
 
         log.info("User {} {}", user.getUsername(), enabled ? "enabled" : "disabled");
+        userCacheService.evictUser(user.getId().toString());
         return UserDto.fromEntity(user);
     }
 
@@ -206,6 +211,7 @@ public class UserService {
         // Sync approved user to identity service (fire-and-forget)
         identityServiceClient.syncUser(user);
 
+        userCacheService.evictUser(user.getId().toString());
         return UserDto.fromEntity(user);
     }
 
@@ -226,6 +232,7 @@ public class UserService {
         // Notify via SMS if phone number available (async)
         smsService.sendAccountRejectedSms(user.getPhoneNumber(), user.getFirstName());
 
+        userCacheService.evictUser(user.getId().toString());
         return UserDto.fromEntity(user);
     }
 

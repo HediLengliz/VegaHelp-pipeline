@@ -63,11 +63,11 @@ public class AuditController {
         List<String> roles = jwt != null ? jwt.getClaimAsStringList("realm_access.roles") : null;
 
         // Check if user has permission to view audit logs
-        boolean isUser = roles != null && roles.contains("USER") &&
-                        !roles.contains("ADMIN") && !roles.contains("AGENT");
+        boolean isItSupport = roles != null && roles.contains("IT_SUPPORT") &&
+                        !roles.contains("ADMIN") && !roles.contains("SUPER_ADMIN");
 
-        if (isUser && !userId.equals(currentUserId)) {
-            // USER role can only view their own audit logs
+        if (isItSupport && !userId.equals(currentUserId)) {
+            // IT_SUPPORT role can only view their own audit logs
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body("You do not have permission to view audit logs for other users");
         }

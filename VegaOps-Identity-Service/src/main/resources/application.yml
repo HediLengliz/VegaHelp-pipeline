@@ -6,7 +6,7 @@ spring:
   datasource:
     url: jdbc:postgresql://${DB_HOST:postgres}:${DB_PORT:5432}/${DB_NAME:vegaops_identity}
     username: ${DB_USERNAME:vegaops}
-    password: ${DB_PASSWORD:vegaOPS@159}
+    password: ${DB_PASSWORD:}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
@@ -20,6 +20,10 @@ spring:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
 
@@ -44,7 +48,7 @@ integration:
     enabled: ${MSGRAPH_ENABLED:true}
     tenant-id: ${AZURE_TENANT_ID:1b87de2a-bf6b-495c-94a4-0a3291bad360}
     client-id: ${AZURE_CLIENT_ID:0ee83c98-b733-4d73-89b6-aafec24843d3}
-    client-secret: ${AZURE_CLIENT_SECRET:PiZ8Q~UUfGR-AADET6AwsOElHmFFWGNWNMNs6cj_}
+    client-secret: ${AZURE_CLIENT_SECRET:}
     tenant-domain: ${AZURE_TENANT_DOMAIN:veganext.com}
 
   user-service:

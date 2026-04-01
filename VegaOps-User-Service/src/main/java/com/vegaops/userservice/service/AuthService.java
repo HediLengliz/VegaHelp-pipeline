@@ -82,7 +82,7 @@ public class AuthService {
                 .lastName(request.getLastName())
                 .phoneNumber(request.getPhoneNumber())
                 .keycloakId(keycloakId)
-                .role(request.getRole() != null ? request.getRole() : Role.USER)
+                .role(request.getRole() != null ? request.getRole() : Role.IT_SUPPORT)
                 .emailVerified(false)
                 .phoneVerified(false)
                 .enabled(false)
@@ -411,7 +411,7 @@ public class AuthService {
                 .password("SocialUser@123!") // Default random password for social users
                 .firstName(socialInfo.getFirstName())
                 .lastName(socialInfo.getLastName())
-                .role(Role.USER)
+                .role(Role.IT_SUPPORT)
                 .build();
 
         // Create in Keycloak
@@ -425,7 +425,7 @@ public class AuthService {
                 .firstName(socialInfo.getFirstName())
                 .lastName(socialInfo.getLastName())
                 .keycloakId(keycloakId)
-                .role(Role.USER)
+                .role(Role.IT_SUPPORT)
                 .authProvider(socialInfo.getProvider())
                 .providerId(socialInfo.getProviderId())
                 .emailVerified(true)

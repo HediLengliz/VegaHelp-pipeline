@@ -10,9 +10,12 @@ import {
 import { assetService } from "@/services/assetService";
 import { toast } from "react-hot-toast";
 
+// ─── Constants ────────────────────────────────────────────────────────────────
+const PRIMARY_COLOR = "#207ba7";
+
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function SectionCard({ icon: Icon, title, color = "#207ba7", children, action }) {
+function SectionCard({ icon: Icon, title, color = PRIMARY_COLOR, children, action }) {
     return (
         <div className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-white/10 shadow-sm overflow-hidden">
             <div className="flex items-center gap-3 px-6 py-4 border-b border-gray-100 dark:border-white/10"
@@ -31,8 +34,7 @@ function SectionCard({ icon: Icon, title, color = "#207ba7", children, action })
 }
 
 function InfoField({ label, value, mono = false }) {
-    const empty = value === null || value === undefined || value === '' || value === 'No' || String(value) === 'null';
-    if (empty) return null;
+    if (value == null || value === '' || String(value) === 'null') return null;
     return (
         <div className="flex flex-col gap-0.5">
             <span className="text-[10px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wider">{label}</span>
@@ -43,10 +45,11 @@ function InfoField({ label, value, mono = false }) {
 
 const STATUS_COLOR = {
     ACTIVE: "green", DEPLOYED: "blue", IN_STOCK: "gray",
-    MAINTENANCE: "orange", RETIRED: "red", INACTIVE: "gray", REPAIR: "purple",
+    MAINTENANCE: "orange", RETIRED: "red", INACTIVE: "red", REPAIR: "purple",
 };
 
-const fmt = (d) => d ? new Date(d).toLocaleDateString() : null;
+const DATE_FORMAT_OPTIONS = { year: 'numeric', month: 'short', day: 'numeric' };
+const formatDate = (d) => d ? new Date(d).toLocaleDateString('en-US', DATE_FORMAT_OPTIONS) : null;
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
@@ -202,8 +205,8 @@ export function AssetDetail() {
                         { label: "Gateway", value: asset.gateway, mono: true },
                         { label: "Domain", value: asset.domainName, mono: true },
                         { label: "Domain Joined", value: asset.isDomainJoined ? "Yes" : null },
-                        { label: "Last Boot", value: fmt(asset.lastBootTime) },
-                        { label: "Last Seen", value: fmt(asset.lastSeenDate) },
+                        { label: "Last Boot", value: formatDate(asset.lastBootTime) },
+                        { label: "Last Seen", value: formatDate(asset.lastSeenDate) },
                     ].filter(f => f.value).map(f => (
                         <div key={f.label} className={f.span || ""}>
                             <InfoField label={f.label} value={f.value} mono={f.mono} />
@@ -252,7 +255,7 @@ export function AssetDetail() {
                         )}
 
                         {/* Timestamps */}
-                        <InfoField label="Last Reported" value={fmt(asset.lastSeenDate)} />
+                        <InfoField label="Last Reported" value={formatDate(asset.lastSeenDate)} />
                         <InfoField
                             label="Last Communicated"
                             value={asset.superOpsLastCommunicatedTime
@@ -292,8 +295,8 @@ export function AssetDetail() {
                     {[
                         { label: "Vendor", value: asset.purchaseVendor },
                         { label: "Price", value: asset.purchasePrice ? `${asset.purchaseCurrency || ''} ${asset.purchasePrice}`.trim() : null },
-                        { label: "Purchase Date", value: fmt(asset.purchaseDate) },
-                        { label: "Warranty End", value: fmt(asset.warrantyEndDate) },
+                        { label: "Purchase Date", value: formatDate(asset.purchaseDate) },
+                        { label: "Warranty End", value: formatDate(asset.warrantyEndDate) },
                         { label: "Warranty", value: asset.isUnderWarranty ? `Active (${asset.warrantyDaysRemaining} days left)` : (asset.warrantyEndDate ? "Expired" : null) },
                     ].filter(f => f.value).map(f => (
                         <InfoField key={f.label} label={f.label} value={f.value} />

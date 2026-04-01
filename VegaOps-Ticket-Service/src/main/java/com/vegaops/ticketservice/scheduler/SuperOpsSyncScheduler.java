@@ -83,4 +83,22 @@ public class SuperOpsSyncScheduler {
             log.error("[SuperOps Scheduler] Company sync failed: {}", e.getMessage());
         }
     }
+
+    /**
+     * Full portal sync — every 7 hours.
+     * Fetches EVERY entity from SuperOps: all tickets (paginated), all clients,
+     * all requesters per client, all technicians. Persists everything locally
+     * and pushes companies/users to Identity-Service.
+     *
+     * 7 hours = 25,200,000 ms. Initial delay: 5 minutes (let incremental syncs warm up first).
+     */
+    @Scheduled(fixedDelayString = "${integration.superops.full-sync-interval-ms:25200000}", initialDelay = 300000)
+    public void fullPortalSync() {
+        log.info("[SuperOps Scheduler] ═══ 7-HOUR FULL PORTAL SYNC TRIGGERED ═══");
+        try {
+            superOpsSyncService.fullPortalSync();
+        } catch (Exception e) {
+            log.error("[SuperOps Scheduler] Full portal sync failed: {}", e.getMessage(), e);
+        }
+    }
 }

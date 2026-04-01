@@ -39,6 +39,8 @@ public interface AssetRepository extends JpaRepository<Asset, UUID>, JpaSpecific
 
         Page<Asset> findBySuperOpsClientId(String superOpsClientId, Pageable pageable);
 
+        List<Asset> findBySuperOpsClientId(String superOpsClientId);
+
         Page<Asset> findByAssetType(AssetType assetType, Pageable pageable);
 
         Page<Asset> findByStatus(AssetStatus status, Pageable pageable);

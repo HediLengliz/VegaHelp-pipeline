@@ -389,6 +389,41 @@ public class SuperOpsTicketClient {
         return getTicketPage(0, 100);
     }
 
+    /**
+     * Fetches ALL tickets from SuperOps using pagination.
+     * Loops through every page (100 per page) until all tickets are retrieved.
+     * Used by the 7-hour full sync to ensure nothing is missed.
+     * Safety cap: 1000 pages = 100,000 tickets.
+     */
+    public List<SuperOpsTicket> getAllTicketsPaginated() {
+        if (!isEnabled()) return List.of();
+
+        List<SuperOpsTicket> all = new ArrayList<>();
+        int page = 0;
+        int pageSize = 100;
+        boolean hasMore = true;
+
+        while (hasMore) {
+            List<SuperOpsTicket> batch = getTicketPage(page, pageSize);
+            if (batch.isEmpty()) break;
+            all.addAll(batch);
+            hasMore = batch.size() == pageSize; // if we got a full page, there might be more
+            page++;
+
+            if (page % 100 == 0) {
+                log.info("[SuperOps] getAllTicketsPaginated progress: {} tickets across {} pages", all.size(), page);
+            }
+
+            if (page > 1000) { // safety cap: 100,000 tickets
+                log.warn("[SuperOps] getAllTicketsPaginated hit safety cap at page {}", page);
+                break;
+            }
+        }
+
+        log.info("[SuperOps] getAllTicketsPaginated fetched {} tickets across {} pages", all.size(), page);
+        return all;
+    }
+
     public List<SuperOpsTicket> getTicketPage(int page, int pageSize) {
         if (!isEnabled())
             return List.of();
@@ -405,6 +440,7 @@ public class SuperOpsTicketClient {
                             ticketId
                             displayId
                             subject
+                            ticketType
                             status
                             priority
                             category
@@ -414,6 +450,14 @@ public class SuperOpsTicketClient {
                             requester
                             technician
                             client
+                            site
+                            sla
+                            firstResponseDueTime
+                            firstResponseTime
+                            firstResponseViolated
+                            resolutionDueTime
+                            resolutionTime
+                            resolutionViolated
                         }
                         listInfo {
                             totalCount
@@ -524,6 +568,11 @@ public class SuperOpsTicketClient {
     // Use this to discover your clientId for SUPEROPS_CLIENT_ID config.
 
     public List<Map<String, String>> getClients(int pageSize) {
+        return getClientsPage(pageSize, 0);
+    }
+
+    /** Fetches a single page of clients. */
+    private List<Map<String, String>> getClientsPage(int pageSize, int page) {
         if (!isEnabled())
             return List.of();
 
@@ -542,7 +591,9 @@ public class SuperOpsTicketClient {
                 }
                 """;
 
-        Map<String, Object> inputMap = Map.of("pageSize", pageSize);
+        Map<String, Object> inputMap = new java.util.HashMap<>();
+        inputMap.put("pageSize", Math.min(pageSize, 100));
+        inputMap.put("page", page);
 
         try {
             String body = postGraphQL(query, Map.of("input", inputMap));
@@ -565,13 +616,37 @@ public class SuperOpsTicketClient {
                 result.add(client);
             }
 
-            log.info("[SuperOps] Retrieved {} clients", result.size());
+            log.info("[SuperOps] Retrieved {} clients (page {})", result.size(), page);
             return result;
 
         } catch (Throwable e) {
             log.error("[SuperOps] getClientList failed: {}", e.getMessage());
             return List.of();
         }
+    }
+
+    /**
+     * Fetches ALL clients from SuperOps using pagination.
+     * Loops through every page (100 per page) until all clients are retrieved.
+     */
+    public List<Map<String, String>> getAllClientsPaginated() {
+        if (!isEnabled()) return List.of();
+
+        List<Map<String, String>> all = new ArrayList<>();
+        int page = 0;
+        boolean hasMore = true;
+
+        while (hasMore) {
+            List<Map<String, String>> batch = getClientsPage(100, page);
+            if (batch.isEmpty()) break;
+            all.addAll(batch);
+            hasMore = batch.size() == 100;
+            page++;
+            if (page > 100) break; // safety cap: 10,000 clients
+        }
+
+        log.info("[SuperOps] getAllClientsPaginated fetched {} clients across {} pages", all.size(), page);
+        return all;
     }
 
     // ─── GET CLIENT USERS (requesters) ───────────────────────────────────────
@@ -584,6 +659,11 @@ public class SuperOpsTicketClient {
     }
 
     public List<Map<String, String>> getAllClientUsers(String clientId) {
+        return getClientUsersPage(clientId, 0);
+    }
+
+    /** Fetches a single page of client users (requesters). */
+    private List<Map<String, String>> getClientUsersPage(String clientId, int page) {
         if (!isEnabled())
             return List.of();
 
@@ -608,8 +688,7 @@ public class SuperOpsTicketClient {
         if (resolvedClientId != null && !resolvedClientId.isBlank()) {
             inputMap.put("clientId", resolvedClientId);
         }
-        // listInfo is required — SuperOps returns 500 without it
-        inputMap.put("listInfo", Map.of("pageSize", 100, "page", 0));
+        inputMap.put("listInfo", Map.of("pageSize", 100, "page", page));
 
         try {
             String body = postGraphQL(query, Map.of("input", inputMap));
@@ -632,7 +711,7 @@ public class SuperOpsTicketClient {
                 result.add(user);
             }
 
-            log.info("[SuperOps] Retrieved {} client users", result.size());
+            log.info("[SuperOps] Retrieved {} client users (page {})", result.size(), page);
             return result;
 
         } catch (Throwable e) {
@@ -641,10 +720,40 @@ public class SuperOpsTicketClient {
         }
     }
 
+    /**
+     * Fetches ALL requesters for a client using pagination.
+     * Loops through every page (100 per page) until all are retrieved.
+     */
+    public List<Map<String, String>> getAllClientUsersPaginated(String clientId) {
+        if (!isEnabled()) return List.of();
+
+        List<Map<String, String>> all = new ArrayList<>();
+        int page = 0;
+        boolean hasMore = true;
+
+        while (hasMore) {
+            List<Map<String, String>> batch = getClientUsersPage(clientId, page);
+            if (batch.isEmpty()) break;
+            all.addAll(batch);
+            hasMore = batch.size() == 100;
+            page++;
+            if (page > 50) break; // safety cap: 5,000 users per client
+        }
+
+        log.info("[SuperOps] getAllClientUsersPaginated fetched {} users for client {} across {} pages",
+                all.size(), clientId, page);
+        return all;
+    }
+
     // ─── GET TECHNICIANS (MSP staff / IT support users) ──────────────────────
     // Docs query: getTechnicianList(input: ListInfoInput!) : TechnicianList
 
     public List<Map<String, String>> getTechnicians(int pageSize) {
+        return getTechniciansPage(pageSize, 0);
+    }
+
+    /** Fetches a single page of technicians. */
+    private List<Map<String, String>> getTechniciansPage(int pageSize, int page) {
         if (!isEnabled())
             return List.of();
 
@@ -664,7 +773,9 @@ public class SuperOpsTicketClient {
                 }
                 """;
 
-        Map<String, Object> inputMap = Map.of("pageSize", pageSize);
+        Map<String, Object> inputMap = new java.util.HashMap<>();
+        inputMap.put("pageSize", Math.min(pageSize, 100));
+        inputMap.put("page", page);
 
         try {
             String body = postGraphQL(query, Map.of("input", inputMap));
@@ -687,13 +798,37 @@ public class SuperOpsTicketClient {
                 result.add(tech);
             }
 
-            log.info("[SuperOps] Retrieved {} technicians", result.size());
+            log.info("[SuperOps] Retrieved {} technicians (page {})", result.size(), page);
             return result;
 
         } catch (Throwable e) {
             log.error("[SuperOps] getTechnicianList failed: {}", e.getMessage());
             return List.of();
         }
+    }
+
+    /**
+     * Fetches ALL technicians from SuperOps using pagination.
+     * Loops through every page (100 per page) until all are retrieved.
+     */
+    public List<Map<String, String>> getAllTechniciansPaginated() {
+        if (!isEnabled()) return List.of();
+
+        List<Map<String, String>> all = new ArrayList<>();
+        int page = 0;
+        boolean hasMore = true;
+
+        while (hasMore) {
+            List<Map<String, String>> batch = getTechniciansPage(100, page);
+            if (batch.isEmpty()) break;
+            all.addAll(batch);
+            hasMore = batch.size() == 100;
+            page++;
+            if (page > 50) break; // safety cap: 5,000 technicians
+        }
+
+        log.info("[SuperOps] getAllTechniciansPaginated fetched {} technicians across {} pages", all.size(), page);
+        return all;
     }
 
     // ─── GET SINGLE TICKET ────────────────────────────────────────────────────
@@ -709,6 +844,7 @@ public class SuperOpsTicketClient {
                         ticketId
                         displayId
                         subject
+                        ticketType
                         status
                         priority
                         category
@@ -717,6 +853,15 @@ public class SuperOpsTicketClient {
                         updatedTime
                         requester
                         technician
+                        client
+                        site
+                        sla
+                        firstResponseDueTime
+                        firstResponseTime
+                        firstResponseViolated
+                        resolutionDueTime
+                        resolutionTime
+                        resolutionViolated
                     }
                 }
                 """;
@@ -735,6 +880,103 @@ public class SuperOpsTicketClient {
         } catch (Throwable e) {
             log.error("[SuperOps] getTicket failed for {}: {}", superOpsTicketId, e.getMessage());
             return Optional.empty();
+        }
+    }
+
+    // ─── GET TICKET CONVERSATIONS ────────────────────────────────────────────
+    // Docs query: getTicketConversationList(input: TicketIdentifierInput!) : [TicketConversation]
+    // Returns all conversation entries for a ticket — filter by type on the caller side:
+    //   DESCRIPTION      → initial ticket content
+    //   REQ_REPLY        → requester replies
+    //   TECH_REPLY       → technician replies
+    //   REQ_NOTIFICATION → automated notifications to requester
+    //   TECH_NOTIFICATION→ automated notifications to technician
+
+    public List<SuperOpsConversation> getTicketConversations(String superOpsTicketId) {
+        if (!isEnabled() || superOpsTicketId == null)
+            return List.of();
+
+        String query = """
+                query getTicketConversationList($input: TicketIdentifierInput!) {
+                    getTicketConversationList(input: $input) {
+                        conversationId
+                        content
+                        time
+                        user
+                        type
+                    }
+                }
+                """;
+
+        try {
+            String body = postGraphQL(query, Map.of("input", Map.of("ticketId", superOpsTicketId)));
+            JsonNode root = objectMapper.readTree(body);
+            checkForErrors(root, body);
+
+            JsonNode listNode = root.path("data").path("getTicketConversationList");
+            if (!listNode.isArray()) {
+                log.warn("[SuperOps] getTicketConversationList returned no array for ticket {}. Body: {}",
+                        superOpsTicketId, body);
+                return List.of();
+            }
+
+            List<SuperOpsConversation> conversations = new ArrayList<>();
+            for (JsonNode node : listNode) {
+                conversations.add(objectMapper.treeToValue(node, SuperOpsConversation.class));
+            }
+
+            log.info("[SuperOps] Fetched {} conversations for ticket {}", conversations.size(), superOpsTicketId);
+            return conversations;
+
+        } catch (Throwable e) {
+            log.error("[SuperOps] getTicketConversationList failed for {}: {}", superOpsTicketId, e.getMessage());
+            return List.of();
+        }
+    }
+
+    // ─── GET TICKET NOTES ────────────────────────────────────────────────────
+    // Docs query: getTicketNoteList(input: TicketIdentifierInput!) : [Note]
+    // Returns notes with privacyType: PUBLIC or PRIVATE
+
+    public List<SuperOpsNote> getTicketNotes(String superOpsTicketId) {
+        if (!isEnabled() || superOpsTicketId == null)
+            return List.of();
+
+        String query = """
+                query getTicketNoteList($input: TicketIdentifierInput!) {
+                    getTicketNoteList(input: $input) {
+                        noteId
+                        content
+                        privacyType
+                        time
+                        user
+                    }
+                }
+                """;
+
+        try {
+            String body = postGraphQL(query, Map.of("input", Map.of("ticketId", superOpsTicketId)));
+            JsonNode root = objectMapper.readTree(body);
+            checkForErrors(root, body);
+
+            JsonNode listNode = root.path("data").path("getTicketNoteList");
+            if (!listNode.isArray()) {
+                log.warn("[SuperOps] getTicketNoteList returned no array for ticket {}. Body: {}",
+                        superOpsTicketId, body);
+                return List.of();
+            }
+
+            List<SuperOpsNote> notes = new ArrayList<>();
+            for (JsonNode node : listNode) {
+                notes.add(objectMapper.treeToValue(node, SuperOpsNote.class));
+            }
+
+            log.info("[SuperOps] Fetched {} notes for ticket {}", notes.size(), superOpsTicketId);
+            return notes;
+
+        } catch (Throwable e) {
+            log.error("[SuperOps] getTicketNoteList failed for {}: {}", superOpsTicketId, e.getMessage());
+            return List.of();
         }
     }
 

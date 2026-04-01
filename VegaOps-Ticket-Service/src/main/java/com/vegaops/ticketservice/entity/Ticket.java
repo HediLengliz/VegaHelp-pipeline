@@ -150,11 +150,55 @@ public class Ticket {
     @Column(name = "superops_client_id", length = 100)
     private String superOpsClientId;
 
+    /** Human-readable client / company name from SuperOps */
+    @Column(name = "superops_client_name", length = 255)
+    private String superOpsClientName;
+
+    /** INCIDENT or SERVICE_REQUEST — from SuperOps ticketType field */
+    @Column(name = "superops_ticket_type", length = 30)
+    private String superOpsTicketType;
+
+    /** Location / site name from SuperOps site field */
+    @Column(name = "superops_site_name", length = 255)
+    private String superOpsSiteName;
+
     @Column(name = "superops_requester_id", length = 100)
     private String superOpsRequesterId;
 
     @Column(name = "superops_technician_id", length = 100)
     private String superOpsTechnicianId;
+
+    /** Technician name from SuperOps */
+    @Column(name = "superops_technician_name", length = 255)
+    private String superOpsTechnicianName;
+
+    /** SLA name from SuperOps (e.g. "VIP SLA", "Standard SLA") */
+    @Column(name = "superops_sla_name", length = 255)
+    private String superOpsSlaName;
+
+    /** First response due time from SuperOps (ISO timestamp) */
+    @Column(name = "superops_first_response_due")
+    private String superOpsFirstResponseDue;
+
+    /** First response time from SuperOps (ISO timestamp) */
+    @Column(name = "superops_first_response_time")
+    private String superOpsFirstResponseTime;
+
+    /** Whether first response SLA was violated */
+    @Column(name = "superops_first_response_violated")
+    private Boolean superOpsFirstResponseViolated;
+
+    /** Resolution due time from SuperOps (ISO timestamp) */
+    @Column(name = "superops_resolution_due")
+    private String superOpsResolutionDue;
+
+    /** Resolution time from SuperOps (ISO timestamp) */
+    @Column(name = "superops_resolution_time")
+    private String superOpsResolutionTime;
+
+    /** Whether resolution SLA was violated */
+    @Column(name = "superops_resolution_violated")
+    private Boolean superOpsResolutionViolated;
 
     /** PENDING_PUSH | SYNCED | PUSH_FAILED — updated by OutboxProcessor */
     @Column(name = "superops_sync_status", length = 20)

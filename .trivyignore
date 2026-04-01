@@ -1,0 +1,10 @@
+# Trivy Ignore File — VegaOps
+# Format: CVE-ID  # justification | expiry: YYYY-MM-DD | owner: @username
+#
+# Example:
+# CVE-2024-XXXXX  # No upstream fix; compensating control in WAF | expiry: 2026-07-01 | owner: @vegadev01
+#
+# Rules:
+# - Every entry requires justification, expiry date, and security owner
+# - Entries expire and must be re-evaluated
+# - Changes to this file require security-review tagged PR with dual approval

@@ -1,0 +1,20 @@
+severity:
+  - CRITICAL
+  - HIGH
+  - MEDIUM
+
+scan:
+  scanners:
+    - vuln
+    - secret
+    - misconfig
+
+vulnerability:
+  ignore-unfixed: true
+
+exit:
+  code: 1
+
+ignorefile: .trivyignore
+
+format: sarif

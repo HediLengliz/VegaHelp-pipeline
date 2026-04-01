@@ -1,0 +1,35 @@
+# Build artifacts
+target/
+node_modules/
+dist/
+build/
+
+# Generated code
+.mvn/
+*.generated.java
+
+# Test fixtures and test data
+**/src/test/resources/fixtures/
+**/src/test/resources/testdata/
+
+# IDE config
+.idea/
+.vscode/
+*.iml
+
+# Documentation
+docs/
+*.md
+
+# Binary and archive files
+*.jar
+*.war
+*.zip
+*.tar.gz
+
+# Frontend build output
+vegaops-frontend/dist/
+vegaops-frontend/node_modules/
+
+# Vendored dependencies
+vendor/

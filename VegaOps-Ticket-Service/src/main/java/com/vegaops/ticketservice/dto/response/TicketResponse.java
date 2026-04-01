@@ -105,7 +105,18 @@ public class TicketResponse {
 
     // SuperOps integration
     private String superOpsClientId;
+    private String superOpsClientName;
     private String superOpsTicketId;
     private String superOpsDisplayId;
     private String superOpsTechnicianId;
+    private String superOpsTechnicianName;
+    private String superOpsTicketType;
+    private String superOpsSiteName;
+    private String superOpsSlaName;
+    private String superOpsFirstResponseDue;
+    private String superOpsFirstResponseTime;
+    private Boolean superOpsFirstResponseViolated;
+    private String superOpsResolutionDue;
+    private String superOpsResolutionTime;
+    private Boolean superOpsResolutionViolated;
 }
