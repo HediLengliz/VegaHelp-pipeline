@@ -38,7 +38,7 @@ spec:
             - name: SPRING_DEVTOOLS_RESTART_ENABLED
               value: "true"
             - name: SPRING_DEVTOOLS_REMOTE_SECRET
-              value: "vegaops-secret"
+              value: "${DEVTOOLS_SECRET:}"
           readinessProbe:
             httpGet:
               path: /actuator/health

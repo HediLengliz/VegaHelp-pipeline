@@ -144,7 +144,7 @@ app:
   # Encryption Configuration - IMPORTANT: Change in production!
   encryption:
     key: ${ENCRYPTION_KEY:}
-    salt: ${ENCRYPTION_SALT:vegaops-default-salt-change-in-production}
+    salt: ${ENCRYPTION_SALT:}
 
 # Actuator
 management:

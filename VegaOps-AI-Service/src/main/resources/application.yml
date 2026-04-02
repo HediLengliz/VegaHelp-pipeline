@@ -91,7 +91,7 @@ ai:
     timeout: 30
 
   openrouter:
-    api-key: ${OPENROUTER_API_KEY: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}
+    api-key: ${OPENROUTER_API_KEY:}
     api-url: https://openrouter.ai/api/v1
     model: ${OPENROUTER_MODEL:nvidia/nemotron-3-nano-30b-a3b:free}
 
