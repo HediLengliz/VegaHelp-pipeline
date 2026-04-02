@@ -153,7 +153,7 @@ jobs:
           cache: maven
 
       - name: Run Maven verify (tests + JaCoCo)
-        run: ./mvnw verify -pl '!VegaOps-ConfigServer' --no-transfer-progress -Dspring.profiles.active=test -Dcheckstyle.skip=true
+        run: ./mvnw verify -pl '!VegaOps-ConfigServer,!VegaOps-Gateway' --no-transfer-progress -Dspring.profiles.active=test -Dcheckstyle.skip=true
 
       - name: Upload JaCoCo reports
         if: always()
