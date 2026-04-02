@@ -1124,24 +1124,12 @@ export function Tickets() {
         return violationTypeLabels[type] || "Compliance";
     };
 
-    // IT_SUPPORT must select a company before viewing tickets
-    if (isITSupport && !selectedCompany) {
-        return (
-            <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 text-center px-4">
-                <div className="w-20 h-20 rounded-full bg-cyan-50 dark:bg-cyan-900/20 flex items-center justify-center">
-                    <BuildingOfficeIcon className="h-10 w-10 text-cyan-500" />
-                </div>
-                <div>
-                    <Typography variant="h5" className="font-bold text-gray-800 dark:text-white mb-2">
-                        Select a Company First
-                    </Typography>
-                    <Typography variant="small" className="text-gray-500 dark:text-gray-400 max-w-sm">
-                        Use the company switcher in the navbar to select a client company. Ticket data is scoped per company.
-                    </Typography>
-                </div>
-            </div>
-        );
-    }
+    // Build clientId → clientName map
+    const clientNameMap = useMemo(() => {
+        const m = {};
+        superOpsClients.forEach(c => { m[c.clientId] = c.clientName; });
+        return m;
+    }, [superOpsClients]);
 
     // Filter by selected company — match by SuperOps client ID OR by company user emails
     const byCompanyUsers = (() => {
@@ -1161,13 +1149,6 @@ export function Tickets() {
         ? byCompanyUsers.filter(t => t.superOpsClientId === selectedClientId)
         : byCompanyUsers;
 
-    // Build clientId → clientName map
-    const clientNameMap = useMemo(() => {
-        const m = {};
-        superOpsClients.forEach(c => { m[c.clientId] = c.clientName; });
-        return m;
-    }, [superOpsClients]);
-
     // Group tickets by client when "All clients" view is active
     const groupedTickets = useMemo(() => {
         if (selectedClientId || superOpsClients.length === 0 || activeTab === "compliance") return null;
@@ -1183,6 +1164,25 @@ export function Tickets() {
             return (clientNameMap[a] || a).localeCompare(clientNameMap[b] || b);
         });
     }, [displayedTickets, selectedClientId, superOpsClients, activeTab, clientNameMap]);
+
+    // IT_SUPPORT must select a company before viewing tickets
+    if (isITSupport && !selectedCompany) {
+        return (
+            <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 text-center px-4">
+                <div className="w-20 h-20 rounded-full bg-cyan-50 dark:bg-cyan-900/20 flex items-center justify-center">
+                    <BuildingOfficeIcon className="h-10 w-10 text-cyan-500" />
+                </div>
+                <div>
+                    <Typography variant="h5" className="font-bold text-gray-800 dark:text-white mb-2">
+                        Select a Company First
+                    </Typography>
+                    <Typography variant="small" className="text-gray-500 dark:text-gray-400 max-w-sm">
+                        Use the company switcher in the navbar to select a client company. Ticket data is scoped per company.
+                    </Typography>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div className="mt-6 mb-10 flex flex-col gap-6 w-full min-w-0">
