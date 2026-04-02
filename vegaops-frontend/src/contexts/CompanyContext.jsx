@@ -1,11 +1,17 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { companyService } from '@/services/companyService';
-import { useAuth } from '@/contexts/AuthContext';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+} from "react";
+import { companyService } from "@/services/companyService";
+import { useAuth } from "@/contexts/AuthContext";
 
 const CompanyContext = createContext(null);
 
-const PRIVILEGED_ROLES = ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'];
-const SESSION_KEY = 'vegaops_selected_company';
+const PRIVILEGED_ROLES = ["ADMIN", "SUPERADMIN", "IT_SUPPORT"];
+const SESSION_KEY = "vegaops_selected_company";
 
 function isPrivileged(role) {
   if (!role) return false;
@@ -57,8 +63,8 @@ export const CompanyProvider = ({ children }) => {
         setCompanies([]);
       }
     } catch (err) {
-      console.error('Failed to load companies:', err);
-      setCompaniesError(err.message || 'Failed to load companies');
+      console.error("Failed to load companies:", err);
+      setCompaniesError(err.message || "Failed to load companies");
       setCompanies([]);
     } finally {
       setLoadingCompanies(false);
@@ -103,7 +109,7 @@ export const CompanyProvider = ({ children }) => {
 export const useCompany = () => {
   const context = useContext(CompanyContext);
   if (!context) {
-    throw new Error('useCompany must be used within a CompanyProvider');
+    throw new Error("useCompany must be used within a CompanyProvider");
   }
   return context;
 };

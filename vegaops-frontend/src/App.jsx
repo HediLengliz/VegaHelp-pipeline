@@ -17,11 +17,7 @@ function App() {
       <Route path="/" element={<Navigate to="/dashboard/home" replace />} />
       <Route path="*" element={<Navigate to="/dashboard/home" replace />} />
     </Routes>
-
-
-
   );
 }
 
 export default App;
-

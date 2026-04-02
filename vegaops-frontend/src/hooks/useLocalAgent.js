@@ -14,21 +14,21 @@
  * sent to the VegaOps backend via assetService.syncLocalHardware().
  */
 
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { assetService } from '../services/assetService';
+import { useState, useEffect, useCallback, useRef } from "react";
+import { assetService } from "../services/assetService";
 
-const AGENT_BASE      = 'http://127.0.0.1:7777';
-const LIVE_INTERVAL   = 3000;    // 3 seconds
-const STATUS_TIMEOUT  = 2000;    // 2 seconds to decide if agent is offline
-const SNAPSHOT_TIMEOUT= 40000;   // 40 seconds (first snapshot can be slow with app scan)
+const AGENT_BASE = "http://127.0.0.1:7777";
+const LIVE_INTERVAL = 3000; // 3 seconds
+const STATUS_TIMEOUT = 2000; // 2 seconds to decide if agent is offline
+const SNAPSHOT_TIMEOUT = 40000; // 40 seconds (first snapshot can be slow with app scan)
 
 export function useLocalAgent({ syncToBackend = false, username = null } = {}) {
-  const [agentStatus, setAgentStatus] = useState('checking');
-  const [hardware,    setHardware]    = useState(null);
-  const [live,        setLive]        = useState(null);
-  const [loading,     setLoading]     = useState(true);
+  const [agentStatus, setAgentStatus] = useState("checking");
+  const [hardware, setHardware] = useState(null);
+  const [live, setLive] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-  const mountedRef   = useRef(true);
+  const mountedRef = useRef(true);
   const liveTimerRef = useRef(null);
 
   // ── Check if agent is running ───────────────────────────────────────────────
@@ -36,7 +36,9 @@ export function useLocalAgent({ syncToBackend = false, username = null } = {}) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), STATUS_TIMEOUT);
-      const res = await fetch(`${AGENT_BASE}/api/status`, { signal: ctrl.signal });
+      const res = await fetch(`${AGENT_BASE}/api/status`, {
+        signal: ctrl.signal,
+      });
       clearTimeout(timer);
       return res.ok;
     } catch {
@@ -49,7 +51,9 @@ export function useLocalAgent({ syncToBackend = false, username = null } = {}) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), SNAPSHOT_TIMEOUT);
-      const res = await fetch(`${AGENT_BASE}/api/hardware`, { signal: ctrl.signal });
+      const res = await fetch(`${AGENT_BASE}/api/hardware`, {
+        signal: ctrl.signal,
+      });
       clearTimeout(timer);
       if (!res.ok) throw new Error(`Agent returned ${res.status}`);
       const data = await res.json();
@@ -59,13 +63,15 @@ export function useLocalAgent({ syncToBackend = false, username = null } = {}) {
       // Sync to VegaOps backend (fire-and-forget)
       if (syncToBackend) {
         const payload = username ? { ...data, username } : data;
-        assetService.syncLocalHardware(payload).catch(e =>
-          console.warn('[useLocalAgent] Backend sync failed:', e.message)
-        );
+        assetService
+          .syncLocalHardware(payload)
+          .catch((e) =>
+            console.warn("[useLocalAgent] Backend sync failed:", e.message),
+          );
       }
     } catch (e) {
-      if (e.name !== 'AbortError')
-        console.warn('[useLocalAgent] Hardware fetch error:', e.message);
+      if (e.name !== "AbortError")
+        console.warn("[useLocalAgent] Hardware fetch error:", e.message);
     }
   }, [syncToBackend, username]);
 
@@ -74,7 +80,9 @@ export function useLocalAgent({ syncToBackend = false, username = null } = {}) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 5000);
-      const res = await fetch(`${AGENT_BASE}/api/hardware/live`, { signal: ctrl.signal });
+      const res = await fetch(`${AGENT_BASE}/api/hardware/live`, {
+        signal: ctrl.signal,
+      });
       clearTimeout(timer);
       if (!res.ok) return;
       const data = await res.json();
@@ -99,7 +107,7 @@ export function useLocalAgent({ syncToBackend = false, username = null } = {}) {
       const online = await checkAgent();
       if (!mountedRef.current) return;
 
-      setAgentStatus(online ? 'online' : 'offline');
+      setAgentStatus(online ? "online" : "offline");
       setLoading(false);
 
       if (online) {

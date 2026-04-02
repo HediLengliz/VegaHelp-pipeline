@@ -129,4 +129,3 @@ export const statisticsChartsData = [
 ];
 
 export default statisticsChartsData;
-

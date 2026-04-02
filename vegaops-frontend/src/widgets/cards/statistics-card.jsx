@@ -9,24 +9,23 @@ import PropTypes from "prop-types";
 
 export function StatisticsCard({ color, icon, title, value, footer }) {
   return (
-    <Card className="border-0 shadow-none bg-transparent">
-      <CardBody className="p-0 flex flex-col items-center text-center">
-        <Typography variant="small" className="font-medium text-blue-gray-400 uppercase tracking-wider mb-2">
+    <Card className="border-0 bg-transparent shadow-none">
+      <CardBody className="flex flex-col items-center p-0 text-center">
+        <Typography
+          variant="small"
+          className="mb-2 font-medium uppercase tracking-wider text-blue-gray-400"
+        >
           {title}
         </Typography>
-        <div className="flex items-center gap-2 mb-1">
-          <div className={`p-2 rounded-full bg-${color}-50 text-${color}-500`}>
+        <div className="mb-1 flex items-center gap-2">
+          <div className={`rounded-full p-2 bg-${color}-50 text-${color}-500`}>
             {icon}
           </div>
           <Typography variant="h3" color="blue-gray" className="font-bold">
             {value}
           </Typography>
         </div>
-        {footer && (
-          <div className="mt-1">
-            {footer}
-          </div>
-        )}
+        {footer && <div className="mt-1">{footer}</div>}
       </CardBody>
     </Card>
   );

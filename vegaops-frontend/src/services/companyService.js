@@ -1,6 +1,6 @@
-import api from './api';
+import api from "./api";
 
-const BASE = '/identity/companies';
+const BASE = "/identity/companies";
 
 export const companyService = {
   /** List all companies with user counts. Returns CompanyDto[]. */
@@ -28,7 +28,8 @@ export const companyService = {
   createAdGroup: (id) => api.post(`${BASE}/${id}/ad-group`),
 
   /** Link an existing Azure AD group to a company by its object ID. */
-  linkAdGroup: (id, adGroupId) => api.put(`${BASE}/${id}/ad-group`, { adGroupId }),
+  linkAdGroup: (id, adGroupId) =>
+    api.put(`${BASE}/${id}/ad-group`, { adGroupId }),
 
   /** Remove the Azure AD group link from a company (does not delete the group in Azure AD). */
   unlinkAdGroup: (id) => api.delete(`${BASE}/${id}/ad-group`),
@@ -37,10 +38,12 @@ export const companyService = {
   getUnassignedUsers: () => api.get(`${BASE}/unassigned-users`),
 
   /** Assign an existing registered user to a company. */
-  assignUser: (companyId, userId) => api.put(`${BASE}/${companyId}/users/${userId}`),
+  assignUser: (companyId, userId) =>
+    api.put(`${BASE}/${companyId}/users/${userId}`),
 
   /** Remove a user from a company (unlinks — does NOT delete the user). */
-  removeUser: (companyId, userId) => api.delete(`${BASE}/${companyId}/users/${userId}`),
+  removeUser: (companyId, userId) =>
+    api.delete(`${BASE}/${companyId}/users/${userId}`),
 };
 
 export default companyService;

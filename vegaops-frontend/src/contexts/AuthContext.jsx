@@ -1,18 +1,24 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { authService } from '@/services/authService';
-import { authMfaService } from '@/services/mfaService';
-import { userService } from '@/services/authService';
-import { assetService } from '@/services/assetService';
-import { useNavigate } from 'react-router-dom';
-import { resolveMediaUrl } from '@/utils/media';
-import { useMsalSafe } from '@/hooks/useMsalSafe';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+} from "react";
+import { authService } from "@/services/authService";
+import { authMfaService } from "@/services/mfaService";
+import { userService } from "@/services/authService";
+import { assetService } from "@/services/assetService";
+import { useNavigate } from "react-router-dom";
+import { resolveMediaUrl } from "@/utils/media";
+import { useMsalSafe } from "@/hooks/useMsalSafe";
 
 const AuthContext = createContext(null);
 
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
+    throw new Error("useAuth must be used within an AuthProvider");
   }
   return context;
 };
@@ -24,7 +30,10 @@ export const AuthProvider = ({ children }) => {
 
   // Initialize isAuthenticated based on token presence to avoid flash of login page or unintended redirects on refresh
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
-    return !!(localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken'));
+    return !!(
+      localStorage.getItem("accessToken") ||
+      sessionStorage.getItem("accessToken")
+    );
   });
 
   // MFA login state
@@ -39,11 +48,12 @@ export const AuthProvider = ({ children }) => {
   const fetchUserAsset = useCallback((userData) => {
     const username = userData?.username || userData?.email;
     if (!username) return;
-    assetService.lookupAssetByUser(username)
+    assetService
+      .lookupAssetByUser(username)
       .then((asset) => {
         if (asset) {
           setUserAsset(asset);
-          localStorage.setItem('userAssetId', asset.assetId || '');
+          localStorage.setItem("userAssetId", asset.assetId || "");
         }
       })
       .catch(() => {});
@@ -51,7 +61,9 @@ export const AuthProvider = ({ children }) => {
 
   const checkAuth = useCallback(async () => {
     try {
-      const token = localStorage.getItem('accessToken') || sessionStorage.getItem('accessToken');
+      const token =
+        localStorage.getItem("accessToken") ||
+        sessionStorage.getItem("accessToken");
       if (token) {
         const response = await userService.getCurrentUser();
         // The API returns { success: true, data: { user_details... } }
@@ -65,17 +77,16 @@ export const AuthProvider = ({ children }) => {
         }
       }
     } catch (error) {
-      console.error('Auth check failed:', error);
+      console.error("Auth check failed:", error);
       // If it's a 401 or 403, the token is likely invalid/expired
       if (error.response?.status === 401 || error.response?.status === 403) {
-        localStorage.removeItem('accessToken');
-        localStorage.removeItem('refreshToken');
-        sessionStorage.removeItem('accessToken');
-        sessionStorage.removeItem('refreshToken');
+        localStorage.removeItem("accessToken");
+        localStorage.removeItem("refreshToken");
+        sessionStorage.removeItem("accessToken");
+        sessionStorage.removeItem("refreshToken");
         setIsAuthenticated(false);
         setUser(null);
       }
-
     } finally {
       setLoading(false);
     }
@@ -89,24 +100,27 @@ export const AuthProvider = ({ children }) => {
   // Handle Microsoft redirect response - only if MSAL is available
   useEffect(() => {
     if (!instance) return;
-    
-    instance.handleRedirectPromise().then(async (response) => {
-      if (response && response.accessToken) {
-        setLoading(true);
-        try {
-          const result = await socialLogin('MICROSOFT', response.accessToken);
-          if (result.success) {
-            navigate('/dashboard/home');
+
+    instance
+      .handleRedirectPromise()
+      .then(async (response) => {
+        if (response && response.accessToken) {
+          setLoading(true);
+          try {
+            const result = await socialLogin("MICROSOFT", response.accessToken);
+            if (result.success) {
+              navigate("/dashboard/home");
+            }
+          } catch (error) {
+            console.error("Microsoft redirect login failed:", error);
+          } finally {
+            setLoading(false);
           }
-        } catch (error) {
-          console.error("Microsoft redirect login failed:", error);
-        } finally {
-          setLoading(false);
         }
-      }
-    }).catch(error => {
-      console.error("MSAL Redirect Error:", error);
-    });
+      })
+      .catch((error) => {
+        console.error("MSAL Redirect Error:", error);
+      });
   }, [instance, navigate]);
 
   const login = async (credentials) => {
@@ -121,10 +135,10 @@ export const AuthProvider = ({ children }) => {
         setMfaPending(true);
         setMfaToken(authData.mfaToken);
         setMfaRememberMe(credentials.rememberMe);
-        return { 
-          success: false, 
+        return {
+          success: false,
           requiresMfa: true,
-          message: 'MFA verification required'
+          message: "MFA verification required",
         };
       }
 
@@ -132,10 +146,10 @@ export const AuthProvider = ({ children }) => {
       const storage = credentials.rememberMe ? localStorage : sessionStorage;
 
       if (authData.accessToken) {
-        storage.setItem('accessToken', authData.accessToken);
+        storage.setItem("accessToken", authData.accessToken);
       }
       if (authData.refreshToken) {
-        storage.setItem('refreshToken', authData.refreshToken);
+        storage.setItem("refreshToken", authData.refreshToken);
       }
 
       // Fetch full user profile to ensure roles and other details are fresh
@@ -148,7 +162,10 @@ export const AuthProvider = ({ children }) => {
         fetchUserAsset(fullUserData);
         return { success: true, data: fullUserData };
       } catch (profileError) {
-        console.error("Failed to fetch full profile after login:", profileError);
+        console.error(
+          "Failed to fetch full profile after login:",
+          profileError,
+        );
         const userData = authData.user;
         setUser(userData);
         setIsAuthenticated(true);
@@ -156,11 +173,14 @@ export const AuthProvider = ({ children }) => {
         return { success: true, data: userData };
       }
     } catch (error) {
-      console.error('Login failed:', error);
-      const serverMessage = error.response?.data?.message || error.response?.data?.error || error.message;
+      console.error("Login failed:", error);
+      const serverMessage =
+        error.response?.data?.message ||
+        error.response?.data?.error ||
+        error.message;
       return {
         success: false,
-        error: serverMessage || 'Login failed. Please try again.'
+        error: serverMessage || "Login failed. Please try again.",
       };
     }
   };
@@ -173,12 +193,12 @@ export const AuthProvider = ({ children }) => {
 
       // Store tokens
       const storage = rememberMe ? localStorage : sessionStorage;
-      
+
       if (authData.accessToken) {
-        storage.setItem('accessToken', authData.accessToken);
+        storage.setItem("accessToken", authData.accessToken);
       }
       if (authData.refreshToken) {
-        storage.setItem('refreshToken', authData.refreshToken);
+        storage.setItem("refreshToken", authData.refreshToken);
       }
 
       // Clear MFA pending state
@@ -197,14 +217,15 @@ export const AuthProvider = ({ children }) => {
       return {
         success: true,
         data: fullUserData,
-        message: response.message || 'Login successful'
+        message: response.message || "Login successful",
       };
     } catch (error) {
-      console.error('MFA verification failed:', error);
-      const serverMessage = error.response?.data?.message || 'Invalid code. Please try again.';
+      console.error("MFA verification failed:", error);
+      const serverMessage =
+        error.response?.data?.message || "Invalid code. Please try again.";
       return {
         success: false,
-        error: serverMessage
+        error: serverMessage,
       };
     }
   };
@@ -224,29 +245,35 @@ export const AuthProvider = ({ children }) => {
       // Registration now requires admin approval — no auto-login
       // Access token is only issued after admin approves the account
       if (authData.accessToken) {
-        localStorage.setItem('accessToken', authData.accessToken);
+        localStorage.setItem("accessToken", authData.accessToken);
         if (authData.refreshToken) {
-          localStorage.setItem('refreshToken', authData.refreshToken);
+          localStorage.setItem("refreshToken", authData.refreshToken);
         }
         const currentUser = authData.user;
         setUser(currentUser);
         setIsAuthenticated(true);
       }
 
-      return { success: true, pendingApproval: !!authData.pendingApproval, data: authData };
+      return {
+        success: true,
+        pendingApproval: !!authData.pendingApproval,
+        data: authData,
+      };
     } catch (error) {
-      console.error('Registration failed:', error);
+      console.error("Registration failed:", error);
       // Extract field-level validation errors from the response (returned by @Valid failures)
       const validationErrors = error.response?.data?.data;
       let errorMessage;
-      if (validationErrors && typeof validationErrors === 'object') {
-        errorMessage = Object.values(validationErrors).join('. ');
+      if (validationErrors && typeof validationErrors === "object") {
+        errorMessage = Object.values(validationErrors).join(". ");
       } else {
-        errorMessage = error.response?.data?.message || 'Registration failed. Please try again.';
+        errorMessage =
+          error.response?.data?.message ||
+          "Registration failed. Please try again.";
       }
       return {
         success: false,
-        error: errorMessage
+        error: errorMessage,
       };
     }
   };
@@ -260,26 +287,28 @@ export const AuthProvider = ({ children }) => {
       if (authData.requiresMfa) {
         setMfaPending(true);
         setMfaToken(authData.mfaToken);
-        return { 
-          success: false, 
+        return {
+          success: false,
           requiresMfa: true,
-          message: 'MFA verification required'
+          message: "MFA verification required",
         };
       }
 
       // Social login stores tokens in localStorage for persistence across tabs
-      localStorage.setItem('accessToken', authData.accessToken);
+      localStorage.setItem("accessToken", authData.accessToken);
       if (authData.refreshToken) {
-        localStorage.setItem('refreshToken', authData.refreshToken);
+        localStorage.setItem("refreshToken", authData.refreshToken);
       }
 
       await checkAuth();
       return { success: true, data: authData.user };
     } catch (error) {
-      console.error('Social login failed:', error);
+      console.error("Social login failed:", error);
       return {
         success: false,
-        error: error.response?.data?.message || 'Social login failed. Please try again.'
+        error:
+          error.response?.data?.message ||
+          "Social login failed. Please try again.",
       };
     }
   };
@@ -288,21 +317,21 @@ export const AuthProvider = ({ children }) => {
     try {
       await authService.logout();
     } catch (error) {
-      console.error('Logout error:', error);
+      console.error("Logout error:", error);
     } finally {
       // Clear local state regardless of API call success
-      localStorage.removeItem('accessToken');
-      localStorage.removeItem('refreshToken');
-      sessionStorage.removeItem('accessToken');
-      sessionStorage.removeItem('refreshToken');
+      localStorage.removeItem("accessToken");
+      localStorage.removeItem("refreshToken");
+      sessionStorage.removeItem("accessToken");
+      sessionStorage.removeItem("refreshToken");
 
       setUser(null);
       setUserAsset(null);
-      localStorage.removeItem('userAssetId');
+      localStorage.removeItem("userAssetId");
       setIsAuthenticated(false);
       setMfaPending(false);
       setMfaToken(null);
-      navigate('/auth/sign-in');
+      navigate("/auth/sign-in");
     }
   };
 
@@ -311,10 +340,10 @@ export const AuthProvider = ({ children }) => {
       await authService.forgotPassword(email);
       return { success: true };
     } catch (error) {
-      console.error('Forgot password failed:', error);
+      console.error("Forgot password failed:", error);
       return {
         success: false,
-        error: error.response?.data?.message || 'Failed to send reset email.'
+        error: error.response?.data?.message || "Failed to send reset email.",
       };
     }
   };
@@ -324,10 +353,10 @@ export const AuthProvider = ({ children }) => {
       await authService.resetPassword(token, newPassword);
       return { success: true };
     } catch (error) {
-      console.error('Reset password failed:', error);
+      console.error("Reset password failed:", error);
       return {
         success: false,
-        error: error.response?.data?.message || 'Failed to reset password.'
+        error: error.response?.data?.message || "Failed to reset password.",
       };
     }
   };
@@ -337,10 +366,10 @@ export const AuthProvider = ({ children }) => {
       await authService.verifyEmail(token);
       return { success: true };
     } catch (error) {
-      console.error('Email verification failed:', error);
+      console.error("Email verification failed:", error);
       return {
         success: false,
-        error: error.response?.data?.message || 'Email verification failed.'
+        error: error.response?.data?.message || "Email verification failed.",
       };
     }
   };
@@ -350,10 +379,10 @@ export const AuthProvider = ({ children }) => {
       await authService.verifyPhone(phoneNumber, otp);
       return { success: true };
     } catch (error) {
-      console.error('Phone verification failed:', error);
+      console.error("Phone verification failed:", error);
       return {
         success: false,
-        error: error.response?.data?.message || 'Phone verification failed.'
+        error: error.response?.data?.message || "Phone verification failed.",
       };
     }
   };
@@ -363,10 +392,10 @@ export const AuthProvider = ({ children }) => {
       await authService.sendOtp(phoneNumber);
       return { success: true };
     } catch (error) {
-      console.error('Send OTP failed:', error);
+      console.error("Send OTP failed:", error);
       return {
         success: false,
-        error: error.response?.data?.message || 'Failed to send OTP.'
+        error: error.response?.data?.message || "Failed to send OTP.",
       };
     }
   };
@@ -376,10 +405,12 @@ export const AuthProvider = ({ children }) => {
       await authService.resendVerification(email);
       return { success: true };
     } catch (error) {
-      console.error('Resend verification failed:', error);
+      console.error("Resend verification failed:", error);
       return {
         success: false,
-        error: error.response?.data?.message || 'Failed to resend verification email.'
+        error:
+          error.response?.data?.message ||
+          "Failed to resend verification email.",
       };
     }
   };
@@ -390,10 +421,10 @@ export const AuthProvider = ({ children }) => {
       setUser(updatedUser);
       return { success: true, data: updatedUser };
     } catch (error) {
-      console.error('Profile update failed:', error);
+      console.error("Profile update failed:", error);
       return {
         success: false,
-        error: error.response?.data?.message || 'Failed to update profile.'
+        error: error.response?.data?.message || "Failed to update profile.",
       };
     }
   };
@@ -405,7 +436,9 @@ export const AuthProvider = ({ children }) => {
       const updatedUser = payload?.data ?? payload;
 
       if (updatedUser?.id) {
-        const avatar = resolveMediaUrl(updatedUser.profilePictureUrl || updatedUser.avatar);
+        const avatar = resolveMediaUrl(
+          updatedUser.profilePictureUrl || updatedUser.avatar,
+        );
         if (avatar) {
           localStorage.setItem(`profile_picture_${updatedUser.id}`, avatar);
         }
@@ -414,10 +447,11 @@ export const AuthProvider = ({ children }) => {
       setUser(updatedUser);
       return { success: true, data: updatedUser };
     } catch (error) {
-      console.error('Profile picture upload failed:', error);
+      console.error("Profile picture upload failed:", error);
       return {
         success: false,
-        error: error.response?.data?.message || 'Failed to upload profile picture.'
+        error:
+          error.response?.data?.message || "Failed to upload profile picture.",
       };
     }
   };

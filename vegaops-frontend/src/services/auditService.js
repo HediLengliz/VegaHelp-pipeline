@@ -1,14 +1,14 @@
-import api from './api';
+import api from "./api";
 
 // API endpoints - using the centralized Audit Service
-const AUDIT_API = '/auditservice';
+const AUDIT_API = "/auditservice";
 // Legacy ticket audits (still available on ticket-service)
-const TICKET_AUDITS_API = '/ticketservice/audits';
+const TICKET_AUDITS_API = "/ticketservice/audits";
 
 // Get audit history for a specific ticket (from centralized audit service)
 export const getTicketAudits = async (ticketId, page = 0, size = 20) => {
   const response = await api.get(`${AUDIT_API}/ticket/${ticketId}`, {
-    params: { page, size }
+    params: { page, size },
   });
   return response.data;
 };
@@ -26,9 +26,14 @@ export const getTicketHistory = async (ticketId) => {
 };
 
 // Get all audits with pagination
-export const getAllAudits = async (page = 0, size = 20, sortBy = 'timestamp', sortDir = 'DESC') => {
+export const getAllAudits = async (
+  page = 0,
+  size = 20,
+  sortBy = "timestamp",
+  sortDir = "DESC",
+) => {
   const response = await api.get(`${AUDIT_API}/all`, {
-    params: { page, size, sortBy, sortDir }
+    params: { page, size, sortBy, sortDir },
   });
   return response.data;
 };
@@ -44,17 +49,25 @@ export const deleteAudits = async (ids) => {
 };
 
 // Get audits by entity type and ID
-export const getAuditsByEntity = async (entityType, entityId, page = 0, size = 20) => {
-  const response = await api.get(`${AUDIT_API}/getauditsbyentity/${entityType}/${entityId}`, {
-    params: { page, size }
-  });
+export const getAuditsByEntity = async (
+  entityType,
+  entityId,
+  page = 0,
+  size = 20,
+) => {
+  const response = await api.get(
+    `${AUDIT_API}/getauditsbyentity/${entityType}/${entityId}`,
+    {
+      params: { page, size },
+    },
+  );
   return response.data;
 };
 
 // Get audits by user ID
 export const getAuditsByUser = async (userId, page = 0, size = 20) => {
   const response = await api.get(`${AUDIT_API}/getauditsbyuser/${userId}`, {
-    params: { page, size }
+    params: { page, size },
   });
   return response.data;
 };
@@ -62,7 +75,7 @@ export const getAuditsByUser = async (userId, page = 0, size = 20) => {
 // Get audit statistics
 export const getAuditStats = async (start, end) => {
   const response = await api.get(`${AUDIT_API}/getstats`, {
-    params: { start, end }
+    params: { start, end },
   });
   return response.data;
 };
@@ -70,21 +83,24 @@ export const getAuditStats = async (start, end) => {
 // Get compliance violations
 export const getComplianceViolations = async (start, end) => {
   const response = await api.get(`${AUDIT_API}/getcomplianceviolations`, {
-    params: { start, end }
+    params: { start, end },
   });
   return response.data;
 };
 
 // File compliance report for a ticket
 export const fileCompliance = async (ticketId, data) => {
-  const response = await api.post(`${AUDIT_API}/ticket/${ticketId}/compliance`, {
-    userId: data.userId,
-    userName: data.userName,
-    userEmail: data.userEmail,
-    description: data.reason || data.description,
-    severity: 'HIGH',
-    correlationId: ticketId
-  });
+  const response = await api.post(
+    `${AUDIT_API}/ticket/${ticketId}/compliance`,
+    {
+      userId: data.userId,
+      userName: data.userName,
+      userEmail: data.userEmail,
+      description: data.reason || data.description,
+      severity: "HIGH",
+      correlationId: ticketId,
+    },
+  );
   return response.data;
 };
 

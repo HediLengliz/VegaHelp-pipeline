@@ -2,8 +2,8 @@
 
 // Format a date to relative time (e.g., "2 hours ago")
 export function formatDistanceToNow(date) {
-  if (!date) return 'Unknown';
-  
+  if (!date) return "Unknown";
+
   const now = new Date();
   const past = new Date(date);
   const diffMs = now - past;
@@ -16,59 +16,61 @@ export function formatDistanceToNow(date) {
   const diffYears = Math.floor(diffDays / 365);
 
   if (diffSecs < 60) {
-    return 'Just now';
+    return "Just now";
   } else if (diffMins < 60) {
-    return `${diffMins} minute${diffMins > 1 ? 's' : ''} ago`;
+    return `${diffMins} minute${diffMins > 1 ? "s" : ""} ago`;
   } else if (diffHours < 24) {
-    return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
+    return `${diffHours} hour${diffHours > 1 ? "s" : ""} ago`;
   } else if (diffDays < 7) {
-    return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
+    return `${diffDays} day${diffDays > 1 ? "s" : ""} ago`;
   } else if (diffWeeks < 4) {
-    return `${diffWeeks} week${diffWeeks > 1 ? 's' : ''} ago`;
+    return `${diffWeeks} week${diffWeeks > 1 ? "s" : ""} ago`;
   } else if (diffMonths < 12) {
-    return `${diffMonths} month${diffMonths > 1 ? 's' : ''} ago`;
+    return `${diffMonths} month${diffMonths > 1 ? "s" : ""} ago`;
   } else {
-    return `${diffYears} year${diffYears > 1 ? 's' : ''} ago`;
+    return `${diffYears} year${diffYears > 1 ? "s" : ""} ago`;
   }
 }
 
 // Format a date to locale string
 export function formatDate(date, options = {}) {
-  if (!date) return '';
-  
+  if (!date) return "";
+
   const defaultOptions = {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    ...options
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    ...options,
   };
-  
-  return new Date(date).toLocaleDateString('en-US', defaultOptions);
+
+  return new Date(date).toLocaleDateString("en-US", defaultOptions);
 }
 
 // Format a date with time
 export function formatDateTime(date) {
-  if (!date) return '';
-  
-  return new Date(date).toLocaleString('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
+  if (!date) return "";
+
+  return new Date(date).toLocaleString("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   });
 }
 
 // Check if a date is today
 export function isToday(date) {
   if (!date) return false;
-  
+
   const d = new Date(date);
   const today = new Date();
-  
-  return d.getDate() === today.getDate() &&
+
+  return (
+    d.getDate() === today.getDate() &&
     d.getMonth() === today.getMonth() &&
-    d.getFullYear() === today.getFullYear();
+    d.getFullYear() === today.getFullYear()
+  );
 }
 
 // Get the start of the day

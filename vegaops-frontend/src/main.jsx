@@ -9,7 +9,7 @@ import { NotificationProvider } from "@/contexts/NotificationContext";
 import { CompanyProvider } from "@/contexts/CompanyContext";
 import { AppThemeProvider, useTheme } from "@/contexts/ThemeContext";
 import { Toaster } from "react-hot-toast";
-import { GoogleOAuthProvider } from '@react-oauth/google';
+import { GoogleOAuthProvider } from "@react-oauth/google";
 import { MsalProvider } from "@azure/msal-react";
 import "./styles/tailwind.css";
 import "./styles/auth.css";
@@ -23,7 +23,7 @@ const createMsalInstance = async () => {
     await msalInstance.initialize();
     return msalInstance;
   } catch (error) {
-    console.warn('Failed to initialize MSAL:', error.message);
+    console.warn("Failed to initialize MSAL:", error.message);
     return null;
   }
 };
@@ -71,7 +71,7 @@ const MsalAuthWrapper = ({ children }) => {
 
   React.useEffect(() => {
     let isMounted = true;
-    
+
     const initMsal = async () => {
       try {
         const instance = await createMsalInstance();
@@ -79,7 +79,7 @@ const MsalAuthWrapper = ({ children }) => {
           setMsalInstance(instance);
         }
       } catch (error) {
-        console.error('MSAL initialization error:', error);
+        console.error("MSAL initialization error:", error);
       } finally {
         if (isMounted) {
           setIsLoading(false);
@@ -88,7 +88,7 @@ const MsalAuthWrapper = ({ children }) => {
     };
 
     initMsal();
-    
+
     return () => {
       isMounted = false;
     };
@@ -96,13 +96,15 @@ const MsalAuthWrapper = ({ children }) => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-900">
+      <div className="flex min-h-screen items-center justify-center bg-gray-50 dark:bg-gray-900">
         <div className="flex flex-col items-center gap-4">
           <div className="relative">
-            <div className="absolute inset-0 bg-blue-500/20 blur-xl rounded-full animate-pulse" />
-            <div className="h-10 w-10 border-4 border-blue-500/30 border-t-blue-500 rounded-full animate-spin relative" />
+            <div className="absolute inset-0 animate-pulse rounded-full bg-blue-500/20 blur-xl" />
+            <div className="relative h-10 w-10 animate-spin rounded-full border-4 border-blue-500/30 border-t-blue-500" />
           </div>
-          <p className="text-gray-600 dark:text-gray-400 text-sm">Initializing...</p>
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Initializing...
+          </p>
         </div>
       </div>
     );
@@ -128,7 +130,9 @@ root.render(
               <AuthProvider>
                 <CompanyProvider>
                   <NotificationProvider>
-                    <GoogleOAuthProvider clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}>
+                    <GoogleOAuthProvider
+                      clientId={import.meta.env.VITE_GOOGLE_CLIENT_ID}
+                    >
                       <App />
                     </GoogleOAuthProvider>
                   </NotificationProvider>
@@ -140,5 +144,5 @@ root.render(
         </ThemeProvider>
       </AppThemeProvider>
     </BrowserRouter>
-  </React.StrictMode>
+  </React.StrictMode>,
 );

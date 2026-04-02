@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
-import notificationService from '../services/notificationService';
-import { useNotifications as useNotificationContext } from '../contexts/NotificationContext';
+import { useState, useEffect, useCallback } from "react";
+import notificationService from "../services/notificationService";
+import { useNotifications as useNotificationContext } from "../contexts/NotificationContext";
 
 // Custom hook for managing notifications with context and API fallback
 export const useNotifications = (userId) => {
@@ -9,7 +9,7 @@ export const useNotifications = (userId) => {
   let contextUnreadCount = 0;
   let contextMarkAsRead = null;
   let contextMarkAllAsRead = null;
-  
+
   try {
     const context = useNotificationContext();
     contextNotifications = context.notifications;
@@ -33,29 +33,36 @@ export const useNotifications = (userId) => {
     setError(null);
 
     try {
-      const response = await notificationService.getUserNotifications(userId, 0, 20);
+      const response = await notificationService.getUserNotifications(
+        userId,
+        0,
+        20,
+      );
       setNotifications(response.content || []);
 
       // Calculate unread count
       const unread = notificationService.getUnreadCount(response.content || []);
       setUnreadCount(unread);
     } catch (err) {
-      console.error('Error fetching notifications:', err);
-      setError('Failed to load notifications');
+      console.error("Error fetching notifications:", err);
+      setError("Failed to load notifications");
     } finally {
       setLoading(false);
     }
   }, [userId]);
 
   // Mark notification as read
-  const markAsRead = useCallback((notificationId) => {
-    if (contextMarkAsRead) {
-      contextMarkAsRead(notificationId);
-    } else {
-      notificationService.markAsRead(notificationId);
-      setUnreadCount(prev => Math.max(0, prev - 1));
-    }
-  }, [contextMarkAsRead]);
+  const markAsRead = useCallback(
+    (notificationId) => {
+      if (contextMarkAsRead) {
+        contextMarkAsRead(notificationId);
+      } else {
+        notificationService.markAsRead(notificationId);
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+      }
+    },
+    [contextMarkAsRead],
+  );
 
   // Mark all notifications as read
   const markAllAsRead = useCallback(() => {
@@ -87,13 +94,15 @@ export const useNotifications = (userId) => {
   }, [fetchNotifications, contextNotifications, contextUnreadCount]);
 
   return {
-    notifications: contextNotifications !== null ? contextNotifications : notifications,
+    notifications:
+      contextNotifications !== null ? contextNotifications : notifications,
     loading,
     error,
-    unreadCount: contextNotifications !== null ? contextUnreadCount : unreadCount,
+    unreadCount:
+      contextNotifications !== null ? contextUnreadCount : unreadCount,
     fetchNotifications,
     markAsRead,
-    markAllAsRead
+    markAllAsRead,
   };
 };
 

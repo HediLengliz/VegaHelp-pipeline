@@ -10,7 +10,7 @@ import Chart from "react-apexcharts";
 
 export function StatisticsChart({ color, chart, title, description, footer }) {
   return (
-    <Card className="border border-blue-gray-50 shadow-none rounded-none bg-transparent">
+    <Card className="rounded-none border border-blue-gray-50 bg-transparent shadow-none">
       <CardBody className="p-0">
         <Chart {...chart} />
       </CardBody>

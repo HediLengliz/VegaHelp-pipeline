@@ -1,14 +1,20 @@
-import api from './api';
+import api from "./api";
 
-const COMMENTS_API = '/tickets/comments';
+const COMMENTS_API = "/tickets/comments";
 
 export const addComment = async (ticketId, commentData) => {
-  const response = await api.post(`${COMMENTS_API}/addcomment/${ticketId}`, commentData);
+  const response = await api.post(
+    `${COMMENTS_API}/addcomment/${ticketId}`,
+    commentData,
+  );
   return response.data;
 };
 
 export const addCommentByNumber = async (ticketNumber, commentData) => {
-  const response = await api.post(`${COMMENTS_API}/addcommentbynumber/${ticketNumber}`, commentData);
+  const response = await api.post(
+    `${COMMENTS_API}/addcommentbynumber/${ticketNumber}`,
+    commentData,
+  );
   return response.data;
 };
 
@@ -18,7 +24,9 @@ export const getComments = async (ticketId) => {
 };
 
 export const getPublicComments = async (ticketId) => {
-  const response = await api.get(`${COMMENTS_API}/getpubliccomments/${ticketId}`);
+  const response = await api.get(
+    `${COMMENTS_API}/getpubliccomments/${ticketId}`,
+  );
   return response.data;
 };
 
@@ -28,21 +36,31 @@ export const getComment = async (commentId) => {
 };
 
 export const updateComment = async (commentId, content) => {
-  const response = await api.put(`${COMMENTS_API}/updatecomment/${commentId}`, null, {
-    params: { content }
-  });
+  const response = await api.put(
+    `${COMMENTS_API}/updatecomment/${commentId}`,
+    null,
+    {
+      params: { content },
+    },
+  );
   return response.data;
 };
 
 export const deleteComment = async (commentId) => {
-  const response = await api.delete(`${COMMENTS_API}/deletecomment/${commentId}`);
+  const response = await api.delete(
+    `${COMMENTS_API}/deletecomment/${commentId}`,
+  );
   return response.data;
 };
 
 export const addReaction = async (commentId, emoji) => {
-  const response = await api.post(`${COMMENTS_API}/addreaction/${commentId}`, null, {
-    params: { emoji }
-  });
+  const response = await api.post(
+    `${COMMENTS_API}/addreaction/${commentId}`,
+    null,
+    {
+      params: { emoji },
+    },
+  );
   return response.data;
 };
 
@@ -54,7 +72,7 @@ export const commentService = {
   getComment,
   updateComment,
   deleteComment,
-  addReaction
+  addReaction,
 };
 
 export default commentService;

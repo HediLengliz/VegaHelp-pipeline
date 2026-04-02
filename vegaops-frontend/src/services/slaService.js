@@ -1,6 +1,6 @@
-import api from './api';
+import api from "./api";
 
-const SLA_API = '/ticketservice/sla';
+const SLA_API = "/ticketservice/sla";
 
 export const getSlaStatus = async (ticketId) => {
   const response = await api.get(`${SLA_API}/getstatus/${ticketId}`);
@@ -8,7 +8,9 @@ export const getSlaStatus = async (ticketId) => {
 };
 
 export const getSlaStatusByNumber = async (ticketNumber) => {
-  const response = await api.get(`${SLA_API}/getstatusbynumber/${ticketNumber}`);
+  const response = await api.get(
+    `${SLA_API}/getstatusbynumber/${ticketNumber}`,
+  );
   return response.data;
 };
 
@@ -33,7 +35,10 @@ export const createPolicy = async (policyData) => {
 };
 
 export const updatePolicy = async (policyId, policyData) => {
-  const response = await api.put(`${SLA_API}/updatepolicy/${policyId}`, policyData);
+  const response = await api.put(
+    `${SLA_API}/updatepolicy/${policyId}`,
+    policyData,
+  );
   return response.data;
 };
 
@@ -50,7 +55,7 @@ export const slaService = {
   getPolicyByPriority,
   createPolicy,
   updatePolicy,
-  deletePolicy
+  deletePolicy,
 };
 
 export default slaService;

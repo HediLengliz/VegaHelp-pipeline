@@ -1,11 +1,13 @@
-import api from './api';
+import api from "./api";
 
-const BASE_PATH = '/identity';
+const BASE_PATH = "/identity";
 
 export const identityService = {
   // Get user status (Live from AD)
   getUserStatus: async (userIdentifier) => {
-    const response = await api.get(`${BASE_PATH}/users/${userIdentifier}/status/live`);
+    const response = await api.get(
+      `${BASE_PATH}/users/${userIdentifier}/status/live`,
+    );
     return response.data;
   },
 
@@ -17,7 +19,9 @@ export const identityService = {
 
   // Lock AD account
   lockAccount: async (userIdentifier) => {
-    const response = await api.post(`${BASE_PATH}/users/${userIdentifier}/lock`);
+    const response = await api.post(
+      `${BASE_PATH}/users/${userIdentifier}/lock`,
+    );
     return response.data;
   },
 
@@ -28,10 +32,13 @@ export const identityService = {
       userIdentifier: request.userIdentifier || request.userId,
       generateTemporaryPassword: true,
       forceChangeOnNextLogin: request.requireChange !== false,
-      reason: request.reason || 'Password reset via management console',
-      ticketNumber: request.ticketNumber || null
+      reason: request.reason || "Password reset via management console",
+      ticketNumber: request.ticketNumber || null,
     };
-    const response = await api.post(`${BASE_PATH}/users/password/reset`, payload);
+    const response = await api.post(
+      `${BASE_PATH}/users/password/reset`,
+      payload,
+    );
     return response.data;
   },
 
@@ -43,19 +50,25 @@ export const identityService = {
 
   // Get active sessions
   getActiveSessions: async (userIdentifier) => {
-    const response = await api.get(`${BASE_PATH}/users/${userIdentifier}/sessions`);
+    const response = await api.get(
+      `${BASE_PATH}/users/${userIdentifier}/sessions`,
+    );
     return response.data;
   },
 
   // Terminate all sessions
   terminateAllSessions: async (userIdentifier) => {
-    const response = await api.post(`${BASE_PATH}/users/${userIdentifier}/sessions/terminate`);
+    const response = await api.post(
+      `${BASE_PATH}/users/${userIdentifier}/sessions/terminate`,
+    );
     return response.data;
   },
 
   // Restore session — notifies user their access has been restored
   restoreSession: async (userIdentifier) => {
-    const response = await api.post(`${BASE_PATH}/users/${userIdentifier}/sessions/restore`);
+    const response = await api.post(
+      `${BASE_PATH}/users/${userIdentifier}/sessions/restore`,
+    );
     return response.data;
   },
 
@@ -67,7 +80,9 @@ export const identityService = {
 
   // Link web user to AD account
   linkAdAccount: async (userId, adUsername) => {
-    const response = await api.post(`${BASE_PATH}/users/${userId}/link-ad`, { adUsername });
+    const response = await api.post(`${BASE_PATH}/users/${userId}/link-ad`, {
+      adUsername,
+    });
     return response.data;
   },
 
@@ -86,7 +101,9 @@ export const identityService = {
   // Verify the current lock/unlock state of an account directly from Azure AD
   // Returns: { username, adObjectId, linkedToAzureAd, azureAdStatus, isLocked, message }
   verifyLockStatus: async (userIdentifier) => {
-    const response = await api.get(`${BASE_PATH}/users/${userIdentifier}/verify-lock-status`);
+    const response = await api.get(
+      `${BASE_PATH}/users/${userIdentifier}/verify-lock-status`,
+    );
     return response.data;
   },
 
@@ -97,7 +114,9 @@ export const identityService = {
   },
 
   syncUsersFromUserService: async () => {
-    const response = await api.post(`${BASE_PATH}/users/sync-from-users-service`);
+    const response = await api.post(
+      `${BASE_PATH}/users/sync-from-users-service`,
+    );
     return response.data;
   },
 
@@ -111,14 +130,16 @@ export const identityService = {
   // Optionally pass companyId to also assign them to a company
   addAzureAdUserToStaff: async (dto, companyId) => {
     const params = companyId ? { companyId } : {};
-    const response = await api.post(`${BASE_PATH}/users/add-to-staff`, dto, { params });
+    const response = await api.post(`${BASE_PATH}/users/add-to-staff`, dto, {
+      params,
+    });
     return response.data;
   },
 
   // Create user (delegates to User Service)
   createUser: async (userData) => {
     // This calls the User Service to create a user in VegaOps
-    const response = await api.post('/users', userData);
+    const response = await api.post("/users", userData);
     return response.data;
   },
 
@@ -131,7 +152,10 @@ export const identityService = {
 
   // Provision a new user into Azure AD and register them under a specific company
   provisionCompanyUser: async (companyId, data) => {
-    const response = await api.post(`${BASE_PATH}/companies/${companyId}/provision-user`, data);
+    const response = await api.post(
+      `${BASE_PATH}/companies/${companyId}/provision-user`,
+      data,
+    );
     return response.data;
   },
 

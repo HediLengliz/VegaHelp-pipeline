@@ -1,14 +1,14 @@
-import { createContext, useContext, useState } from 'react';
+import { createContext, useContext, useState } from "react";
 
 // Default configuration
 const initialState = {
   fontFamily: `'Public Sans', sans-serif`,
   borderRadius: 8,
-  themeDirection: 'ltr',
-  presetColor: 'default',
-  mode: 'light',
+  themeDirection: "ltr",
+  presetColor: "default",
+  mode: "light",
   container: true,
-  miniDrawer: false
+  miniDrawer: false,
 };
 
 const ConfigContext = createContext(initialState);
@@ -54,7 +54,7 @@ export const ConfigProvider = ({ children }) => {
         onChangeDirection,
         onChangeMiniDrawer,
         onChangeFontFamily,
-        onChangeBorderRadius
+        onChangeBorderRadius,
       }}
     >
       {children}
@@ -65,7 +65,7 @@ export const ConfigProvider = ({ children }) => {
 export const useConfig = () => {
   const context = useContext(ConfigContext);
   if (!context) {
-    throw new Error('useConfig must be used within ConfigProvider');
+    throw new Error("useConfig must be used within ConfigProvider");
   }
   return context;
 };

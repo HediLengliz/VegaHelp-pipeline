@@ -34,10 +34,7 @@ import {
   ClockIcon as ClockOutlineIcon,
   UserGroupIcon,
 } from "@heroicons/react/24/outline";
-import {
-  useMaterialTailwindController,
-  setOpenSidenav,
-} from "@/context";
+import { useMaterialTailwindController, setOpenSidenav } from "@/context";
 import { useAuth } from "@/contexts/AuthContext";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { CompanySwitcher } from "@/components/CompanySwitcher";
@@ -88,13 +85,16 @@ const NOTIFICATION_ICONS = {
 function timeAgo(dateString) {
   if (!dateString) return "";
   const diffMins = Math.floor((Date.now() - new Date(dateString)) / 60000);
-  if (diffMins < 1)  return "Just now";
+  if (diffMins < 1) return "Just now";
   if (diffMins < 60) return `${diffMins}m ago`;
   const h = Math.floor(diffMins / 60);
   if (h < 24) return `${h}h ago`;
   const d = Math.floor(h / 24);
-  if (d < 7)  return `${d}d ago`;
-  return new Date(dateString).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  if (d < 7) return `${d}d ago`;
+  return new Date(dateString).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
 }
 
 const ACTIVITY_ICONS = {
@@ -126,13 +126,19 @@ function BellButton({ unreadCount, open, onClick }) {
       onClick={onClick}
       aria-label="Notifications"
       className={[
-        "relative flex items-center justify-center rounded-xl transition-all duration-200 h-10 w-10 md:h-11 md:w-11",
+        "relative flex h-10 w-10 items-center justify-center rounded-xl transition-all duration-200 md:h-11 md:w-11",
         unreadCount > 0
-          ? "bg-[#1a6386]/10 dark:bg-blue-500/10 ring-pulse"
-          : "bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700",
-        open ? "ring-2 ring-[#1a6386]/40 dark:ring-blue-400/40 bg-[#1a6386]/10 dark:bg-blue-500/15" : "",
+          ? "ring-pulse bg-[#1a6386]/10 dark:bg-blue-500/10"
+          : "bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700",
+        open
+          ? "bg-[#1a6386]/10 ring-2 ring-[#1a6386]/40 dark:bg-blue-500/15 dark:ring-blue-400/40"
+          : "",
       ].join(" ")}
-      style={unreadCount > 0 ? { animation: "ringPulse 2.5s ease-in-out infinite" } : {}}
+      style={
+        unreadCount > 0
+          ? { animation: "ringPulse 2.5s ease-in-out infinite" }
+          : {}
+      }
     >
       <BellIcon
         ref={bellRef}
@@ -143,9 +149,7 @@ function BellButton({ unreadCount, open, onClick }) {
         }`}
       />
       {unreadCount > 0 && (
-        <span
-          className="badge-pop absolute -top-1.5 -right-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br from-red-500 to-rose-600 text-[9px] font-bold text-white shadow-md ring-2 ring-white dark:ring-gray-900"
-        >
+        <span className="badge-pop to-rose-600 absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-gradient-to-br from-red-500 text-[9px] font-bold text-white shadow-md ring-2 ring-white dark:ring-gray-900">
           {unreadCount > 9 ? "9+" : unreadCount}
         </span>
       )}
@@ -162,15 +166,23 @@ export function DashboardNavbar() {
   const { pathname } = useLocation();
   const [layout, page] = pathname.split("/").filter((el) => el !== "");
 
-  const { notifications, activities, unreadCount, markAsRead, markAllAsRead, deleteNotification } =
-    useNotifications();
+  const {
+    notifications,
+    activities,
+    unreadCount,
+    markAsRead,
+    markAllAsRead,
+    deleteNotification,
+  } = useNotifications();
   const [showNotifications, setShowNotifications] = useState(false);
   const [bellTab, setBellTab] = useState("notifications");
   const { isDarkMode, toggleDarkMode } = useTheme();
 
   // Pending approval count — only for admins
   const [pendingApprovalCount, setPendingApprovalCount] = useState(0);
-  const isAdmin = ['ADMIN', 'SUPERADMIN', 'SUPER_ADMIN'].includes(user?.role?.toUpperCase());
+  const isAdmin = ["ADMIN", "SUPERADMIN", "SUPER_ADMIN"].includes(
+    user?.role?.toUpperCase(),
+  );
 
   const fetchPendingCount = useCallback(async () => {
     if (!isAdmin) return;
@@ -246,35 +258,37 @@ export function DashboardNavbar() {
       color="transparent"
       className={`transition-all duration-300 ${
         fixedNavbar
-          ? "sticky top-0 z-40 py-3 px-4 md:px-6 border-b border-gray-100 dark:border-gray-800 bg-white/90 dark:bg-gray-900/90 backdrop-blur-xl shadow-sm"
-          : "px-4 md:px-6 py-3"
+          ? "sticky top-0 z-40 border-b border-gray-100 bg-white/90 px-4 py-3 shadow-sm backdrop-blur-xl dark:border-gray-800 dark:bg-gray-900/90 md:px-6"
+          : "px-4 py-3 md:px-6"
       }`}
       fullWidth
       blurred={false}
     >
       <div className="flex flex-row items-center justify-between gap-2">
         {/* Left — breadcrumb */}
-        <div className="capitalize flex items-center gap-2 min-w-0">
+        <div className="flex min-w-0 items-center gap-2 capitalize">
           <IconButton
             variant="text"
             color="blue-gray"
-            className="xl:hidden rounded-xl dark:text-gray-300 dark:hover:bg-white/5 h-10 w-10 shrink-0"
+            className="h-10 w-10 shrink-0 rounded-xl dark:text-gray-300 dark:hover:bg-white/5 xl:hidden"
             onClick={() => setOpenSidenav(dispatch, !openSidenav)}
           >
             <Bars3Icon strokeWidth={2.5} className="h-5 w-5" />
           </IconButton>
-          <Breadcrumbs className={`bg-transparent p-0 transition-all ${fixedNavbar ? "mt-0" : ""}`}>
+          <Breadcrumbs
+            className={`bg-transparent p-0 transition-all ${fixedNavbar ? "mt-0" : ""}`}
+          >
             <Link to={`/${layout}`}>
               <Typography
                 variant="small"
-                className="font-medium text-gray-500 transition-all hover:text-[#1a6386] hover:opacity-100 dark:text-gray-400 dark:hover:text-blue-400 text-xs md:text-sm"
+                className="text-xs font-medium text-gray-500 transition-all hover:text-[#1a6386] hover:opacity-100 dark:text-gray-400 dark:hover:text-blue-400 md:text-sm"
               >
                 {layout}
               </Typography>
             </Link>
             <Typography
               variant="small"
-              className="font-bold text-gray-800 dark:text-gray-200 text-sm md:text-base truncate max-w-[120px] sm:max-w-none"
+              className="max-w-[120px] truncate text-sm font-bold text-gray-800 dark:text-gray-200 sm:max-w-none md:text-base"
             >
               {page}
             </Typography>
@@ -282,12 +296,12 @@ export function DashboardNavbar() {
         </div>
 
         {/* Right — actions */}
-        <div className="flex items-center gap-1.5 md:gap-2.5 shrink-0">
+        <div className="flex shrink-0 items-center gap-1.5 md:gap-2.5">
           {/* Dark mode */}
           <button
             onClick={toggleDarkMode}
             title={isDarkMode ? "Switch to light mode" : "Switch to dark mode"}
-            className="flex items-center justify-center h-10 w-10 md:h-11 md:w-11 rounded-xl bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 transition-all duration-200"
+            className="flex h-10 w-10 items-center justify-center rounded-xl bg-gray-100 transition-all duration-200 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 md:h-11 md:w-11"
           >
             {isDarkMode ? (
               <MoonIcon className="h-5 w-5 text-yellow-400" />
@@ -309,10 +323,11 @@ export function DashboardNavbar() {
 
             {showNotifications && (
               <div
-                className="absolute right-0 mt-3 w-80 sm:w-96 overflow-hidden rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 shadow-2xl z-50"
+                className="absolute right-0 z-50 mt-3 w-80 overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-900 sm:w-96"
                 style={{
                   maxWidth: "calc(100vw - 1rem)",
-                  animation: "dropdownIn 0.2s cubic-bezier(.22,.68,0,1.2) forwards",
+                  animation:
+                    "dropdownIn 0.2s cubic-bezier(.22,.68,0,1.2) forwards",
                   transformOrigin: "top right",
                 }}
               >
@@ -320,18 +335,28 @@ export function DashboardNavbar() {
                 <div className="h-1 w-full bg-gradient-to-r from-[#1a6386] via-blue-400 to-cyan-400" />
 
                 {/* Tabs */}
-                <div className="flex items-center border-b border-gray-100 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-800/60">
+                <div className="flex items-center border-b border-gray-100 bg-gray-50/80 dark:border-gray-800 dark:bg-gray-800/60">
                   {[
-                    { key: "notifications", label: "Notifications", Icon: BellIcon, badge: unreadCount },
-                    { key: "activity",      label: "Activity",      Icon: ClockOutlineIcon, badge: activities.length },
+                    {
+                      key: "notifications",
+                      label: "Notifications",
+                      Icon: BellIcon,
+                      badge: unreadCount,
+                    },
+                    {
+                      key: "activity",
+                      label: "Activity",
+                      Icon: ClockOutlineIcon,
+                      badge: activities.length,
+                    },
                   ].map(({ key, label, Icon, badge }) => (
                     <button
                       key={key}
                       onClick={() => setBellTab(key)}
-                      className={`flex-1 flex items-center justify-center gap-2 px-4 py-3.5 text-sm font-semibold transition-colors border-b-2 ${
+                      className={`flex flex-1 items-center justify-center gap-2 border-b-2 px-4 py-3.5 text-sm font-semibold transition-colors ${
                         bellTab === key
-                          ? "text-[#1a6386] dark:text-blue-400 border-[#1a6386] dark:border-blue-400"
-                          : "text-gray-500 dark:text-gray-400 border-transparent hover:text-gray-700 dark:hover:text-gray-200"
+                          ? "border-[#1a6386] text-[#1a6386] dark:border-blue-400 dark:text-blue-400"
+                          : "border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
                       }`}
                     >
                       <Icon className="h-4 w-4" />
@@ -341,7 +366,7 @@ export function DashboardNavbar() {
                           className={`flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-bold ${
                             key === "notifications"
                               ? "bg-red-500 text-white"
-                              : "bg-gray-200 dark:bg-gray-700 text-gray-600 dark:text-gray-300"
+                              : "bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300"
                           }`}
                         >
                           {badge > 9 ? "9+" : badge}
@@ -357,29 +382,36 @@ export function DashboardNavbar() {
                     {/* ── Pending approval banner (admins only) ── */}
                     {isAdmin && pendingApprovalCount > 0 && (
                       <button
-                        onClick={() => { setShowNotifications(false); navigate('/dashboard/user-approvals'); }}
-                        className="w-full flex items-center gap-3 px-5 py-3.5 bg-amber-50/80 dark:bg-amber-900/20 border-b border-amber-200 dark:border-amber-800/50 hover:bg-amber-100/80 dark:hover:bg-amber-900/30 transition-colors text-left"
+                        onClick={() => {
+                          setShowNotifications(false);
+                          navigate("/dashboard/user-approvals");
+                        }}
+                        className="flex w-full items-center gap-3 border-b border-amber-200 bg-amber-50/80 px-5 py-3.5 text-left transition-colors hover:bg-amber-100/80 dark:border-amber-800/50 dark:bg-amber-900/20 dark:hover:bg-amber-900/30"
                       >
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-200/60 dark:bg-amber-800/50">
                           <UserGroupIcon className="h-5 w-5 text-amber-600 dark:text-amber-400" />
                         </div>
-                        <div className="flex-1 min-w-0">
+                        <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             <span className="text-sm font-semibold text-amber-800 dark:text-amber-300">
-                              {pendingApprovalCount} account{pendingApprovalCount !== 1 ? 's' : ''} waiting for approval
+                              {pendingApprovalCount} account
+                              {pendingApprovalCount !== 1 ? "s" : ""} waiting
+                              for approval
                             </span>
-                            <ExclamationCircleIcon className="h-4 w-4 text-amber-500 shrink-0" />
+                            <ExclamationCircleIcon className="h-4 w-4 shrink-0 text-amber-500" />
                           </div>
-                          <span className="text-xs text-amber-600 dark:text-amber-500">Click to review and approve →</span>
+                          <span className="text-xs text-amber-600 dark:text-amber-500">
+                            Click to review and approve →
+                          </span>
                         </div>
                       </button>
                     )}
 
                     {unreadCount > 0 && (
-                      <div className="flex items-center justify-end px-5 py-2 border-b border-gray-100 dark:border-gray-800">
+                      <div className="flex items-center justify-end border-b border-gray-100 px-5 py-2 dark:border-gray-800">
                         <button
                           onClick={handleMarkAllRead}
-                          className="flex items-center gap-1 text-xs text-[#1a6386] hover:text-[#165370] dark:text-blue-400 dark:hover:text-blue-300 font-medium transition-colors px-3 py-1.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20"
+                          className="flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-[#1a6386] transition-colors hover:bg-blue-50 hover:text-[#165370] dark:text-blue-400 dark:hover:bg-blue-900/20 dark:hover:text-blue-300"
                         >
                           <CheckIcon className="h-3.5 w-3.5" />
                           Mark all read
@@ -387,16 +419,22 @@ export function DashboardNavbar() {
                       </div>
                     )}
 
-                    <div className="overflow-y-auto max-h-[360px]">
+                    <div className="max-h-[360px] overflow-y-auto">
                       {notifications.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-12 px-4">
-                          <div className="w-16 h-16 rounded-2xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center mb-4">
+                        <div className="flex flex-col items-center justify-center px-4 py-12">
+                          <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gray-100 dark:bg-gray-800">
                             <BellSlashIcon className="h-8 w-8 text-gray-300 dark:text-gray-600" />
                           </div>
-                          <Typography variant="h6" className="text-gray-600 dark:text-gray-300 font-medium">
+                          <Typography
+                            variant="h6"
+                            className="font-medium text-gray-600 dark:text-gray-300"
+                          >
                             No notifications yet
                           </Typography>
-                          <Typography variant="small" className="text-gray-400 dark:text-gray-500 mt-1">
+                          <Typography
+                            variant="small"
+                            className="mt-1 text-gray-400 dark:text-gray-500"
+                          >
                             You're all caught up!
                           </Typography>
                         </div>
@@ -408,10 +446,14 @@ export function DashboardNavbar() {
                             return (
                               <div
                                 key={notification.id}
-                                className={`flex items-start gap-3 px-5 py-4 cursor-pointer transition-all hover:bg-gray-50 dark:hover:bg-gray-800/50 ${
-                                  !isRead ? "bg-blue-50/50 dark:bg-blue-900/10" : ""
+                                className={`flex cursor-pointer items-start gap-3 px-5 py-4 transition-all hover:bg-gray-50 dark:hover:bg-gray-800/50 ${
+                                  !isRead
+                                    ? "bg-blue-50/50 dark:bg-blue-900/10"
+                                    : ""
                                 }`}
-                                onClick={() => handleNotificationClick(notification)}
+                                onClick={() =>
+                                  handleNotificationClick(notification)
+                                }
                               >
                                 <div
                                   className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
@@ -422,41 +464,57 @@ export function DashboardNavbar() {
                                 >
                                   <Icon
                                     className={`h-5 w-5 ${
-                                      !isRead ? "text-[#1a6386] dark:text-blue-400" : "text-gray-400 dark:text-gray-500"
+                                      !isRead
+                                        ? "text-[#1a6386] dark:text-blue-400"
+                                        : "text-gray-400 dark:text-gray-500"
                                     }`}
                                   />
                                 </div>
-                                <div className="flex-1 min-w-0 pr-2">
+                                <div className="min-w-0 flex-1 pr-2">
                                   <div className="flex items-start justify-between gap-2">
                                     <Typography
                                       variant="small"
                                       className={`leading-tight dark:text-gray-200 ${
-                                        !isRead ? "font-semibold" : "font-normal"
+                                        !isRead
+                                          ? "font-semibold"
+                                          : "font-normal"
                                       }`}
                                     >
-                                      {notification.title || notification.subject || "Notification"}
+                                      {notification.title ||
+                                        notification.subject ||
+                                        "Notification"}
                                     </Typography>
                                     {!isRead && (
-                                      <span className="h-2 w-2 shrink-0 rounded-full bg-[#1a6386] dark:bg-blue-400 mt-1.5" />
+                                      <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#1a6386] dark:bg-blue-400" />
                                     )}
                                   </div>
                                   <Typography
                                     variant="small"
-                                    className="text-xs text-gray-500 dark:text-gray-400 line-clamp-2 mt-1"
+                                    className="mt-1 line-clamp-2 text-xs text-gray-500 dark:text-gray-400"
                                   >
-                                    {notification.message || notification.body || ""}
+                                    {notification.message ||
+                                      notification.body ||
+                                      ""}
                                   </Typography>
-                                  <div className="flex items-center justify-between mt-2">
+                                  <div className="mt-2 flex items-center justify-between">
                                     <Typography
                                       variant="small"
                                       className="flex items-center gap-1 text-[10px] text-gray-400 dark:text-gray-500"
                                     >
                                       <ClockIcon className="h-3 w-3" />
-                                      {timeAgo(notification.createdAt || notification.timestamp)}
+                                      {timeAgo(
+                                        notification.createdAt ||
+                                          notification.timestamp,
+                                      )}
                                     </Typography>
                                     <button
-                                      onClick={(e) => handleDismissNotification(e, notification.id)}
-                                      className="text-[10px] text-gray-400 hover:text-red-500 dark:hover:text-red-400 transition-colors px-2 py-1 rounded hover:bg-red-50 dark:hover:bg-red-900/20"
+                                      onClick={(e) =>
+                                        handleDismissNotification(
+                                          e,
+                                          notification.id,
+                                        )
+                                      }
+                                      className="rounded px-2 py-1 text-[10px] text-gray-400 transition-colors hover:bg-red-50 hover:text-red-500 dark:hover:bg-red-900/20 dark:hover:text-red-400"
                                     >
                                       Dismiss
                                     </button>
@@ -470,13 +528,20 @@ export function DashboardNavbar() {
                     </div>
 
                     {notifications.length > 0 && (
-                      <div className="px-5 py-3 border-t border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/50 flex items-center justify-between">
-                        <Typography variant="small" className="text-xs text-gray-400 dark:text-gray-500">
-                          {notifications.length} notification{notifications.length !== 1 ? "s" : ""}
+                      <div className="flex items-center justify-between border-t border-gray-100 bg-gray-50 px-5 py-3 dark:border-gray-800 dark:bg-gray-800/50">
+                        <Typography
+                          variant="small"
+                          className="text-xs text-gray-400 dark:text-gray-500"
+                        >
+                          {notifications.length} notification
+                          {notifications.length !== 1 ? "s" : ""}
                         </Typography>
                         <button
-                          className="text-xs text-[#1a6386] hover:text-red-500 dark:text-blue-400 dark:hover:text-red-400 font-medium py-1 px-2 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors"
-                          onClick={() => { markAllAsRead(); setShowNotifications(false); }}
+                          className="rounded-lg px-2 py-1 text-xs font-medium text-[#1a6386] transition-colors hover:bg-red-50 hover:text-red-500 dark:text-blue-400 dark:hover:bg-red-900/20 dark:hover:text-red-400"
+                          onClick={() => {
+                            markAllAsRead();
+                            setShowNotifications(false);
+                          }}
                         >
                           Clear all
                         </button>
@@ -485,47 +550,54 @@ export function DashboardNavbar() {
                   </>
                 ) : (
                   /* ── Activity tab ───────────────────────────────────── */
-                  <div className="overflow-y-auto max-h-[400px]">
+                  <div className="max-h-[400px] overflow-y-auto">
                     {activities.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center py-12 px-4">
-                        <div className="w-16 h-16 rounded-2xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center mb-4">
+                      <div className="flex flex-col items-center justify-center px-4 py-12">
+                        <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gray-100 dark:bg-gray-800">
                           <ClockOutlineIcon className="h-8 w-8 text-gray-300 dark:text-gray-600" />
                         </div>
-                        <Typography variant="h6" className="text-gray-600 dark:text-gray-300 font-medium">
+                        <Typography
+                          variant="h6"
+                          className="font-medium text-gray-600 dark:text-gray-300"
+                        >
                           No recent activity
                         </Typography>
-                        <Typography variant="small" className="text-gray-400 dark:text-gray-500 mt-1">
+                        <Typography
+                          variant="small"
+                          className="mt-1 text-gray-400 dark:text-gray-500"
+                        >
                           Actions you take will appear here
                         </Typography>
                       </div>
                     ) : (
                       <div className="divide-y divide-gray-100 dark:divide-gray-800">
                         {activities.slice(0, 15).map((activity) => {
-                          const Icon = ACTIVITY_ICONS[activity.type] || ClockOutlineIcon;
+                          const Icon =
+                            ACTIVITY_ICONS[activity.type] || ClockOutlineIcon;
                           return (
                             <div
                               key={activity.id}
-                              className="flex items-start gap-3 px-5 py-3.5 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors"
+                              className="flex items-start gap-3 px-5 py-3.5 transition-colors hover:bg-gray-50 dark:hover:bg-gray-800/50"
                             >
                               <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gray-100 dark:bg-gray-800">
                                 <Icon className="h-4 w-4 text-gray-500 dark:text-gray-400" />
                               </div>
-                              <div className="flex-1 min-w-0">
+                              <div className="min-w-0 flex-1">
                                 <Typography
                                   variant="small"
-                                  className="font-medium text-gray-800 dark:text-gray-200 leading-tight"
+                                  className="font-medium leading-tight text-gray-800 dark:text-gray-200"
                                 >
                                   {activity.title}
                                 </Typography>
                                 <Typography
                                   variant="small"
-                                  className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 line-clamp-1"
+                                  className="mt-0.5 line-clamp-1 text-xs text-gray-500 dark:text-gray-400"
                                 >
                                   {activity.description}
                                 </Typography>
                                 <Typography
                                   variant="small"
-                                  className="flex items-center gap-1 text-[10px] text-gray-400 dark:text-gray-500 mt-1"
+                                  className="mt-1 flex items-center gap-1 text-[10px] text-gray-400 dark:text-gray-500"
                                 >
                                   <ClockIcon className="h-3 w-3" />
                                   {timeAgo(activity.timestamp)}
@@ -546,7 +618,7 @@ export function DashboardNavbar() {
           <Link to="/dashboard/profile">
             <Button
               variant="text"
-              className="hidden items-center gap-2.5 px-3 py-2 xl:flex normal-case text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5 rounded-xl transition-all h-11"
+              className="hidden h-11 items-center gap-2.5 rounded-xl px-3 py-2 normal-case text-gray-700 transition-all hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-white/5 xl:flex"
             >
               <Avatar
                 src={
@@ -557,13 +629,21 @@ export function DashboardNavbar() {
                 alt="user-avatar"
                 size="sm"
                 variant="circular"
-                className="border-2 border-gray-200 dark:border-gray-700 h-8 w-8"
+                className="h-8 w-8 border-2 border-gray-200 dark:border-gray-700"
               />
               <div className="text-left">
-                <Typography variant="small" className="font-semibold text-sm leading-tight dark:text-white">
-                  {user?.firstName ? `${user.firstName} ${user.lastName || ""}` : "System Admin"}
+                <Typography
+                  variant="small"
+                  className="text-sm font-semibold leading-tight dark:text-white"
+                >
+                  {user?.firstName
+                    ? `${user.firstName} ${user.lastName || ""}`
+                    : "System Admin"}
                 </Typography>
-                <Typography variant="small" className="text-[11px] text-gray-400 dark:text-gray-500 font-medium capitalize">
+                <Typography
+                  variant="small"
+                  className="text-[11px] font-medium capitalize text-gray-400 dark:text-gray-500"
+                >
                   {user?.role?.toLowerCase().replace("_", " ") || "user"}
                 </Typography>
               </div>
@@ -577,7 +657,7 @@ export function DashboardNavbar() {
               alt="user-avatar"
               size="sm"
               variant="circular"
-              className="xl:hidden h-9 w-9 border-2 border-gray-200 dark:border-gray-700 cursor-pointer"
+              className="h-9 w-9 cursor-pointer border-2 border-gray-200 dark:border-gray-700 xl:hidden"
             />
           </Link>
         </div>

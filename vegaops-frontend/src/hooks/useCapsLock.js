@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback } from "react";
 
 /**
  * Custom hook for detecting Caps Lock state on input fields.
@@ -10,10 +10,10 @@ export const useCapsLock = () => {
 
   const handleKeyEvent = useCallback((e) => {
     const fieldName = e.target.name;
-    if (e.key === 'CapsLock') {
+    if (e.key === "CapsLock") {
       setIsCapsLockOn((prev) => !prev);
     } else {
-      setIsCapsLockOn(e.getModifierState('CapsLock'));
+      setIsCapsLockOn(e.getModifierState("CapsLock"));
     }
     setCapsLockField(fieldName);
   }, []);
@@ -24,8 +24,14 @@ export const useCapsLock = () => {
 
   const isActiveFor = useCallback(
     (fieldName) => isCapsLockOn && capsLockField === fieldName,
-    [isCapsLockOn, capsLockField]
+    [isCapsLockOn, capsLockField],
   );
 
-  return { isCapsLockOn, capsLockField, handleKeyEvent, handleFieldBlur, isActiveFor };
+  return {
+    isCapsLockOn,
+    capsLockField,
+    handleKeyEvent,
+    handleFieldBlur,
+    isActiveFor,
+  };
 };

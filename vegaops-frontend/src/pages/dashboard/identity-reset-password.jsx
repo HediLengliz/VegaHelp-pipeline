@@ -16,7 +16,8 @@ export function IdentityResetPassword() {
   const [searchParams] = useSearchParams();
 
   const userId = searchParams.get("userId");
-  const username = searchParams.get("username") || searchParams.get("email") || userId;
+  const username =
+    searchParams.get("username") || searchParams.get("email") || userId;
   const displayName = searchParams.get("displayName") || username;
 
   const [requirePasswordChange, setRequirePasswordChange] = useState(true);
@@ -39,14 +40,17 @@ export function IdentityResetPassword() {
       setGeneratedPassword(result?.temporaryPassword || null);
       toast.success(`Password reset for ${username}`);
     } catch (err) {
-      const msg = err?.response?.data?.message || err?.message || "Password reset failed.";
+      const msg =
+        err?.response?.data?.message ||
+        err?.message ||
+        "Password reset failed.";
       const isNotLinked =
         msg.toLowerCase().includes("no azure ad link") ||
         msg.toLowerCase().includes("link ad account");
       setError(
         isNotLinked
           ? `${username} is not linked to Azure AD. Go back and use "Link AD Account" first.`
-          : msg
+          : msg,
       );
     } finally {
       setLoading(false);
@@ -63,43 +67,43 @@ export function IdentityResetPassword() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-950 p-6">
-      <div className="max-w-lg mx-auto">
+    <div className="dark:bg-gray-950 min-h-screen bg-gray-50 p-6">
+      <div className="mx-auto max-w-lg">
         {/* Back */}
         <button
           onClick={() => navigate(-1)}
-          className="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 mb-6 transition-colors"
+          className="mb-6 flex items-center gap-2 text-sm text-gray-500 transition-colors hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
         >
-          <ArrowLeftIcon className="w-4 h-4" />
+          <ArrowLeftIcon className="h-4 w-4" />
           Back to Identity
         </button>
 
         {/* Card */}
-        <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 overflow-hidden">
+        <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900">
           {/* Header */}
-          <div className="bg-gradient-to-r from-purple-600 to-violet-600 px-6 py-5 flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
-              <KeyIcon className="w-5 h-5 text-white" />
+          <div className="to-violet-600 flex items-center gap-3 bg-gradient-to-r from-purple-600 px-6 py-5">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/20">
+              <KeyIcon className="h-5 w-5 text-white" />
             </div>
             <div>
-              <Typography variant="h5" className="text-white font-semibold">
+              <Typography variant="h5" className="font-semibold text-white">
                 Reset Password
               </Typography>
-              <Typography className="text-purple-100 text-sm">
+              <Typography className="text-sm text-purple-100">
                 Azure AD — {displayName}
               </Typography>
             </div>
           </div>
 
-          <div className="p-6 space-y-6">
+          <div className="space-y-6 p-6">
             {!generatedPassword ? (
               <>
                 {/* User info */}
-                <div className="bg-gray-50 dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
-                  <Typography className="text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-1">
+                <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800">
+                  <Typography className="mb-1 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
                     Target User
                   </Typography>
-                  <Typography className="text-gray-900 dark:text-gray-100 font-medium">
+                  <Typography className="font-medium text-gray-900 dark:text-gray-100">
                     {displayName}
                   </Typography>
                   {username !== displayName && (
@@ -114,10 +118,12 @@ export function IdentityResetPassword() {
                   <Typography className="text-sm font-medium text-gray-700 dark:text-gray-300">
                     Options
                   </Typography>
-                  <label className="flex items-start gap-3 cursor-pointer">
+                  <label className="flex cursor-pointer items-start gap-3">
                     <Checkbox
                       checked={requirePasswordChange}
-                      onChange={(e) => setRequirePasswordChange(e.target.checked)}
+                      onChange={(e) =>
+                        setRequirePasswordChange(e.target.checked)
+                      }
                       color="purple"
                       className="mt-0.5"
                     />
@@ -133,16 +139,17 @@ export function IdentityResetPassword() {
                 </div>
 
                 {/* Info box */}
-                <div className="bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 rounded-xl p-4">
+                <div className="rounded-xl border border-purple-200 bg-purple-50 p-4 dark:border-purple-800 dark:bg-purple-900/20">
                   <Typography className="text-sm text-purple-700 dark:text-purple-300">
-                    A secure temporary password will be generated and shown to you once. Provide it to the user via a secure channel.
+                    A secure temporary password will be generated and shown to
+                    you once. Provide it to the user via a secure channel.
                   </Typography>
                 </div>
 
                 {/* Error */}
                 {error && (
-                  <div className="flex items-start gap-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl p-4">
-                    <ExclamationTriangleIcon className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-800 dark:bg-red-900/20">
+                    <ExclamationTriangleIcon className="mt-0.5 h-5 w-5 shrink-0 text-red-500" />
                     <Typography className="text-sm text-red-700 dark:text-red-300">
                       {error}
                     </Typography>
@@ -164,9 +171,9 @@ export function IdentityResetPassword() {
                     onClick={handleReset}
                     loading={loading ? true : undefined}
                     disabled={loading}
-                    className="flex-1 flex items-center justify-center gap-2"
+                    className="flex flex-1 items-center justify-center gap-2"
                   >
-                    <KeyIcon className="w-4 h-4" />
+                    <KeyIcon className="h-4 w-4" />
                     Generate Password
                   </Button>
                 </div>
@@ -174,11 +181,14 @@ export function IdentityResetPassword() {
             ) : (
               <>
                 {/* Success state */}
-                <div className="text-center py-2">
-                  <div className="w-14 h-14 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center mx-auto mb-3">
-                    <CheckCircleIcon className="w-8 h-8 text-green-500" />
+                <div className="py-2 text-center">
+                  <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-green-100 dark:bg-green-900/30">
+                    <CheckCircleIcon className="h-8 w-8 text-green-500" />
                   </div>
-                  <Typography variant="h6" className="text-gray-900 dark:text-gray-100 mb-1">
+                  <Typography
+                    variant="h6"
+                    className="mb-1 text-gray-900 dark:text-gray-100"
+                  >
                     Password Reset
                   </Typography>
                   <Typography className="text-sm text-gray-500 dark:text-gray-400">
@@ -187,13 +197,13 @@ export function IdentityResetPassword() {
                 </div>
 
                 {/* Password display */}
-                <div className="bg-gray-100 dark:bg-gray-800 rounded-xl p-4 border border-gray-200 dark:border-gray-700">
-                  <code className="text-xl font-mono text-purple-600 dark:text-purple-400 break-all tracking-widest">
+                <div className="rounded-xl border border-gray-200 bg-gray-100 p-4 dark:border-gray-700 dark:bg-gray-800">
+                  <code className="font-mono break-all text-xl tracking-widest text-purple-600 dark:text-purple-400">
                     {generatedPassword}
                   </code>
                 </div>
 
-                <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-3">
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-900/20">
                   <Typography className="text-sm text-amber-700 dark:text-amber-300">
                     Copy this password now — it will not be shown again.
                   </Typography>
@@ -204,12 +214,12 @@ export function IdentityResetPassword() {
                     variant="outlined"
                     color="purple"
                     onClick={handleCopy}
-                    className="flex-1 flex items-center justify-center gap-2"
+                    className="flex flex-1 items-center justify-center gap-2"
                   >
                     {copied ? (
-                      <CheckCircleIcon className="w-4 h-4" />
+                      <CheckCircleIcon className="h-4 w-4" />
                     ) : (
-                      <ClipboardDocumentIcon className="w-4 h-4" />
+                      <ClipboardDocumentIcon className="h-4 w-4" />
                     )}
                     {copied ? "Copied!" : "Copy Password"}
                   </Button>

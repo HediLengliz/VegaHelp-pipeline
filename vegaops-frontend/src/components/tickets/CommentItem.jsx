@@ -1,12 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState } from "react";
 import {
   UserCircleIcon,
   LockClosedIcon,
   TrashIcon,
-  PencilIcon
-} from '@heroicons/react/24/outline';
-import { formatDistanceToNow } from 'date-fns';
-import commentService from '../../services/commentService';
+  PencilIcon,
+} from "@heroicons/react/24/outline";
+import { formatDistanceToNow } from "date-fns";
+import commentService from "../../services/commentService";
 
 // Comment Item Component - displays a single comment
 const CommentItem = ({ comment, currentUser, onDelete }) => {
@@ -15,11 +15,14 @@ const CommentItem = ({ comment, currentUser, onDelete }) => {
   const [loading, setLoading] = useState(false);
 
   const isAuthor = currentUser && comment.authorId === currentUser.id;
-  const isAgent = comment.authorRole && (comment.authorRole.includes('AGENT') || comment.authorRole.includes('ADMIN'));
+  const isAgent =
+    comment.authorRole &&
+    (comment.authorRole.includes("AGENT") ||
+      comment.authorRole.includes("ADMIN"));
 
   // Handle comment deletion
   const handleDelete = async () => {
-    if (!window.confirm('Are you sure you want to delete this comment?')) {
+    if (!window.confirm("Are you sure you want to delete this comment?")) {
       return;
     }
 
@@ -30,8 +33,8 @@ const CommentItem = ({ comment, currentUser, onDelete }) => {
         onDelete(comment.id);
       }
     } catch (error) {
-      console.error('Error deleting comment:', error);
-      alert('Failed to delete comment');
+      console.error("Error deleting comment:", error);
+      alert("Failed to delete comment");
     } finally {
       setLoading(false);
     }
@@ -40,7 +43,7 @@ const CommentItem = ({ comment, currentUser, onDelete }) => {
   // Handle comment edit
   const handleEdit = async () => {
     if (!editedContent.trim()) {
-      alert('Comment cannot be empty');
+      alert("Comment cannot be empty");
       return;
     }
 
@@ -51,8 +54,8 @@ const CommentItem = ({ comment, currentUser, onDelete }) => {
       comment.editedAt = new Date().toISOString();
       setIsEditing(false);
     } catch (error) {
-      console.error('Error updating comment:', error);
-      alert('Failed to update comment');
+      console.error("Error updating comment:", error);
+      alert("Failed to update comment");
     } finally {
       setLoading(false);
     }
@@ -60,49 +63,57 @@ const CommentItem = ({ comment, currentUser, onDelete }) => {
 
   return (
     <div
-      className={`border rounded-lg p-4 transition-colors ${
+      className={`rounded-lg border p-4 transition-colors ${
         comment.isPublic
-          ? 'bg-white border-gray-200'
-          : 'bg-yellow-50 border-yellow-200'
+          ? "border-gray-200 bg-white"
+          : "border-yellow-200 bg-yellow-50"
       }`}
     >
       <div className="flex items-start space-x-3">
         {/* Avatar */}
         <div className="flex-shrink-0">
           <div
-            className={`h-10 w-10 rounded-full flex items-center justify-center text-white font-semibold ${
-              isAgent ? 'bg-blue-600' : 'bg-gray-500'
+            className={`flex h-10 w-10 items-center justify-center rounded-full font-semibold text-white ${
+              isAgent ? "bg-blue-600" : "bg-gray-500"
             }`}
           >
-            {comment.authorName ? comment.authorName.charAt(0).toUpperCase() : <UserCircleIcon className="h-6 w-6" />}
+            {comment.authorName ? (
+              comment.authorName.charAt(0).toUpperCase()
+            ) : (
+              <UserCircleIcon className="h-6 w-6" />
+            )}
           </div>
         </div>
 
         {/* Content */}
-        <div className="flex-1 min-w-0">
+        <div className="min-w-0 flex-1">
           {/* Header */}
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-2">
-              <span className="font-medium text-gray-900">{comment.authorName}</span>
+              <span className="font-medium text-gray-900">
+                {comment.authorName}
+              </span>
 
               {/* Role Badge */}
               {isAgent && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800">
+                <span className="inline-flex items-center rounded bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-800">
                   Support Team
                 </span>
               )}
 
               {/* Internal Note Badge */}
               {!comment.isPublic && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-yellow-100 text-yellow-800">
-                  <LockClosedIcon className="h-3 w-3 mr-1" />
+                <span className="inline-flex items-center rounded bg-yellow-100 px-2 py-0.5 text-xs font-medium text-yellow-800">
+                  <LockClosedIcon className="mr-1 h-3 w-3" />
                   Internal Note
                 </span>
               )}
 
               {/* Timestamp */}
               <span className="text-sm text-gray-500">
-                {formatDistanceToNow(new Date(comment.createdAt), { addSuffix: true })}
+                {formatDistanceToNow(new Date(comment.createdAt), {
+                  addSuffix: true,
+                })}
               </span>
 
               {/* Edited Indicator */}
@@ -116,7 +127,7 @@ const CommentItem = ({ comment, currentUser, onDelete }) => {
               <div className="flex items-center space-x-2">
                 <button
                   onClick={() => setIsEditing(true)}
-                  className="text-gray-400 hover:text-blue-600 transition-colors"
+                  className="text-gray-400 transition-colors hover:text-blue-600"
                   title="Edit comment"
                 >
                   <PencilIcon className="h-4 w-4" />
@@ -124,7 +135,7 @@ const CommentItem = ({ comment, currentUser, onDelete }) => {
                 <button
                   onClick={handleDelete}
                   disabled={loading}
-                  className="text-gray-400 hover:text-red-600 transition-colors"
+                  className="text-gray-400 transition-colors hover:text-red-600"
                   title="Delete comment"
                 >
                   <TrashIcon className="h-4 w-4" />
@@ -139,14 +150,14 @@ const CommentItem = ({ comment, currentUser, onDelete }) => {
               <textarea
                 value={editedContent}
                 onChange={(e) => setEditedContent(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none"
+                className="w-full resize-none rounded-lg border border-gray-300 px-3 py-2 focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
                 rows={3}
               />
               <div className="flex items-center space-x-2">
                 <button
                   onClick={handleEdit}
                   disabled={loading}
-                  className="px-3 py-1 bg-blue-600 text-white rounded-md hover:bg-blue-700 text-sm"
+                  className="rounded-md bg-blue-600 px-3 py-1 text-sm text-white hover:bg-blue-700"
                 >
                   Save
                 </button>
@@ -155,14 +166,14 @@ const CommentItem = ({ comment, currentUser, onDelete }) => {
                     setIsEditing(false);
                     setEditedContent(comment.content);
                   }}
-                  className="px-3 py-1 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300 text-sm"
+                  className="rounded-md bg-gray-200 px-3 py-1 text-sm text-gray-700 hover:bg-gray-300"
                 >
                   Cancel
                 </button>
               </div>
             </div>
           ) : (
-            <div className="mt-2 text-gray-700 whitespace-pre-wrap">
+            <div className="mt-2 whitespace-pre-wrap text-gray-700">
               {comment.content}
             </div>
           )}

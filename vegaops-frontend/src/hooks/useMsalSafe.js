@@ -1,4 +1,4 @@
-import { useMsal } from '@azure/msal-react';
+import { useMsal } from "@azure/msal-react";
 
 /**
  * Safe MSAL hook that returns a fallback when MsalProvider is not in the tree.

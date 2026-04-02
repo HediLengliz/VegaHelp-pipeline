@@ -1,11 +1,17 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
-import { adUserService } from '@/services/adUserService';
-import { useAuth } from '@/contexts/AuthContext';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+} from "react";
+import { adUserService } from "@/services/adUserService";
+import { useAuth } from "@/contexts/AuthContext";
 
 const ClientContext = createContext(null);
 
-const PRIVILEGED_ROLES = ['ADMIN', 'SUPERADMIN', 'IT_SUPPORT'];
-const SESSION_KEY = 'vegaops_selected_client';
+const PRIVILEGED_ROLES = ["ADMIN", "SUPERADMIN", "IT_SUPPORT"];
+const SESSION_KEY = "vegaops_selected_client";
 
 function isPrivileged(role) {
   if (!role) return false;
@@ -57,8 +63,8 @@ export const ClientProvider = ({ children }) => {
         setAdClients([]);
       }
     } catch (err) {
-      console.error('Failed to load AD clients:', err);
-      setClientsError(err.message || 'Failed to load clients');
+      console.error("Failed to load AD clients:", err);
+      setClientsError(err.message || "Failed to load clients");
       setAdClients([]);
     } finally {
       setLoadingClients(false);
@@ -103,7 +109,7 @@ export const ClientProvider = ({ children }) => {
 export const useClient = () => {
   const context = useContext(ClientContext);
   if (!context) {
-    throw new Error('useClient must be used within a ClientProvider');
+    throw new Error("useClient must be used within a ClientProvider");
   }
   return context;
 };

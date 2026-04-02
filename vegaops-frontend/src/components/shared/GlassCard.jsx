@@ -13,7 +13,7 @@ export function GlassCard({
     <div
       id={id}
       onClick={onClick}
-      className={`relative overflow-hidden rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-sm ${className}`}
+      className={`relative overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800 dark:bg-gray-900 ${className}`}
       style={{ boxShadow: `0 0 0 1px ${glowColor}10` }}
     >
       {children}

@@ -9,10 +9,8 @@ export function Footer({ brandName, brandLink, routes }) {
     <footer className="py-2">
       <div className="flex w-full flex-wrap items-center justify-center gap-6 px-2 md:justify-between">
         <Typography variant="small" className="font-normal text-inherit">
-          <a href="https://www.veganext.com">
-
-          </a>{" "}
-          © 2026 VegaNext. All rights reserved
+          <a href="https://www.veganext.com"></a> © 2026 VegaNext. All rights
+          reserved
         </Typography>
         <ul className="flex items-center gap-4">
           {routes.map(({ name, path }) => (
@@ -22,7 +20,7 @@ export function Footer({ brandName, brandLink, routes }) {
                 href={path}
                 target="_blank"
                 variant="small"
-                className="py-0.5 px-1 font-normal text-inherit transition-colors hover:text-blue-500"
+                className="px-1 py-0.5 font-normal text-inherit transition-colors hover:text-blue-500"
               >
                 {name}
               </Typography>
