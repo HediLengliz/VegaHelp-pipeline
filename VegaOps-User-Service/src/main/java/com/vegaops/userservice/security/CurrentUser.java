@@ -76,19 +76,14 @@ public class CurrentUser {
         return hasRole("SUPER_ADMIN");
     }
 
-    // Check if current user is Manager
-    public boolean isManager() {
-        return hasRole("MANAGER");
-    }
-
     // Check if current user is IT Support
     public boolean isItSupport() {
         return hasRole("IT_SUPPORT");
     }
 
-    // Check if current user can manage users (Admin, SuperAdmin, Manager)
+    // Check if current user can manage users (Admin or SuperAdmin)
     public boolean canManageUsers() {
-        return hasAnyRole("SUPER_ADMIN", "ADMIN", "MANAGER");
+        return hasAnyRole("SUPER_ADMIN", "ADMIN");
     }
 
     // Get the current user's role as enum
@@ -97,8 +92,6 @@ public class CurrentUser {
             return Optional.of(Role.SUPER_ADMIN);
         if (hasRole("ADMIN"))
             return Optional.of(Role.ADMIN);
-        if (isManager())
-            return Optional.of(Role.MANAGER);
         if (isItSupport())
             return Optional.of(Role.IT_SUPPORT);
         return Optional.of(Role.IT_SUPPORT);

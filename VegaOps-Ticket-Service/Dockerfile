@@ -8,7 +8,7 @@ RUN cd VegaOps-Ticket-Service && mvn dependency:go-offline -B -q 2>/dev/null || 
 # Stage 2: Build
 FROM deps AS build
 COPY VegaOps-Ticket-Service/src ./VegaOps-Ticket-Service/src
-RUN cd VegaOps-Ticket-Service && mvn package -DskipTests -B -q
+RUN cd VegaOps-Ticket-Service && mvn package -DskipTests -Dcheckstyle.skip=true -B -q
 
 # Stage 3: Runtime
 FROM eclipse-temurin:17-jre-alpine

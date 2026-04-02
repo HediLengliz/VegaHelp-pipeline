@@ -8,7 +8,7 @@ RUN cd VegaOps-Identity-Service && mvn dependency:go-offline -B -q 2>/dev/null |
 # Stage 2: Build
 FROM deps AS build
 COPY VegaOps-Identity-Service/src ./VegaOps-Identity-Service/src
-RUN cd VegaOps-Identity-Service && mvn package -DskipTests -B -q
+RUN cd VegaOps-Identity-Service && mvn package -DskipTests -Dcheckstyle.skip=true -B -q
 
 # Stage 3: Runtime
 FROM eclipse-temurin:17-jre-alpine

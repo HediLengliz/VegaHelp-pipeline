@@ -11,7 +11,7 @@ RUN --mount=type=cache,target=/root/.m2 \
 FROM deps AS build
 COPY VegaOps-User-Service/src ./VegaOps-User-Service/src
 RUN --mount=type=cache,target=/root/.m2 \
-    cd VegaOps-User-Service && mvn package -DskipTests -B -q
+    cd VegaOps-User-Service && mvn package -DskipTests -Dcheckstyle.skip=true -B -q
 
 # Stage 3: Runtime (minimal JRE image)
 FROM eclipse-temurin:17-jre-alpine

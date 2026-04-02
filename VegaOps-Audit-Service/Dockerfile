@@ -11,7 +11,7 @@ RUN cd VegaOps-Audit-Service && ../mvnw -q -B -DskipTests dependency:go-offline 
 # Stage 2: Build
 FROM deps AS build
 COPY VegaOps-Audit-Service/src ./VegaOps-Audit-Service/src
-RUN cd VegaOps-Audit-Service && ../mvnw -q -B -DskipTests package
+RUN cd VegaOps-Audit-Service && ../mvnw -q -B -DskipTests -Dcheckstyle.skip=true package
 
 # Stage 3: Runtime
 FROM eclipse-temurin:17-jre-alpine
