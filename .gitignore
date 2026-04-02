@@ -49,5 +49,4 @@ tools/*.bin
 vegaops_full_backup_*.sql
 
 
-scripts
-docs
+.claude/
