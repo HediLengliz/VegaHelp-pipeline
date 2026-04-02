@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from "react";
-import { Typography, Avatar, Spinner, Chip } from "@material-tailwind/react";
+import { useState, useEffect, useRef } from "react";
+import { Typography, Spinner } from "@material-tailwind/react";
 import {
   UserCircleIcon,
   MagnifyingGlassIcon,
