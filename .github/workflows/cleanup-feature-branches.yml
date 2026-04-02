@@ -11,7 +11,7 @@ permissions:
 jobs:
   delete-branch:
     name: Delete merged feature branch
-    if: github.event.pull_request.merged == true && startsWith(github.head_ref, 'feature/')
+    if: github.event.pull_request.merged == true && (github.head_ref == 'features' || startsWith(github.head_ref, 'feature/'))
     runs-on: ubuntu-latest
     steps:
       - name: Delete feature branch
