@@ -93,7 +93,8 @@ pipeline {
                         def status = 'PENDING'
                         while (status == 'PENDING' || status == 'IN_PROGRESS') {
                             sleep 5
-                            status = sh(script: """curl -s '${taskUrl}' | tr ',' '\\n' | grep '"status"' | head -1 | cut -d'"' -f4""", returnStdout: true).trim()
+                            def response = sh(script: "curl -s '${taskUrl}'", returnStdout: true).trim()
+                            status = response.split('"status"')[1].split('"')[1]
                             echo "Task status: ${status}"
                         }
 
@@ -101,7 +102,8 @@ pipeline {
                             error "SonarQube analysis failed: ${status}"
                         }
 
-                        def gate = sh(script: """curl -s '${SONAR_HOST_URL}/api/qualitygates/project_status?projectKey=vegahelp' | tr ',' '\\n' | grep '"status"' | head -1 | cut -d'"' -f4""", returnStdout: true).trim()
+                        def gateResponse = sh(script: "curl -s '${SONAR_HOST_URL}/api/qualitygates/project_status?projectKey=vegahelp'", returnStdout: true).trim()
+                        def gate = gateResponse.split('"status"')[1].split('"')[1]
                         echo "Quality Gate: ${gate}"
 
                         if (gate != 'OK') {
