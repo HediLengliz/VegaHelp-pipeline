@@ -17,6 +17,7 @@ pipeline {
         SONAR_HOST_URL        = 'http://sonarqube.cicd.svc.cluster.local:9000'
         KUBE_NAMESPACE        = 'vegahelp'
         BUILD_TAG             = "${env.BUILD_NUMBER}-${env.GIT_COMMIT?.take(7) ?: 'local'}"
+        PATH                  = "/var/jenkins_home:${env.PATH}"
     }
 
     options {
