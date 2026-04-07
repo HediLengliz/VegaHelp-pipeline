@@ -95,31 +95,33 @@ pipeline {
         // ──────────────────────────────────────────────
         stage('Quality Gate') {
             steps {
-                timeout(time: 2, unit: 'MINUTES') {
-                    script {
-                        def taskUrl = sh(script: 'grep ceTaskUrl target/sonar/report-task.txt | cut -d= -f2-', returnStdout: true).trim()
-                        echo "Polling SonarQube task: ${taskUrl}"
+                withSonarQubeEnv('vegahelp-sonarqube') {
+                    timeout(time: 2, unit: 'MINUTES') {
+                        script {
+                            def taskUrl = sh(script: 'grep ceTaskUrl target/sonar/report-task.txt | cut -d= -f2-', returnStdout: true).trim()
+                            echo "Polling SonarQube task: ${taskUrl}"
 
-                        def status = 'PENDING'
-                        while (status == 'PENDING' || status == 'IN_PROGRESS') {
-                            sleep 5
-                            def response = sh(script: "curl -s '${taskUrl}'", returnStdout: true).trim()
-                            echo "Raw CE response (first 200 chars): ${response.take(200)}"
-                            status = extractJsonValue(response, 'status')
-                            echo "Task status: ${status}"
-                        }
+                            def status = 'PENDING'
+                            while (status == 'PENDING' || status == 'IN_PROGRESS') {
+                                sleep 5
+                                def response = sh(script: "curl -s -u \${SONAR_AUTH_TOKEN}: '${taskUrl}'", returnStdout: true).trim()
+                                echo "Raw CE response (first 200 chars): ${response.take(200)}"
+                                status = extractJsonValue(response, 'status')
+                                echo "Task status: ${status}"
+                            }
 
-                        if (status != 'SUCCESS') {
-                            error "SonarQube analysis failed: ${status}"
-                        }
+                            if (status != 'SUCCESS') {
+                                error "SonarQube analysis failed: ${status}"
+                            }
 
-                        def gateResponse = sh(script: "curl -s '${SONAR_HOST_URL}/api/qualitygates/project_status?projectKey=vegahelp'", returnStdout: true).trim()
-                        echo "Raw QG response (first 200 chars): ${gateResponse.take(200)}"
-                        def gate = extractJsonValue(gateResponse, 'status')
-                        echo "Quality Gate: ${gate}"
+                            def gateResponse = sh(script: "curl -s -u \${SONAR_AUTH_TOKEN}: '${SONAR_HOST_URL}/api/qualitygates/project_status?projectKey=vegahelp'", returnStdout: true).trim()
+                            echo "Raw QG response (first 200 chars): ${gateResponse.take(200)}"
+                            def gate = extractJsonValue(gateResponse, 'status')
+                            echo "Quality Gate: ${gate}"
 
-                        if (gate != 'OK') {
-                            error "Quality Gate FAILED: ${gate}"
+                            if (gate != 'OK') {
+                                error "Quality Gate FAILED: ${gate}"
+                            }
                         }
                     }
                 }
