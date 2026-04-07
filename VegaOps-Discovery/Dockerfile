@@ -13,6 +13,8 @@ RUN cd VegaOps-Discovery && mvn package -DskipTests -Dcheckstyle.skip=true -B -q
 # Stage 3: Runtime
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 COPY --from=build /workspace/VegaOps-Discovery/target/*.jar app.jar
 EXPOSE 8761
+USER appuser
 CMD ["java", "-jar", "app.jar"]

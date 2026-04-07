@@ -26,6 +26,9 @@ public class UserServiceClient {
     @Value("${integration.user-service.api-token:}")
     private String apiToken;
 
+    @Value("${security.default-staff-password:${DEFAULT_STAFF_PASSWORD:}}")
+    private String defaultStaffPassword;
+
     public PageResponse<UserServiceUserDto> fetchUsers(int page, int size) {
         RestClient.RequestHeadersSpec<?> spec = restClient.get()
                 .uri(String.format("%s/users/internal?page=%d&size=%d", baseUrl, page, size));
@@ -73,7 +76,7 @@ public class UserServiceClient {
                     "firstName", firstName != null ? firstName : "",
                     "lastName", lastName != null ? lastName : "",
                     "role", role != null ? role : "IT_SUPPORT",
-                    "password", password != null && !password.isBlank() ? password : "AZErty123"
+                    "password", password != null && !password.isBlank() ? password : defaultStaffPassword
             ));
             if (adUsername  != null) payload.put("adUsername",  adUsername);
             if (adObjectGuid!= null) payload.put("adObjectGuid", adObjectGuid);

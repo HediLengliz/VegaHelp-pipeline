@@ -13,6 +13,8 @@ RUN cd VegaOps-Asset-Service && mvn package -DskipTests -Dcheckstyle.skip=true -
 # Stage 3: Runtime
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 COPY --from=build /workspace/VegaOps-Asset-Service/target/*.jar app.jar
 EXPOSE 8084
+USER appuser
 CMD ["java", "-jar", "app.jar"]

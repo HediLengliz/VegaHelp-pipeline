@@ -13,7 +13,9 @@ RUN cd VegaOps-AI-Service && mvn package -DskipTests -Dcheckstyle.skip=true -B -
 # Stage 3: Runtime
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
-RUN mkdir -p /tmp/ai-uploads
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+RUN mkdir -p /tmp/ai-uploads && chown appuser:appgroup /tmp/ai-uploads
 COPY --from=build /workspace/VegaOps-AI-Service/target/*.jar app.jar
 EXPOSE 8087
+USER appuser
 CMD ["java", "-jar", "app.jar"]

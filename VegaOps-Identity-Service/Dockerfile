@@ -13,6 +13,8 @@ RUN cd VegaOps-Identity-Service && mvn package -DskipTests -Dcheckstyle.skip=tru
 # Stage 3: Runtime
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 COPY --from=build /workspace/VegaOps-Identity-Service/target/*.jar app.jar
 EXPOSE 8081
+USER appuser
 CMD ["java", "-jar", "app.jar"]

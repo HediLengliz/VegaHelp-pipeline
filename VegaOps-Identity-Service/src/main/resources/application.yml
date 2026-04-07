@@ -24,6 +24,7 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
 
@@ -41,13 +42,13 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
 
 integration:
   msgraph:
     enabled: ${MSGRAPH_ENABLED:true}
-    tenant-id: ${AZURE_TENANT_ID:1b87de2a-bf6b-495c-94a4-0a3291bad360}
-    client-id: ${AZURE_CLIENT_ID:0ee83c98-b733-4d73-89b6-aafec24843d3}
+    tenant-id: ${AZURE_TENANT_ID:}
+    client-id: ${AZURE_CLIENT_ID:}
     client-secret: ${AZURE_CLIENT_SECRET:}
     tenant-domain: ${AZURE_TENANT_DOMAIN:veganext.com}
 
@@ -60,6 +61,9 @@ springdoc:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
+
+security:
+  default-staff-password: ${DEFAULT_STAFF_PASSWORD:}
 
 logging:
   level:

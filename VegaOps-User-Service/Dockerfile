@@ -16,6 +16,8 @@ RUN --mount=type=cache,target=/root/.m2 \
 # Stage 3: Runtime (minimal JRE image)
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 COPY --from=build /workspace/VegaOps-User-Service/target/*.jar app.jar
 EXPOSE 8085
+USER appuser
 CMD ["java", "-jar", "app.jar"]

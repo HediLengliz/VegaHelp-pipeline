@@ -8,7 +8,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: vegaops
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./init-db.sql:/docker-entrypoint-initdb.d/init-db.sql:Z
@@ -151,7 +151,7 @@ services:
       - xpack.security.enabled=false
       - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
     ports:
-      - "9200:9200"
+      - "127.0.0.1:9200:9200"
     volumes:
       - elasticsearch_data:/usr/share/elasticsearch/data
     networks:
@@ -197,8 +197,11 @@ services:
   redis:
     image: redis:7-alpine
     container_name: vegaops-redis
+    command: redis-server --requirepass ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     networks:
@@ -318,6 +321,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       REDIS_HOST: localhost
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
+      DEFAULT_STAFF_PASSWORD: ${DEFAULT_STAFF_PASSWORD:?Set DEFAULT_STAFF_PASSWORD in .env}
       KEYCLOAK_URL: http://localhost:8180
       KEYCLOAK_REALM: vegaops
       MSGRAPH_ENABLED: "true"
@@ -375,6 +380,7 @@ services:
       KAFKA_SERVERS: kafka:29092
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
       ELASTICSEARCH_URI: http://elasticsearch:9200
       MAIL_HOST: maildev
       MAIL_PORT: 1025
@@ -465,6 +471,7 @@ services:
       SUPEROPS_LIVE_METRICS_SCRIPT_ID: ${SUPEROPS_LIVE_METRICS_SCRIPT_ID:-3652526508985016320}
       INTEGRATION_SUPEROPS_PORTAL_HW_URL: http://172.17.0.1:3099
       REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
       ELASTICSEARCH_URI: http://elasticsearch:9200
     depends_on:
       config:
@@ -536,6 +543,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_REALM: vegaops
       KEYCLOAK_CLIENT_ID: vegaops
@@ -596,6 +604,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
       KAFKA_SERVERS: kafka:29092
       # AI Configuration
       AI_DEMO_MODE: "false"
@@ -654,6 +663,7 @@ services:
       KAFKA_SERVERS: kafka:29092
       REDIS_HOST: redis
       REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD in .env}
       MAIL_HOST: maildev
       MAIL_PORT: 1025
       TWILIO_ENABLED: "false"
