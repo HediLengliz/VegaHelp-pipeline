@@ -87,13 +87,13 @@ pipeline {
             steps {
                 timeout(time: 2, unit: 'MINUTES') {
                     script {
-                        def taskUrl = sh(script: "grep ceTaskUrl target/sonar/report-task.txt | cut -d= -f2-", returnStdout: true).trim()
+                        def taskUrl = sh(script: 'grep ceTaskUrl target/sonar/report-task.txt | cut -d= -f2-', returnStdout: true).trim()
                         echo "Polling SonarQube task: ${taskUrl}"
 
                         def status = 'PENDING'
                         while (status == 'PENDING' || status == 'IN_PROGRESS') {
                             sleep 5
-                            status = sh(script: "curl -s '${taskUrl}' | sed -n 's/.*\"status\":\"\\([^\"]*\\)\".*/\\1/p' | head -1", returnStdout: true).trim()
+                            status = sh(script: """curl -s '${taskUrl}' | tr ',' '\\n' | grep '"status"' | head -1 | cut -d'"' -f4""", returnStdout: true).trim()
                             echo "Task status: ${status}"
                         }
 
@@ -101,7 +101,7 @@ pipeline {
                             error "SonarQube analysis failed: ${status}"
                         }
 
-                        def gate = sh(script: "curl -s '${SONAR_HOST_URL}/api/qualitygates/project_status?projectKey=vegahelp' | sed -n 's/.*\"status\":\"\\([^\"]*\\)\".*/\\1/p' | head -1", returnStdout: true).trim()
+                        def gate = sh(script: """curl -s '${SONAR_HOST_URL}/api/qualitygates/project_status?projectKey=vegahelp' | tr ',' '\\n' | grep '"status"' | head -1 | cut -d'"' -f4""", returnStdout: true).trim()
                         echo "Quality Gate: ${gate}"
 
                         if (gate != 'OK') {
