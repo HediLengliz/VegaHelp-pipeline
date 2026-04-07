@@ -86,49 +86,30 @@ pipeline {
         stage('Quality Gate') {
             steps {
                 timeout(time: 2, unit: 'MINUTES') {
-                    script {
-                        def taskUrl = ''
-                        // Read the SonarQube task URL from the report file
-                        def reportFiles = findFiles(glob: '**/target/sonar/report-task.txt')
-                        if (reportFiles.length > 0) {
-                            def props = readFile(reportFiles[0].path)
-                            def matcher = props =~ /ceTaskUrl=(.+)/
-                            if (matcher.find()) {
-                                taskUrl = matcher.group(1).trim()
-                            }
-                        }
+                    sh '''
+                        TASK_URL=$(grep ceTaskUrl target/sonar/report-task.txt | cut -d= -f2-)
+                        echo "Polling SonarQube task: $TASK_URL"
 
-                        if (!taskUrl) {
-                            error 'Could not find SonarQube task URL'
-                        }
-
-                        // Poll the task status directly via API
-                        def status = 'PENDING'
-                        while (status == 'PENDING' || status == 'IN_PROGRESS') {
+                        STATUS="PENDING"
+                        while [ "$STATUS" = "PENDING" ] || [ "$STATUS" = "IN_PROGRESS" ]; do
                             sleep 5
-                            def response = sh(script: "curl -s ${taskUrl}", returnStdout: true).trim()
-                            def json = readJSON text: response
-                            status = json.task.status
-                            echo "SonarQube task status: ${status}"
-                        }
+                            STATUS=$(curl -s "$TASK_URL" | grep -o '"status":"[^"]*"' | head -1 | cut -d'"' -f4)
+                            echo "Task status: $STATUS"
+                        done
 
-                        if (status != 'SUCCESS') {
-                            error "SonarQube analysis failed with status: ${status}"
-                        }
+                        if [ "$STATUS" != "SUCCESS" ]; then
+                            echo "SonarQube analysis failed: $STATUS"
+                            exit 1
+                        fi
 
-                        // Check the quality gate
-                        def gateResponse = sh(
-                            script: "curl -s '${SONAR_HOST_URL}/api/qualitygates/project_status?projectKey=vegahelp'",
-                            returnStdout: true
-                        ).trim()
-                        def gateJson = readJSON text: gateResponse
-                        def gateStatus = gateJson.projectStatus.status
+                        GATE=$(curl -s "${SONAR_HOST_URL}/api/qualitygates/project_status?projectKey=vegahelp" | grep -o '"status":"[^"]*"' | head -1 | cut -d'"' -f4)
+                        echo "Quality Gate: $GATE"
 
-                        echo "Quality Gate status: ${gateStatus}"
-                        if (gateStatus != 'OK') {
-                            error "Quality Gate FAILED: ${gateStatus}"
-                        }
-                    }
+                        if [ "$GATE" != "OK" ]; then
+                            echo "Quality Gate FAILED"
+                            exit 1
+                        fi
+                    '''
                 }
             }
         }
