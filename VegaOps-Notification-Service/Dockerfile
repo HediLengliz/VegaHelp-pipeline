@@ -13,6 +13,8 @@ RUN cd VegaOps-Notification-Service && mvn package -DskipTests -Dcheckstyle.skip
 # Stage 3: Runtime
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 COPY --from=build /workspace/VegaOps-Notification-Service/target/*.jar app.jar
 EXPOSE 8089
+USER appuser
 CMD ["java", "-jar", "app.jar"]

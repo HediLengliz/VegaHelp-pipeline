@@ -13,6 +13,8 @@ RUN cd VegaOps-Ticket-Service && mvn package -DskipTests -Dcheckstyle.skip=true 
 # Stage 3: Runtime
 FROM eclipse-temurin:17-jre-alpine
 WORKDIR /app
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 COPY --from=build /workspace/VegaOps-Ticket-Service/target/*.jar app.jar
 EXPOSE 8082
+USER appuser
 CMD ["java", "-jar", "app.jar"]

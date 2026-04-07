@@ -7,6 +7,7 @@ import com.vegaops.vegaopsidentityservice.repository.UserRepository;
 import com.vegaops.vegaopsidentityservice.service.UserSyncService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -24,7 +25,8 @@ public class UserSyncController {
     private final UserServiceClient userServiceClient;
     private final UserRepository userRepository;
 
-    private static final String DEFAULT_STAFF_PASSWORD = "AZErty123";
+    @Value("${security.default-staff-password:${DEFAULT_STAFF_PASSWORD:}}")
+    private String defaultStaffPassword;
 
     @PostMapping("/users/sync-from-users-service")
     public ResponseEntity<Map<String, Object>> syncFromUserService() {
@@ -40,7 +42,7 @@ public class UserSyncController {
     /**
      * Register an existing Azure AD user as a VegaOps staff member.
      * - Upserts into Identity Service DB (links Azure AD fields)
-     * - Registers in User Service DB with default password AZErty123
+     * - Registers in User Service DB with default staff password from config
      * - Optionally assigns to a company if companyId query param is provided
      */
     @PostMapping("/users/add-to-staff")
@@ -80,7 +82,7 @@ public class UserSyncController {
                     dto.getFirstName(),
                     dto.getLastName(),
                     "USER",
-                    DEFAULT_STAFF_PASSWORD,
+                    defaultStaffPassword,
                     dto.getAdUsername(),
                     dto.getAdObjectGuid(),
                     dto.getAdDisplayName(),
