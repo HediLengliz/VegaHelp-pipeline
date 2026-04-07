@@ -86,30 +86,28 @@ pipeline {
         stage('Quality Gate') {
             steps {
                 timeout(time: 2, unit: 'MINUTES') {
-                    sh '''
-                        TASK_URL=$(grep ceTaskUrl target/sonar/report-task.txt | cut -d= -f2-)
-                        echo "Polling SonarQube task: $TASK_URL"
+                    script {
+                        def taskUrl = sh(script: "grep ceTaskUrl target/sonar/report-task.txt | cut -d= -f2-", returnStdout: true).trim()
+                        echo "Polling SonarQube task: ${taskUrl}"
 
-                        STATUS="PENDING"
-                        while [ "$STATUS" = "PENDING" ] || [ "$STATUS" = "IN_PROGRESS" ]; do
+                        def status = 'PENDING'
+                        while (status == 'PENDING' || status == 'IN_PROGRESS') {
                             sleep 5
-                            STATUS=$(curl -s "$TASK_URL" | grep -o '"status":"[^"]*"' | head -1 | cut -d'"' -f4)
-                            echo "Task status: $STATUS"
-                        done
+                            status = sh(script: "curl -s '${taskUrl}' | sed -n 's/.*\"status\":\"\\([^\"]*\\)\".*/\\1/p' | head -1", returnStdout: true).trim()
+                            echo "Task status: ${status}"
+                        }
 
-                        if [ "$STATUS" != "SUCCESS" ]; then
-                            echo "SonarQube analysis failed: $STATUS"
-                            exit 1
-                        fi
+                        if (status != 'SUCCESS') {
+                            error "SonarQube analysis failed: ${status}"
+                        }
 
-                        GATE=$(curl -s "${SONAR_HOST_URL}/api/qualitygates/project_status?projectKey=vegahelp" | grep -o '"status":"[^"]*"' | head -1 | cut -d'"' -f4)
-                        echo "Quality Gate: $GATE"
+                        def gate = sh(script: "curl -s '${SONAR_HOST_URL}/api/qualitygates/project_status?projectKey=vegahelp' | sed -n 's/.*\"status\":\"\\([^\"]*\\)\".*/\\1/p' | head -1", returnStdout: true).trim()
+                        echo "Quality Gate: ${gate}"
 
-                        if [ "$GATE" != "OK" ]; then
-                            echo "Quality Gate FAILED"
-                            exit 1
-                        fi
-                    '''
+                        if (gate != 'OK') {
+                            error "Quality Gate FAILED: ${gate}"
+                        }
+                    }
                 }
             }
         }
