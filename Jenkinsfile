@@ -1,3 +1,13 @@
+def extractJsonValue(String json, String key) {
+    int idx = json.indexOf('"' + key + '"')
+    if (idx < 0) return 'UNKNOWN'
+    int startQuote = json.indexOf('"', idx + key.length() + 2)
+    if (startQuote < 0) return 'UNKNOWN'
+    int endQuote = json.indexOf('"', startQuote + 1)
+    if (endQuote < 0) return 'UNKNOWN'
+    return json.substring(startQuote + 1, endQuote)
+}
+
 pipeline {
     agent any
 
@@ -94,7 +104,8 @@ pipeline {
                         while (status == 'PENDING' || status == 'IN_PROGRESS') {
                             sleep 5
                             def response = sh(script: "curl -s '${taskUrl}'", returnStdout: true).trim()
-                            status = response.split('"status"')[1].split('"')[1]
+                            echo "Raw CE response (first 200 chars): ${response.take(200)}"
+                            status = extractJsonValue(response, 'status')
                             echo "Task status: ${status}"
                         }
 
@@ -103,7 +114,8 @@ pipeline {
                         }
 
                         def gateResponse = sh(script: "curl -s '${SONAR_HOST_URL}/api/qualitygates/project_status?projectKey=vegahelp'", returnStdout: true).trim()
-                        def gate = gateResponse.split('"status"')[1].split('"')[1]
+                        echo "Raw QG response (first 200 chars): ${gateResponse.take(200)}"
+                        def gate = extractJsonValue(gateResponse, 'status')
                         echo "Quality Gate: ${gate}"
 
                         if (gate != 'OK') {
