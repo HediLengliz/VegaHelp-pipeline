@@ -56,9 +56,7 @@ pipeline {
             post {
                 always {
                     junit allowEmptyResults: true, testResults: '**/target/surefire-reports/*.xml'
-                    jacoco execPattern: '**/target/jacoco.exec',
-                           classPattern: '**/target/classes',
-                           sourcePattern: '**/src/main/java'
+                    recordCoverage tools: [[parser: 'JACOCO', pattern: '**/target/site/jacoco/jacoco.xml']]
                 }
             }
         }
@@ -190,9 +188,13 @@ pipeline {
     post {
         failure {
             echo "Pipeline FAILED on branch ${env.GIT_BRANCH_NAME} at commit ${env.GIT_SHORT_SHA}"
-            // Rollback to previous version on failure
+            // Rollback to previous version on failure (only if kubectl is available)
             sh """
-                kubectl rollout undo deployment -n ${KUBE_NAMESPACE} --to-revision=0 || true
+                if command -v kubectl &>/dev/null; then
+                    kubectl rollout undo deployment -n ${KUBE_NAMESPACE} --to-revision=0 || true
+                else
+                    echo 'kubectl not found — skipping rollback'
+                fi
             """
         }
         success {
