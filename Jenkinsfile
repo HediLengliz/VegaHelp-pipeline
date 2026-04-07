@@ -151,15 +151,15 @@ pipeline {
 
                     sh "echo \${DOCKERHUB_CREDENTIALS_PSW} | docker login -u \${DOCKERHUB_CREDENTIALS_USR} --password-stdin"
 
+                    def repo = "${DOCKERHUB_REPO}/vegahelp"
                     services.each { svc ->
-                        def fullImage = "${DOCKERHUB_REPO}/${svc.name}"
                         sh """
                             docker build \
-                                -t ${fullImage}:${BUILD_TAG} \
-                                -t ${fullImage}:latest \
+                                -t ${repo}:${svc.name}-${BUILD_TAG} \
+                                -t ${repo}:${svc.name}-latest \
                                 -f ${svc.dir}/Dockerfile .
-                            docker push ${fullImage}:${BUILD_TAG}
-                            docker push ${fullImage}:latest
+                            docker push ${repo}:${svc.name}-${BUILD_TAG}
+                            docker push ${repo}:${svc.name}-latest
                         """
                     }
                 }
@@ -195,7 +195,7 @@ pipeline {
                         if (svcName) {
                             sh """
                                 kubectl set image deployment/${svcName} \
-                                    ${svcName}=${DOCKERHUB_REPO}/${svcName}:${BUILD_TAG} \
+                                    ${svcName}=${DOCKERHUB_REPO}/vegahelp:${svcName}-${BUILD_TAG} \
                                     -n ${KUBE_NAMESPACE} --record || true
                             """
                         }
