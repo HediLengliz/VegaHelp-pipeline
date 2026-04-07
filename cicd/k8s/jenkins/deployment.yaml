@@ -47,6 +47,15 @@ spec:
         app: jenkins
     spec:
       serviceAccountName: jenkins
+      initContainers:
+        - name: fix-docker-sock
+          image: alpine:3.19
+          command: ['sh', '-c', 'chmod 666 /var/run/docker.sock || true']
+          volumeMounts:
+            - name: docker-sock
+              mountPath: /var/run/docker.sock
+          securityContext:
+            runAsUser: 0
       containers:
         - name: jenkins
           image: jenkins/jenkins:lts-jdk17
