@@ -17,7 +17,7 @@ spec:
         - name: dockerhub-secret
       containers:
         - name: config
-          image: vegadevops/vegaops:config-server-latest
+          image: hedilengliz/vegahelp:config-server-latest
           imagePullPolicy: Always
           ports:
             - containerPort: 8888

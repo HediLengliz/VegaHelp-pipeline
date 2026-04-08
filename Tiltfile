@@ -25,6 +25,11 @@ k8s_yaml('k8s/services/gateway.yaml')
 k8s_yaml('k8s/services/identity-service.yaml')
 k8s_yaml('k8s/services/ticket-service.yaml')
 k8s_yaml('k8s/services/audit-service.yaml')
+k8s_yaml('k8s/services/asset-service.yaml')
+k8s_yaml('k8s/services/bitlocker-service.yaml')
+k8s_yaml('k8s/services/user-service.yaml')
+k8s_yaml('k8s/services/ai-service.yaml')
+k8s_yaml('k8s/services/notification-service.yaml')
 
 # ==================== BUILD CONFIGURATIONS ====================
 
@@ -99,6 +104,61 @@ docker_build(
     ],
 )
 
+# Asset Service
+docker_build(
+    'vegaops-asset-service',
+    context='./VegaOps-Asset-Service',
+    dockerfile='./VegaOps-Asset-Service/Dockerfile',
+    live_update=[
+        sync('./VegaOps-Asset-Service/src/main/java', '/app/BOOT-INF/classes'),
+        sync('./VegaOps-Asset-Service/src/main/resources', '/app/BOOT-INF/classes'),
+    ],
+)
+
+# Bitlocker Service
+docker_build(
+    'vegaops-bitlocker-service',
+    context='./VegaOps-Bitlocker-Service',
+    dockerfile='./VegaOps-Bitlocker-Service/Dockerfile',
+    live_update=[
+        sync('./VegaOps-Bitlocker-Service/src/main/java', '/app/BOOT-INF/classes'),
+        sync('./VegaOps-Bitlocker-Service/src/main/resources', '/app/BOOT-INF/classes'),
+    ],
+)
+
+# User Service
+docker_build(
+    'vegaops-user-service',
+    context='./VegaOps-User-Service',
+    dockerfile='./VegaOps-User-Service/Dockerfile',
+    live_update=[
+        sync('./VegaOps-User-Service/src/main/java', '/app/BOOT-INF/classes'),
+        sync('./VegaOps-User-Service/src/main/resources', '/app/BOOT-INF/classes'),
+    ],
+)
+
+# AI Service
+docker_build(
+    'vegaops-ai-service',
+    context='./VegaOps-AI-Service',
+    dockerfile='./VegaOps-AI-Service/Dockerfile',
+    live_update=[
+        sync('./VegaOps-AI-Service/src/main/java', '/app/BOOT-INF/classes'),
+        sync('./VegaOps-AI-Service/src/main/resources', '/app/BOOT-INF/classes'),
+    ],
+)
+
+# Notification Service
+docker_build(
+    'vegaops-notification-service',
+    context='./VegaOps-Notification-Service',
+    dockerfile='./VegaOps-Notification-Service/Dockerfile',
+    live_update=[
+        sync('./VegaOps-Notification-Service/src/main/java', '/app/BOOT-INF/classes'),
+        sync('./VegaOps-Notification-Service/src/main/resources', '/app/BOOT-INF/classes'),
+    ],
+)
+
 # ==================== RESOURCE CONFIGURATION ====================
 
 # Infrastructure resources
@@ -129,6 +189,21 @@ k8s_resource('ticket-service', labels=['services'], port_forwards=['8082:8082'],
 k8s_resource('audit-service', labels=['services'], port_forwards=['8083:8083'],
     resource_deps=['config', 'postgres', 'kafka', 'elasticsearch'])
 
+k8s_resource('asset-service', labels=['services'], port_forwards=['8084:8084'],
+    resource_deps=['config', 'postgres'])
+
+k8s_resource('bitlocker-service', labels=['services'], port_forwards=['8086:8086'],
+    resource_deps=['config', 'postgres'])
+
+k8s_resource('user-service', labels=['services'], port_forwards=['8085:8085'],
+    resource_deps=['config', 'postgres', 'redis'])
+
+k8s_resource('ai-service', labels=['services'], port_forwards=['8087:8087'],
+    resource_deps=['config', 'postgres'])
+
+k8s_resource('notification-service', labels=['services'], port_forwards=['8089:8089'],
+    resource_deps=['config', 'postgres', 'kafka'])
+
 # ==================== LOCAL DEVELOPMENT SETTINGS ====================
 
 # Update settings for faster iteration
@@ -136,4 +211,3 @@ update_settings(
     max_parallel_updates=3,
     k8s_upsert_timeout_secs=120,
 )
-
