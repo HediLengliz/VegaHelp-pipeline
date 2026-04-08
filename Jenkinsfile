@@ -150,6 +150,7 @@ pipeline {
                     ]
 
                     withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials', passwordVariable: 'DOCKERHUB_PASS', usernameVariable: 'DOCKERHUB_USER')]) {
+                        sh "docker logout || true"
                         sh "echo \${DOCKERHUB_PASS} | docker login -u \${DOCKERHUB_USER} --password-stdin"
                     }
 
