@@ -53,3 +53,5 @@ vegaops_full_backup_*.sql
 
 #coverage frontend
 vegaops-frontend/coverage
+#minikube
+.minikube-linux-amd64
