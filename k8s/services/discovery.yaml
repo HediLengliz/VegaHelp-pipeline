@@ -17,7 +17,7 @@ spec:
         - name: dockerhub-secret
       containers:
         - name: discovery
-          image: vegadevops/vegaops:discovery-latest
+          image: hedilengliz/vegahelp:discovery-latest
           imagePullPolicy: Always
           ports:
             - containerPort: 8761

@@ -17,7 +17,7 @@ spec:
         - name: dockerhub-secret
       containers:
         - name: ticket-service
-          image: vegadevops/vegaops:ticket-service-latest
+          image: hedilengliz/vegahelp:ticket-service-latest
           imagePullPolicy: Always
           ports:
             - containerPort: 8082

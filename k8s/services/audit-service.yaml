@@ -17,7 +17,7 @@ spec:
         - name: dockerhub-secret
       containers:
         - name: audit-service
-          image: vegadevops/vegaops:audit-service-latest
+          image: hedilengliz/vegahelp:audit-service-latest
           imagePullPolicy: Always
           ports:
             - containerPort: 8083

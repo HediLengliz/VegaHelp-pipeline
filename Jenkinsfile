@@ -184,21 +184,38 @@ pipeline {
                         kubectl apply -f k8s/services/ -n ${KUBE_NAMESPACE}
                     """
 
-                    // Update image tags to the new build
-                    def deployments = sh(
-                        script: "kubectl get deployments -n ${KUBE_NAMESPACE} -o jsonpath='{.items[*].metadata.name}'",
-                        returnStdout: true
-                    ).trim().split(' ')
+                    def deployments = [
+                        'discovery', 'config', 'gateway', 'identity-service',
+                        'ticket-service', 'audit-service', 'asset-service',
+                        'bitlocker-service', 'user-service', 'ai-service',
+                        'notification-service'
+                    ]
 
-                    deployments.each { dep ->
-                        def svcName = dep.trim()
-                        if (svcName) {
-                            sh """
-                                kubectl set image deployment/${svcName} \
-                                    ${svcName}=${DOCKERHUB_REPO}/vegahelp:${svcName}-${BUILD_TAG} \
-                                    -n ${KUBE_NAMESPACE} --record || true
-                            """
-                        }
+                    deployments.each { depName ->
+                        def imageTag = "${DOCKERHUB_REPO}/vegahelp:vegahelp-${depName.replaceAll('-service', '')}-${BUILD_TAG}"
+                        // Special handling for edge cases if any, but names in services list already have vegahelp- prefix
+                        // Let's re-align the image names to match Stage 6
+
+                        def svcMapping = [
+                            'discovery': 'vegahelp-discovery',
+                            'config': 'vegahelp-config',
+                            'gateway': 'vegahelp-gateway',
+                            'identity-service': 'vegahelp-identity',
+                            'ticket-service': 'vegahelp-ticket',
+                            'audit-service': 'vegahelp-audit',
+                            'asset-service': 'vegahelp-asset',
+                            'bitlocker-service': 'vegahelp-bitlocker',
+                            'user-service': 'vegahelp-user',
+                            'ai-service': 'vegahelp-ai',
+                            'notification-service': 'vegahelp-notification'
+                        ]
+
+                        def dockerTag = svcMapping[depName]
+                        sh """
+                            kubectl set image deployment/${depName} \
+                                ${depName}=${DOCKERHUB_REPO}/vegahelp:${dockerTag}-${BUILD_TAG} \
+                                -n ${KUBE_NAMESPACE} --record || true
+                        """
                     }
                 }
             }

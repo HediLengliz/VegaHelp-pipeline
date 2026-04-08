@@ -1,0 +1,68 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: user-service
+  namespace: vegaops
+  labels:
+    app: user-service
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: user-service
+  template:
+    metadata:
+      labels:
+        app: user-service
+    spec:
+      imagePullSecrets:
+        - name: dockerhub-secret
+      containers:
+        - name: user-service
+          image: hedilengliz/vegahelp:vegahelp-user-latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8085
+          envFrom:
+            - configMapRef:
+                name: vegaops-config
+          env:
+            - name: DB_NAME
+              value: "vegaops_users"
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: vegaops-secrets
+                  key: DB_PASSWORD
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8085
+            initialDelaySeconds: 60
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: user-service
+  namespace: vegaops
+spec:
+  selector:
+    app: user-service
+  ports:
+    - port: 8085
+      targetPort: 8085
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: user-service-external
+  namespace: vegaops
+spec:
+  selector:
+    app: user-service
+  ports:
+    - port: 8085
+      targetPort: 8085
+  type: NodePort
+

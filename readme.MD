@@ -1166,7 +1166,12 @@ This ensures that hardware specifications are always up-to-date without manual i
 **Port**: N/A (runs as agent) — Polls SuperOps for ticket changes and pushes webhook events to VegaOps.
 
 ---
-
+### 🆕 CI/CD & Kubernetes Enhancements (April 2026)
+- **Full CI/CD Pipeline**: Updated `Jenkinsfile` to build and push all 11 microservice containers to Docker Hub.
+- **Automated K8s Deployment**: Enhanced Jenkins pipeline to automatically update deployment images in Minikube using build tags.
+- **Complete Tilt Configuration**: Updated `Tiltfile` to include all 11 microservices with live-update support for faster local development.
+- **Full K8s Manifests**: Added missing Kubernetes service manifests for BitLocker, User, AI, and Notification services.
+- **Standardized Image Naming**: All images now follow a consistent naming convention: `vegahelp-{service-name}`.
 ## Frontend
 
 ### Project Structure
@@ -1295,4 +1300,7 @@ This project is proprietary software developed for internal use only.
 
 ---
 
-*Last Updated: Tuesday 17 March 2026*
+*Last Updated: Wednesday 8 April 2026*
+
+
+
