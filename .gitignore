@@ -50,3 +50,6 @@ vegaops_full_backup_*.sql
 
 
 .claude/
+
+#coverage frontend
+vegaops-frontend/coverage
