@@ -149,7 +149,9 @@ pipeline {
                         [name: 'vegahelp-notification',  dir: 'VegaOps-Notification-Service']
                     ]
 
-                    sh "echo \${DOCKERHUB_CREDENTIALS_PSW} | docker login -u \${DOCKERHUB_CREDENTIALS_USR} --password-stdin"
+                    withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials', passwordVariable: 'DOCKERHUB_PASS', usernameVariable: 'DOCKERHUB_USER')]) {
+                        sh "echo \${DOCKERHUB_PASS} | docker login -u \${DOCKERHUB_USER} --password-stdin"
+                    }
 
                     def repo = "${DOCKERHUB_REPO}/vegahelp"
                     services.each { svc ->
