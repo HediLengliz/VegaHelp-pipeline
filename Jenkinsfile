@@ -156,10 +156,14 @@ pipeline {
 
                         services.each { svc ->
                             sh """
-                                docker build \\
-                                    -t \$DOCKERHUB_USER/vegahelp:${svc.name}-\$BUILD_TAG \\
-                                    -f ${svc.dir}/Dockerfile .
-                                docker push \$DOCKERHUB_USER/vegahelp:${svc.name}-\$BUILD_TAG
+                                if docker manifest inspect \$DOCKERHUB_USER/vegahelp:${svc.name}-\$BUILD_TAG > /dev/null 2>&1; then
+                                    echo "Image \$DOCKERHUB_USER/vegahelp:${svc.name}-\$BUILD_TAG already exists, skipping build and push."
+                                else
+                                    docker build \\
+                                        -t \$DOCKERHUB_USER/vegahelp:${svc.name}-\$BUILD_TAG \\
+                                        -f ${svc.dir}/Dockerfile .
+                                    docker push \$DOCKERHUB_USER/vegahelp:${svc.name}-\$BUILD_TAG
+                                fi
                             """
                         }
                     }
