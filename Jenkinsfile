@@ -13,7 +13,6 @@ pipeline {
 
     environment {
         DOCKERHUB_CREDENTIALS = credentials('dockerhub-credentials')
-        DOCKERHUB_REPO        = credentials('dockerhub-repo')       // your Docker Hub username
         SONAR_HOST_URL        = 'http://sonarqube.cicd.svc.cluster.local:9000'
         KUBE_NAMESPACE        = 'vegahelp'
         BUILD_TAG             = "${env.BUILD_NUMBER}-${env.GIT_COMMIT?.take(7) ?: 'local'}"
@@ -150,20 +149,21 @@ pipeline {
                     ]
 
                     withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials', passwordVariable: 'DOCKERHUB_PASS', usernameVariable: 'DOCKERHUB_USER')]) {
-                        sh "docker logout || true"
-                        sh "echo \${DOCKERHUB_PASS} | docker login -u \${DOCKERHUB_USER} --password-stdin"
-                    }
+                        sh '''
+                            docker logout || true
+                            echo "$DOCKERHUB_PASS" | docker login -u "$DOCKERHUB_USER" --password-stdin
+                        '''
 
-                    def repo = "${DOCKERHUB_REPO}/vegahelp"
-                    services.each { svc ->
-                        sh """
-                            docker build \
-                                -t ${repo}:${svc.name}-${BUILD_TAG} \
-                                -t ${repo}:${svc.name}-latest \
-                                -f ${svc.dir}/Dockerfile .
-                            docker push ${repo}:${svc.name}-${BUILD_TAG}
-                            docker push ${repo}:${svc.name}-latest
-                        """
+                        services.each { svc ->
+                            sh """
+                                docker build \\
+                                    -t \$DOCKERHUB_USER/vegahelp:${svc.name}-\$BUILD_TAG \\
+                                    -t \$DOCKERHUB_USER/vegahelp:${svc.name}-latest \\
+                                    -f ${svc.dir}/Dockerfile .
+                                docker push \$DOCKERHUB_USER/vegahelp:${svc.name}-\$BUILD_TAG
+                                docker push \$DOCKERHUB_USER/vegahelp:${svc.name}-latest
+                            """
+                        }
                     }
                 }
             }
@@ -187,38 +187,36 @@ pipeline {
                         kubectl apply -f k8s/services/ -n ${KUBE_NAMESPACE}
                     """
 
-                    def deployments = [
-                        'discovery', 'config', 'gateway', 'identity-service',
-                        'ticket-service', 'audit-service', 'asset-service',
-                        'bitlocker-service', 'user-service', 'ai-service',
-                        'notification-service'
-                    ]
-
-                    deployments.each { depName ->
-                        def imageTag = "${DOCKERHUB_REPO}/vegahelp:vegahelp-${depName.replaceAll('-service', '')}-${BUILD_TAG}"
-                        // Special handling for edge cases if any, but names in services list already have vegahelp- prefix
-                        // Let's re-align the image names to match Stage 6
-
-                        def svcMapping = [
-                            'discovery': 'vegahelp-discovery',
-                            'config': 'vegahelp-config',
-                            'gateway': 'vegahelp-gateway',
-                            'identity-service': 'vegahelp-identity',
-                            'ticket-service': 'vegahelp-ticket',
-                            'audit-service': 'vegahelp-audit',
-                            'asset-service': 'vegahelp-asset',
-                            'bitlocker-service': 'vegahelp-bitlocker',
-                            'user-service': 'vegahelp-user',
-                            'ai-service': 'vegahelp-ai',
-                            'notification-service': 'vegahelp-notification'
+                    withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials', passwordVariable: 'DOCKERHUB_PASS', usernameVariable: 'DOCKERHUB_USER')]) {
+                        def deployments = [
+                            'discovery', 'config', 'gateway', 'identity-service',
+                            'ticket-service', 'audit-service', 'asset-service',
+                            'bitlocker-service', 'user-service', 'ai-service',
+                            'notification-service'
                         ]
 
-                        def dockerTag = svcMapping[depName]
-                        sh """
-                            kubectl set image deployment/${depName} \
-                                ${depName}=${DOCKERHUB_REPO}/vegahelp:${dockerTag}-${BUILD_TAG} \
-                                -n ${KUBE_NAMESPACE} --record || true
-                        """
+                        deployments.each { depName ->
+                            def svcMapping = [
+                                'discovery': 'vegahelp-discovery',
+                                'config': 'vegahelp-config',
+                                'gateway': 'vegahelp-gateway',
+                                'identity-service': 'vegahelp-identity',
+                                'ticket-service': 'vegahelp-ticket',
+                                'audit-service': 'vegahelp-audit',
+                                'asset-service': 'vegahelp-asset',
+                                'bitlocker-service': 'vegahelp-bitlocker',
+                                'user-service': 'vegahelp-user',
+                                'ai-service': 'vegahelp-ai',
+                                'notification-service': 'vegahelp-notification'
+                            ]
+
+                            def dockerTag = svcMapping[depName]
+                            sh """
+                                kubectl set image deployment/${depName} \\
+                                    ${depName}=\$DOCKERHUB_USER/vegahelp:${dockerTag}-\$BUILD_TAG \\
+                                    -n ${KUBE_NAMESPACE} --record || true
+                            """
+                        }
                     }
                 }
             }
