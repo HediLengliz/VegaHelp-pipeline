@@ -158,10 +158,8 @@ pipeline {
                             sh """
                                 docker build \\
                                     -t \$DOCKERHUB_USER/vegahelp:${svc.name}-\$BUILD_TAG \\
-                                    -t \$DOCKERHUB_USER/vegahelp:${svc.name}-latest \\
                                     -f ${svc.dir}/Dockerfile .
                                 docker push \$DOCKERHUB_USER/vegahelp:${svc.name}-\$BUILD_TAG
-                                docker push \$DOCKERHUB_USER/vegahelp:${svc.name}-latest
                             """
                         }
                     }
