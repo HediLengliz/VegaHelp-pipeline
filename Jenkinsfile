@@ -151,6 +151,10 @@ pipeline {
 
                     withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials', passwordVariable: 'DOCKERHUB_PASS', usernameVariable: 'DOCKERHUB_USER')]) {
                         sh '''
+                            mkdir -p ~/.docker/cli-plugins/
+                            curl -sSLo ~/.docker/cli-plugins/docker-buildx https://github.com/docker/buildx/releases/download/v0.12.1/buildx-v0.12.1.linux-amd64
+                            chmod a+x ~/.docker/cli-plugins/docker-buildx
+
                             docker logout || true
                             echo "$DOCKERHUB_PASS" | docker login -u "$DOCKERHUB_USER" --password-stdin
                         '''
