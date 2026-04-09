@@ -17,6 +17,7 @@ pipeline {
         KUBE_NAMESPACE        = 'vegahelp'
         BUILD_TAG             = "${env.BUILD_NUMBER}-${env.GIT_COMMIT?.take(7) ?: 'local'}"
         PATH                  = "/var/jenkins_home:${env.PATH}"
+        DOCKER_BUILDKIT       = '1'
     }
 
     options {
