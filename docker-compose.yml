@@ -699,7 +699,7 @@ services:
     restart: unless-stopped
     environment:
       NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN}
-    command: http 8080 --log=stdout
+    command: http 127.0.0.1:8080 --log=stdout
 
   # superops-agent polls SuperOps for ticket changes and pushes webhook event
   superops-agent:
