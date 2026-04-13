@@ -1,0 +1,3 @@
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS azure_tenant_id VARCHAR(255);
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS azure_client_id VARCHAR(255);
+ALTER TABLE companies ADD COLUMN IF NOT EXISTS azure_client_secret VARCHAR(500);

@@ -51,13 +51,12 @@ pipeline {
         }
 
         // ──────────────────────────────────────────────
-        // Stage 3: Unit Tests + Coverage
+        // Stage 3: Unit Tests + Coverage (ALL modules)
         // ──────────────────────────────────────────────
         stage('Tests & Coverage') {
             steps {
                 sh '''
                     ./mvnw verify \
-                        -pl '!VegaOps-ConfigServer,!VegaOps-Gateway,!VegaOps-Audit-Service,!VegaOps-Ticket-Service,!VegaOps-Asset-Service,!VegaOps-User-Service,!VegaOps-AI-Service,!VegaOps-Notification-Service' \
                         --no-transfer-progress -B \
                         -Dspring.profiles.active=test \
                         -Dcheckstyle.skip=true \
@@ -130,7 +129,63 @@ pipeline {
         }
 
         // ──────────────────────────────────────────────
-        // Stage 6: Docker Build & Push to Docker Hub
+        // Stage 6: Security Scan (Trivy + Semgrep)
+        // ──────────────────────────────────────────────
+        stage('Security Scan') {
+            steps {
+                script {
+                    // ── Trivy: filesystem scan for vulnerable dependencies ──
+                    echo '=== Trivy Filesystem Scan ==='
+                    def trivyExit = sh(
+                        script: '''
+                            docker run --rm \
+                                -v "$WORKSPACE":/project \
+                                -w /project \
+                                aquasec/trivy:latest fs \
+                                --severity CRITICAL,HIGH \
+                                --exit-code 1 \
+                                --format table \
+                                --ignorefile .trivyignore \
+                                .
+                        ''',
+                        returnStatus: true
+                    )
+                    if (trivyExit != 0) {
+                        echo "WARNING: Trivy found CRITICAL/HIGH vulnerabilities (exit code ${trivyExit})"
+                        unstable('Trivy found security vulnerabilities')
+                    } else {
+                        echo 'Trivy scan passed — no CRITICAL/HIGH vulnerabilities found'
+                    }
+
+                    // ── Semgrep: SAST for code-level issues ──
+                    echo '=== Semgrep SAST Scan ==='
+                    def semgrepExit = sh(
+                        script: '''
+                            docker run --rm \
+                                -v "$WORKSPACE":/src \
+                                -w /src \
+                                semgrep/semgrep:latest semgrep scan \
+                                --config auto \
+                                --config "p/owasp-top-ten" \
+                                --config "p/cwe-top-25" \
+                                --severity ERROR \
+                                --error \
+                                --quiet
+                        ''',
+                        returnStatus: true
+                    )
+                    if (semgrepExit != 0) {
+                        echo "WARNING: Semgrep found security issues (exit code ${semgrepExit})"
+                        unstable('Semgrep found code security issues')
+                    } else {
+                        echo 'Semgrep scan passed — no critical code issues found'
+                    }
+                }
+            }
+        }
+
+        // ──────────────────────────────────────────────
+        // Stage 7: Docker Build & Push to Docker Hub
         // ──────────────────────────────────────────────
         stage('Docker Build & Push') {
             steps {
@@ -149,6 +204,8 @@ pipeline {
                         [name: 'vegahelp-notification',  dir: 'VegaOps-Notification-Service']
                     ]
 
+                    def failedServices = []
+
                     withCredentials([usernamePassword(credentialsId: 'dockerhub-credentials', passwordVariable: 'DOCKERHUB_PASS', usernameVariable: 'DOCKERHUB_USER')]) {
                         sh '''
                             mkdir -p ~/.docker/cli-plugins/
@@ -160,17 +217,49 @@ pipeline {
                         '''
 
                         services.each { svc ->
-                            sh """
-                                if docker manifest inspect \$DOCKERHUB_USER/vegahelp:${svc.name}-\$BUILD_TAG > /dev/null 2>&1; then
-                                    echo "Image \$DOCKERHUB_USER/vegahelp:${svc.name}-\$BUILD_TAG already exists, skipping build and push."
-                                else
-                                    docker build \\
-                                        -t \$DOCKERHUB_USER/vegahelp:${svc.name}-\$BUILD_TAG \\
+                            def imageTag = "${svc.name}-${env.BUILD_TAG}"
+                            def exitCode = sh(
+                                script: """
+                                    set +e
+                                    FULL_IMAGE="\$DOCKERHUB_USER/vegahelp:${imageTag}"
+
+                                    # Check if image already exists using buildx imagetools (no experimental flag needed)
+                                    if docker buildx imagetools inspect "\$FULL_IMAGE" > /dev/null 2>&1; then
+                                        echo "SKIP: \$FULL_IMAGE already exists in Docker Hub"
+                                        exit 0
+                                    fi
+
+                                    echo "BUILD: \$FULL_IMAGE"
+                                    docker build \
+                                        -t "\$FULL_IMAGE" \
                                         -f ${svc.dir}/Dockerfile .
-                                    docker push \$DOCKERHUB_USER/vegahelp:${svc.name}-\$BUILD_TAG
-                                fi
-                            """
+                                    BUILD_RC=\$?
+                                    if [ \$BUILD_RC -ne 0 ]; then
+                                        echo "FAILED: docker build for ${svc.name} (exit \$BUILD_RC)"
+                                        exit \$BUILD_RC
+                                    fi
+
+                                    docker push "\$FULL_IMAGE"
+                                    PUSH_RC=\$?
+                                    if [ \$PUSH_RC -ne 0 ]; then
+                                        echo "FAILED: docker push for ${svc.name} (exit \$PUSH_RC)"
+                                        exit \$PUSH_RC
+                                    fi
+
+                                    echo "OK: \$FULL_IMAGE pushed successfully"
+                                """,
+                                returnStatus: true
+                            )
+                            if (exitCode != 0) {
+                                failedServices.add(svc.name)
+                                echo "ERROR: ${svc.name} failed to build/push (exit ${exitCode}), continuing with remaining services..."
+                            }
                         }
+                    }
+
+                    if (failedServices.size() > 0) {
+                        echo "Failed services: ${failedServices.join(', ')}"
+                        error "Docker build/push failed for ${failedServices.size()} service(s): ${failedServices.join(', ')}"
                     }
                 }
             }
@@ -182,7 +271,7 @@ pipeline {
         }
 
         // ──────────────────────────────────────────────
-        // Stage 7: Deploy to Kubernetes (Minikube)
+        // Stage 8: Deploy to Kubernetes (Minikube)
         // ──────────────────────────────────────────────
         stage('Deploy to Kubernetes') {
             steps {
@@ -219,8 +308,8 @@ pipeline {
 
                             def dockerTag = svcMapping[depName]
                             sh """
-                                kubectl set image deployment/${depName} \\
-                                    ${depName}=\$DOCKERHUB_USER/vegahelp:${dockerTag}-\$BUILD_TAG \\
+                                kubectl set image deployment/${depName} \
+                                    ${depName}=\$DOCKERHUB_USER/vegahelp:${dockerTag}-\$BUILD_TAG \
                                     -n ${KUBE_NAMESPACE} --record || true
                             """
                         }
@@ -230,7 +319,7 @@ pipeline {
         }
 
         // ──────────────────────────────────────────────
-        // Stage 8: Verify Deployment
+        // Stage 9: Verify Deployment
         // ──────────────────────────────────────────────
         stage('Verify Deployment') {
             steps {

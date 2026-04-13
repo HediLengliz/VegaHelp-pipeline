@@ -147,4 +147,45 @@ public class CompanyController {
         log.info("Unlinking Azure AD group from company: {}", id);
         return ResponseEntity.ok(companyService.unlinkAdGroup(id));
     }
+
+    // ── Azure AD User Fetch (per-company credentials) ──────────────────────
+
+    /**
+     * Test Azure AD connection with provided credentials (before saving).
+     * POST /identity/companies/test-azure-connection
+     * Body: { tenantId, clientId, clientSecret }
+     */
+    @PostMapping("/test-azure-connection")
+    public ResponseEntity<Map<String, Object>> testAzureConnection(
+            @RequestBody Map<String, String> body) {
+        boolean ok = companyService.testAzureConnection(
+                body.get("tenantId"), body.get("clientId"), body.get("clientSecret"));
+        return ResponseEntity.ok(Map.of("success", ok));
+    }
+
+    /**
+     * Fetch users from a company's own Azure AD tenant.
+     * Returns a list of user summaries (not imported yet).
+     * GET /identity/companies/{id}/azure-users
+     */
+    @GetMapping("/{id}/azure-users")
+    public ResponseEntity<List<Map<String, Object>>> fetchAzureAdUsers(@PathVariable UUID id) {
+        log.info("Fetching Azure AD users for company: {}", id);
+        return ResponseEntity.ok(companyService.fetchAzureAdUsers(id));
+    }
+
+    /**
+     * Import selected users from the company's Azure AD into VegaOps.
+     * POST /identity/companies/{id}/import-azure-users
+     * Body: { azureUserIds: ["id1", "id2", ...] } — empty list = import all
+     */
+    @PostMapping("/{id}/import-azure-users")
+    public ResponseEntity<Map<String, Object>> importAzureAdUsers(
+            @PathVariable UUID id,
+            @RequestBody Map<String, Object> body) {
+        @SuppressWarnings("unchecked")
+        List<String> azureUserIds = (List<String>) body.getOrDefault("azureUserIds", List.of());
+        log.info("Importing {} Azure AD users for company: {}", azureUserIds.size(), id);
+        return ResponseEntity.ok(companyService.importAzureAdUsers(id, azureUserIds));
+    }
 }

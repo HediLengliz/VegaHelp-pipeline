@@ -44,6 +44,18 @@ export const companyService = {
   /** Remove a user from a company (unlinks — does NOT delete the user). */
   removeUser: (companyId, userId) =>
     api.delete(`${BASE}/${companyId}/users/${userId}`),
+
+  /** Test Azure AD connection before saving (wizard step 2). */
+  testAzureConnection: (tenantId, clientId, clientSecret) =>
+    api.post(`${BASE}/test-azure-connection`, { tenantId, clientId, clientSecret }),
+
+  /** Fetch users from a company's own Azure AD tenant (wizard step 3). */
+  fetchAzureUsers: (companyId) =>
+    api.get(`${BASE}/${companyId}/azure-users`),
+
+  /** Import selected Azure AD users into VegaOps. */
+  importAzureUsers: (companyId, azureUserIds) =>
+    api.post(`${BASE}/${companyId}/import-azure-users`, { azureUserIds }),
 };
 
 export default companyService;

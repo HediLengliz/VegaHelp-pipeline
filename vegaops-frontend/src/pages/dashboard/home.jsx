@@ -474,18 +474,6 @@ function UserHome({ user }) {
             Create or track support requests
           </p>
         </button>
-        <button
-          onClick={() => navigate("/dashboard/my-device")}
-          className="group flex flex-col items-start gap-2 rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition-all hover:shadow-md dark:border-gray-800 dark:bg-gray-900"
-        >
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-50 dark:bg-cyan-900/20">
-            <ComputerDesktopIcon className="h-5 w-5 text-cyan-500" />
-          </div>
-          <p className="text-sm font-semibold text-gray-900 dark:text-white">
-            My Device
-          </p>
-          <p className="text-xs text-gray-400">View your assigned hardware</p>
-        </button>
       </div>
 
       {/* Recent Tickets */}

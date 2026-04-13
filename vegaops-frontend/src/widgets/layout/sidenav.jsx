@@ -19,7 +19,11 @@ const DOTS = Array.from({ length: 12 }, (_, i) => ({
   duration: `${4 + (i % 4)}s`,
 }));
 
-export function Sidenav({ brandImg, brandName, routes }) {
+export function Sidenav({
+  brandImg = "/img/logo-ct.png",
+  brandName = "VegaNext",
+  routes,
+}) {
   const [controller, dispatch] = useMaterialTailwindController();
   const { sidenavType, openSidenav } = controller;
   const { user } = useAuth();
@@ -229,10 +233,6 @@ export function Sidenav({ brandImg, brandName, routes }) {
   );
 }
 
-Sidenav.defaultProps = {
-  brandImg: "/img/logo-ct.png",
-  brandName: "VegaNext",
-};
 
 Sidenav.propTypes = {
   brandImg: PropTypes.string,

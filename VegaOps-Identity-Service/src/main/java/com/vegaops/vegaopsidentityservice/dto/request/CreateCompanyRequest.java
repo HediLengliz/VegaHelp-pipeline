@@ -13,4 +13,13 @@ public class CreateCompanyRequest {
 
     private String domain;
     private String description;
+
+    /** Client's Azure AD tenant ID (for fetching their users) */
+    private String azureTenantId;
+
+    /** Client's Azure AD app registration client ID */
+    private String azureClientId;
+
+    /** Client's Azure AD app registration client secret */
+    private String azureClientSecret;
 }

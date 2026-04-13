@@ -13,4 +13,3 @@ export * from "@/pages/dashboard/asset-create";
 export * from "@/pages/dashboard/asset-detail";
 export * from "@/pages/dashboard/asset-edit";
 export * from "@/pages/dashboard/bitlocker";
-export * from "@/pages/dashboard/my-device";

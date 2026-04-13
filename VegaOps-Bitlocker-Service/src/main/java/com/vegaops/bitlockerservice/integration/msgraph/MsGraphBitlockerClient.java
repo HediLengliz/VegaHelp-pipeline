@@ -113,6 +113,89 @@ public class MsGraphBitlockerClient {
         return enabled && graphClient != null;
     }
 
+    /**
+     * Query device encryption status via MS Graph / Intune.
+     * Requires DeviceManagementManagedDevices.Read.All permission.
+     * Returns a map with encryptionState, isEncrypted, etc.
+     */
+    public java.util.Map<String, Object> getEncryptionStatus(String computerName) {
+        if (!isEnabled()) return java.util.Map.of("success", false, "error", "MS Graph not enabled");
+        try {
+            String deviceId = resolveDeviceId(computerName);
+            if (deviceId == null) {
+                return java.util.Map.of("success", false, "error", "Device not found in Azure AD");
+            }
+
+            // Query managed device encryption state via Intune
+            // This requires the device to be enrolled in Intune
+            var managedDevices = graphClient.deviceManagement().managedDevices()
+                    .buildRequest()
+                    .filter("deviceName eq '" + computerName + "'")
+                    .select("id,deviceName,isEncrypted,complianceState")
+                    .top(1)
+                    .get();
+
+            if (managedDevices != null && managedDevices.getCurrentPage() != null
+                    && !managedDevices.getCurrentPage().isEmpty()) {
+                var device = managedDevices.getCurrentPage().get(0);
+                return java.util.Map.of(
+                        "success", true,
+                        "source", "MS-Graph-Intune",
+                        "computerName", computerName,
+                        "isEncrypted", device.isEncrypted != null ? device.isEncrypted : false,
+                        "complianceState", device.complianceState != null ? device.complianceState.name() : "unknown"
+                );
+            }
+            return java.util.Map.of("success", false, "error", "Device not enrolled in Intune");
+        } catch (Exception e) {
+            log.warn("Intune encryption status check failed for {}: {}", computerName, e.getMessage());
+            return java.util.Map.of("success", false, "error", e.getMessage());
+        }
+    }
+
+    /**
+     * Trigger BitLocker encryption via Intune device action.
+     * Requires DeviceManagementManagedDevices.ReadWrite.All permission.
+     * Note: This uses the rotateBitLockerKeys action; actual enable/disable
+     * is typically managed through Intune compliance/configuration policies.
+     */
+    public boolean triggerBitLockerAction(String computerName, String action) {
+        if (!isEnabled()) {
+            log.warn("MS Graph not enabled — cannot {} BitLocker for {}", action, computerName);
+            return false;
+        }
+        try {
+            // Resolve managed device ID via Intune
+            var managedDevices = graphClient.deviceManagement().managedDevices()
+                    .buildRequest()
+                    .filter("deviceName eq '" + computerName + "'")
+                    .select("id,deviceName")
+                    .top(1)
+                    .get();
+
+            if (managedDevices == null || managedDevices.getCurrentPage() == null
+                    || managedDevices.getCurrentPage().isEmpty()) {
+                log.warn("Device {} not found in Intune — cannot {} BitLocker", computerName, action);
+                return false;
+            }
+
+            String managedDeviceId = managedDevices.getCurrentPage().get(0).id;
+
+            if ("enable".equals(action)) {
+                // rotateBitLockerKeys() is not available in the currently pinned Graph SDK.
+                // Keep this path non-fatal and rely on SuperOps/policy-driven enablement.
+                log.warn("Intune BitLocker key rotation action is unsupported by current Graph SDK for {}", computerName);
+                return false;
+            }
+
+            log.warn("Intune does not support direct BitLocker {} — use SuperOps fallback", action);
+            return false;
+        } catch (Exception e) {
+            log.error("Intune BitLocker {} failed for {}: {}", action, computerName, e.getMessage());
+            return false;
+        }
+    }
+
     // ─── Private helpers ──────────────────────────────────────────────────────────
 
     private String resolveDeviceId(String computerName) {

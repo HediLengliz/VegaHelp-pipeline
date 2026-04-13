@@ -8,7 +8,6 @@ import {
   ComputerDesktopIcon,
   UsersIcon,
   LockClosedIcon,
-  CpuChipIcon,
   BuildingOfficeIcon,
   QuestionMarkCircleIcon,
   LinkIcon,
@@ -67,9 +66,6 @@ const UserApprovals = lazyWithPreload(
 );
 const Bitlocker = lazyWithPreload(
   () => import("@/pages/dashboard/bitlocker.jsx"),
-);
-const MyDevice = lazyWithPreload(
-  () => import("@/pages/dashboard/my-device.jsx"),
 );
 const Companies = lazyWithPreload(
   () => import("@/pages/dashboard/companies.jsx"),
@@ -138,15 +134,6 @@ export const routes = [
         element: <Identity />,
         roles: ["ADMIN", "SUPERADMIN"],
         prefetch: Identity.preload,
-      },
-      {
-        icon: <CpuChipIcon {...icon} />,
-        name: "my device",
-        path: "/my-device",
-        element: <MyDevice />,
-        roles: ["ADMIN", "SUPERADMIN", "IT_SUPPORT", "USER"],
-        hidden: false,
-        prefetch: MyDevice.preload,
       },
       {
         icon: <ComputerDesktopIcon {...icon} />,

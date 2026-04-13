@@ -113,10 +113,10 @@ VegaHelp integrates bidirectionally with **SuperOps.ai RMM** for on-premise Wind
 - Company CRUD with Flyway migrations (V5, V6)
 - Frontend company switcher component
 
-### 🆕 My Device Page
-- Per-user device dashboard showing assigned assets and live metrics
-- Auto-triggers asset live metrics on user login via SuperOps script execution
-- BitLocker status, storage health, and hardware specs for assigned device
+### 🆕 Company Wizard, Asset Import, and BitLocker UX
+- **Company Wizard** added to simplify guided company onboarding and setup
+- **Updated asset import flow** to bring in refreshed asset data more reliably
+- **Enhanced BitLocker UI** with a cleaner layout and improved day-to-day usability
 
 ### 🆕 Frontend Enhancements
 - **Unlock Account** action button in Identity user actions
@@ -126,6 +126,9 @@ VegaHelp integrates bidirectionally with **SuperOps.ai RMM** for on-premise Wind
 - **Real dashboard data** — home.jsx charts and KPI cards wired to live backend stats (identity, ticket, asset, audit)
 - **Asset filterTab** — single `assets.jsx` page with `filterTab` state (`all` / `active` / `inactive` / `bitlocker`); stat cards scroll to filtered view instead of navigating to separate pages. Separate `/assets/active`, `/assets/inactive`, `/assets/bitlocker-status` routes removed
 - **Asset Create/Edit/Detail pages** — standalone pages for full asset lifecycle
+- **Company Wizard** — step-by-step company setup in the admin experience
+- **Updated asset import** — supports importing refreshed asset inventories from latest exports
+- **BitLocker UI refresh** — more interactive table/actions and improved visual feedback
 - **User Detail page** with full profile, AD link status, and action buttons
 - **Ticket Create page** (`/tickets/create`) — standalone full-form with all SuperOps fields (client, site, ticketType, template, requester, impact, urgency, category, subcategory)
 - **Ticket Compliance page** (`/tickets/compliance`) — dedicated page replacing the inline modal; navigated to via `?ticketId=xxx&mode=file|edit`; includes violation form + violations list
@@ -965,7 +968,7 @@ VegaOps follows a **microservices architecture** pattern with the following comp
 - Real-time WebSocket notifications with reconnection and exponential backoff
 - Full-featured VegaBot AI chat widget with file attachments and export
 - **Dashboard with live data**: Recharts and ApexCharts visualizations wired to real backend stats
-- **Pages**: Dashboard, Identity, Assets (Active/Inactive/BitLocker Status/Create/Edit/Detail), Tickets (Create, Compliance), Users (Detail), My Device, Companies, Audits, BitLocker, Profile, Notifications
+- **Pages**: Dashboard, Identity, Assets (Active/Inactive/BitLocker Status/Create/Edit/Detail), Tickets (Create, Compliance), Users (Detail), Companies, Audits, BitLocker, Profile, Notifications
 - **Identity actions**: Unlock Account, Lock Account, Reset Password, Reset MFA, Sync AD, Link/Unlink AD
 - **Ticket compliance**: File/View/Edit/Delete compliance violations per ticket with violation type filter
 - **Satisfaction survey**: Dialog on ticket resolution with rating system
@@ -1205,7 +1208,6 @@ vegaops-frontend/
     │   ├── ticket-create.jsx      # Standalone ticket creation (SuperOps fields)
     │   ├── ticket-compliance.jsx  # Compliance violations + file-compliance form (dedicated page)
     │   ├── users.jsx, user-detail.jsx, companies.jsx
-    │   ├── my-device.jsx          # Personal device dashboard
     │   ├── assets.jsx             # Unified asset page with filterTab (all/active/inactive/bitlocker)
     │   ├── asset-create.jsx, asset-detail.jsx, asset-edit.jsx
     │   ├── audits.jsx, bitlocker.jsx, profile.jsx, notifications.jsx
@@ -1300,7 +1302,7 @@ This project is proprietary software developed for internal use only.
 
 ---
 
-*Last Updated: Wednesday 8 April 2026*
+*Last Updated: Monday 13 April 2026*
 
 
 

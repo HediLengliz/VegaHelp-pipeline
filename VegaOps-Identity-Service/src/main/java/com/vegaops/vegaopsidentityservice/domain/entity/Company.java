@@ -37,6 +37,15 @@ public class Company {
     @Column(name = "ad_group_id")
     private String adGroupId;
 
+    @Column(name = "azure_tenant_id")
+    private String azureTenantId;
+
+    @Column(name = "azure_client_id")
+    private String azureClientId;
+
+    @Column(name = "azure_client_secret")
+    private String azureClientSecret;
+
     @Column(name = "superops_client_id")
     private String superOpsClientId;
 

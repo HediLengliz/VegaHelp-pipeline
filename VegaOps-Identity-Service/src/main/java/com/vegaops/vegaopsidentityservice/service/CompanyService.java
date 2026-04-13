@@ -8,6 +8,7 @@ import com.vegaops.vegaopsidentityservice.dto.request.UpdateCompanyRequest;
 import com.vegaops.vegaopsidentityservice.dto.response.CompanyDto;
 import com.vegaops.vegaopsidentityservice.dto.response.UserSummaryDto;
 import com.vegaops.vegaopsidentityservice.exception.OperationFailedException;
+import com.vegaops.vegaopsidentityservice.integration.msgraph.CompanyGraphClientFactory;
 import com.vegaops.vegaopsidentityservice.integration.msgraph.MicrosoftGraphClient;
 import com.vegaops.vegaopsidentityservice.repository.CompanyRepository;
 import com.vegaops.vegaopsidentityservice.repository.UserRepository;
@@ -30,9 +31,10 @@ import java.util.stream.Collectors;
 @Slf4j
 public class CompanyService {
 
-    private final CompanyRepository     companyRepository;
-    private final UserRepository        userRepository;
-    private final MicrosoftGraphClient  graphClient;
+    private final CompanyRepository          companyRepository;
+    private final UserRepository             userRepository;
+    private final MicrosoftGraphClient       graphClient;
+    private final CompanyGraphClientFactory  companyGraphFactory;
 
     /** List all companies with their user counts. */
     public List<CompanyDto> listCompanies() {
@@ -80,6 +82,9 @@ public class CompanyService {
                 .displayName(req.getDisplayName().trim())
                 .domain(req.getDomain())
                 .description(req.getDescription())
+                .azureTenantId(req.getAzureTenantId())
+                .azureClientId(req.getAzureClientId())
+                .azureClientSecret(req.getAzureClientSecret())
                 .status(CompanyStatus.ACTIVE)
                 .build();
         company = companyRepository.save(company);
@@ -280,6 +285,117 @@ public class CompanyService {
         return toDto(company, count);
     }
 
+    // ── Azure AD User Fetch (per-company credentials) ────────────────────────
+
+    /**
+     * Test if Azure AD credentials are valid without persisting anything.
+     */
+    public boolean testAzureConnection(String tenantId, String clientId, String clientSecret) {
+        return companyGraphFactory.testConnection(tenantId, clientId, clientSecret);
+    }
+
+    /**
+     * Fetch users from a company's own Azure AD tenant using stored credentials.
+     * Returns a list of user summaries from their AD without importing them yet.
+     */
+    public List<Map<String, Object>> fetchAzureAdUsers(UUID companyId) {
+        Company company = findById(companyId);
+        if (!companyGraphFactory.hasAzureCredentials(company)) {
+            throw new OperationFailedException("AZURE_FETCH",
+                    "Company does not have Azure AD credentials configured.");
+        }
+
+        List<com.microsoft.graph.models.User> adUsers = companyGraphFactory.listUsersForCompany(company);
+        return adUsers.stream()
+                .map(u -> Map.<String, Object>of(
+                        "azureId", u.id != null ? u.id : "",
+                        "displayName", u.displayName != null ? u.displayName : "",
+                        "email", u.mail != null ? u.mail : (u.userPrincipalName != null ? u.userPrincipalName : ""),
+                        "userPrincipalName", u.userPrincipalName != null ? u.userPrincipalName : "",
+                        "accountEnabled", u.accountEnabled != null ? u.accountEnabled : false,
+                        "department", u.department != null ? u.department : "",
+                        "jobTitle", u.jobTitle != null ? u.jobTitle : "",
+                        "onPremisesSyncEnabled", u.onPremisesSyncEnabled != null ? u.onPremisesSyncEnabled : false
+                ))
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Import selected users from the company's Azure AD into VegaOps.
+     * Creates local user records and optionally syncs them into our global Azure AD.
+     */
+    @Transactional
+    public Map<String, Object> importAzureAdUsers(UUID companyId, List<String> azureUserIds) {
+        Company company = findById(companyId);
+        if (!companyGraphFactory.hasAzureCredentials(company)) {
+            throw new OperationFailedException("AZURE_IMPORT",
+                    "Company does not have Azure AD credentials configured.");
+        }
+
+        List<com.microsoft.graph.models.User> adUsers = companyGraphFactory.listUsersForCompany(company);
+        int created = 0, skipped = 0;
+
+        for (com.microsoft.graph.models.User adUser : adUsers) {
+            if (azureUserIds != null && !azureUserIds.isEmpty() && !azureUserIds.contains(adUser.id)) {
+                continue; // Skip users not in the selected list
+            }
+
+            String email = adUser.mail != null ? adUser.mail : adUser.userPrincipalName;
+            if (email == null || email.isBlank()) {
+                skipped++;
+                continue;
+            }
+
+            // Check if user already exists
+            Optional<User> existing = userRepository.findByEmail(email);
+            if (existing.isPresent()) {
+                // Link to company if not already linked
+                User u = existing.get();
+                if (u.getCompanyId() == null) {
+                    u.setCompanyId(companyId);
+                    u.setAdObjectId(adUser.id);
+                    u.setUserPrincipalName(adUser.userPrincipalName);
+                    userRepository.save(u);
+                }
+                skipped++;
+                continue;
+            }
+
+            // Create new local user
+            String displayName = adUser.displayName != null ? adUser.displayName : email;
+            String username = email.toLowerCase().split("@")[0];
+            // Ensure unique username
+            String baseUsername = username;
+            for (int i = 1; userRepository.existsByUsername(username); i++) {
+                username = baseUsername + i;
+            }
+
+            userRepository.save(User.builder()
+                    .username(username)
+                    .email(email)
+                    .displayName(displayName)
+                    .department(adUser.department)
+                    .jobTitle(adUser.jobTitle)
+                    .adObjectId(adUser.id)
+                    .userPrincipalName(adUser.userPrincipalName)
+                    .companyId(companyId)
+                    .status(UserStatus.ACTIVE)
+                    .source("AZURE_AD")
+                    .mfaEnabled(false)
+                    .build());
+            created++;
+        }
+
+        log.info("Azure AD import for company {}: created={}, skipped={}",
+                companyId, created, skipped);
+
+        return Map.of(
+                "status", "done",
+                "usersCreated", created,
+                "usersSkipped", skipped
+        );
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private Company findById(UUID id) {
@@ -395,6 +511,9 @@ public class CompanyService {
     }
 
     private CompanyDto toDto(Company c, long userCount) {
+        boolean hasAzureCreds = c.getAzureTenantId() != null && !c.getAzureTenantId().isBlank()
+                && c.getAzureClientId() != null && !c.getAzureClientId().isBlank()
+                && c.getAzureClientSecret() != null && !c.getAzureClientSecret().isBlank();
         return CompanyDto.builder()
                 .id(c.getId())
                 .name(c.getName())
@@ -405,6 +524,7 @@ public class CompanyService {
                 .adGroupId(c.getAdGroupId())
                 .superOpsClientId(c.getSuperOpsClientId())
                 .source(c.getSource() != null ? c.getSource() : "MANUAL")
+                .hasAzureCredentials(hasAzureCreds)
                 .userCount(userCount)
                 .createdAt(c.getCreatedAt())
                 .updatedAt(c.getUpdatedAt())

@@ -18,6 +18,7 @@ public class CompanyDto {
     private String adGroupId;
     private String superOpsClientId;
     private String source;
+    private boolean hasAzureCredentials;
     private long userCount;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

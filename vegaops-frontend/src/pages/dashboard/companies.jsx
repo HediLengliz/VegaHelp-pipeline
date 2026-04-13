@@ -1112,136 +1112,328 @@ function CompanyUsersPanel({ company, onClose }) {
 
 // ─── Add/Edit Dialog ──────────────────────────────────────────────────────────
 function CompanyFormDialog({ open, onClose, onSave, initial }) {
+  const isEdit = !!initial;
+  const [step, setStep] = useState(1);
   const [form, setForm] = useState({
-    name: "",
-    displayName: "",
-    domain: "",
-    description: "",
+    name: "", displayName: "", domain: "", description: "",
+    azureTenantId: "", azureClientId: "", azureClientSecret: "",
   });
   const [saving, setSaving] = useState(false);
-  const isEdit = !!initial;
+  const [testing, setTesting] = useState(false);
+  const [azureOk, setAzureOk] = useState(null); // null=untested, true/false
+  const [fetchingUsers, setFetchingUsers] = useState(false);
+  const [azureUsers, setAzureUsers] = useState([]);
+  const [selectedUsers, setSelectedUsers] = useState(new Set());
+
+  const totalSteps = isEdit ? 1 : 4;
 
   useEffect(() => {
-    if (initial) {
-      setForm({
-        name: initial.name || "",
-        displayName: initial.displayName || "",
-        domain: initial.domain || "",
-        description: initial.description || "",
-      });
-    } else {
-      setForm({ name: "", displayName: "", domain: "", description: "" });
+    if (open) {
+      setStep(1);
+      setAzureOk(null);
+      setAzureUsers([]);
+      setSelectedUsers(new Set());
+      if (initial) {
+        setForm({
+          name: initial.name || "", displayName: initial.displayName || "",
+          domain: initial.domain || "", description: initial.description || "",
+          azureTenantId: "", azureClientId: "", azureClientSecret: "",
+        });
+      } else {
+        setForm({ name: "", displayName: "", domain: "", description: "",
+          azureTenantId: "", azureClientId: "", azureClientSecret: "" });
+      }
     }
   }, [initial, open]);
 
   const handleChange = (field) => (e) =>
     setForm((f) => ({ ...f, [field]: e.target.value }));
 
-  const handleSave = async () => {
-    if (!form.displayName.trim()) {
-      toast.error("Display name is required");
+  const handleTestConnection = async () => {
+    if (!form.azureTenantId.trim() || !form.azureClientId.trim() || !form.azureClientSecret.trim()) {
+      toast.error("Fill in all three Azure AD fields to test");
       return;
     }
-    if (!isEdit && !form.name.trim()) {
-      toast.error("Company ID/name is required");
-      return;
+    setTesting(true);
+    try {
+      const res = await companyService.testAzureConnection(
+        form.azureTenantId.trim(), form.azureClientId.trim(), form.azureClientSecret.trim());
+      const ok = res.data?.success;
+      setAzureOk(ok);
+      toast[ok ? "success" : "error"](ok ? "Connection successful!" : "Connection failed — check credentials");
+    } catch {
+      setAzureOk(false);
+      toast.error("Connection test failed");
+    } finally {
+      setTesting(false);
     }
+  };
+
+  const handleFetchUsers = async (companyId) => {
+    setFetchingUsers(true);
+    try {
+      const res = await companyService.fetchAzureUsers(companyId);
+      const users = res.data || [];
+      setAzureUsers(users);
+      setSelectedUsers(new Set(users.map((u) => u.azureId)));
+    } catch {
+      toast.error("Failed to fetch users from Azure AD");
+    } finally {
+      setFetchingUsers(false);
+    }
+  };
+
+  const toggleUser = (azureId) => {
+    setSelectedUsers((prev) => {
+      const next = new Set(prev);
+      next.has(azureId) ? next.delete(azureId) : next.add(azureId);
+      return next;
+    });
+  };
+
+  const handleNext = async () => {
+    if (step === 1) {
+      if (!form.displayName.trim()) { toast.error("Display name is required"); return; }
+      if (!isEdit && !form.name.trim()) { toast.error("Company ID is required"); return; }
+      setStep(2);
+    } else if (step === 2) {
+      // Create company first, then fetch users in step 3
+      setSaving(true);
+      try {
+        const created = await onSave(form);
+        if (created && form.azureTenantId.trim()) {
+          setStep(3);
+          handleFetchUsers(created.id);
+        } else {
+          onClose(); // No Azure creds — skip to done
+        }
+      } catch {
+        // error toasted in parent
+      } finally {
+        setSaving(false);
+      }
+    } else if (step === 3) {
+      setStep(4);
+    } else if (step === 4) {
+      onClose();
+    }
+  };
+
+  const handleBack = () => setStep((s) => Math.max(1, s - 1));
+
+  const handleSaveEdit = async () => {
+    if (!form.displayName.trim()) { toast.error("Display name is required"); return; }
     setSaving(true);
     try {
       await onSave(form);
       onClose();
-    } catch {
-      // error already toasted
-    } finally {
-      setSaving(false);
-    }
+    } catch {} finally { setSaving(false); }
   };
 
+  const inputCls = "w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-cyan-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white";
+  const labelCls = "mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300";
+
   return (
-    <Modal open={open} onClose={onClose} size="sm">
-      {/* Header */}
+    <Modal open={open} onClose={onClose} size={step === 3 ? "md" : "sm"}>
+      {/* Header with step indicator */}
       <div className="flex shrink-0 items-center gap-2 border-b border-gray-100 px-6 pb-4 pt-5 dark:border-gray-800">
         <BuildingOfficeIcon className="h-5 w-5 text-cyan-500" />
         <span className="text-base font-bold text-gray-900 dark:text-white">
-          {isEdit ? "Edit Company" : "Add Company"}
+          {isEdit ? "Edit Company" : step === 1 ? "Step 1: Company Info" : step === 2 ? "Step 2: Azure AD Setup" : step === 3 ? "Step 3: Import Users" : "Step 4: Review"}
         </span>
+        {!isEdit && (
+          <span className="ml-auto text-xs text-gray-400">{step}/{totalSteps}</span>
+        )}
       </div>
 
       {/* Body */}
       <div className="flex flex-col gap-4 overflow-y-auto px-6 py-4">
-        {!isEdit && (
-          <div>
-            <label className="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">
-              Company ID (slug) *
-            </label>
-            <input
-              type="text"
-              value={form.name}
-              onChange={handleChange("name")}
-              placeholder="e.g. acme-corp"
-              className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-cyan-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
-            />
-            <p className="mt-1 text-[11px] text-gray-400">
-              Lowercase, no spaces. Used as the unique identifier.
-            </p>
-          </div>
+        {/* ── Step 1: Company Info ── */}
+        {step === 1 && (
+          <>
+            {!isEdit && (
+              <div>
+                <label className={labelCls}>Company ID (slug) *</label>
+                <input type="text" value={form.name} onChange={handleChange("name")}
+                  placeholder="e.g. acme-corp" className={inputCls} />
+                <p className="mt-1 text-[11px] text-gray-400">Lowercase, no spaces. Unique identifier.</p>
+              </div>
+            )}
+            <div>
+              <label className={labelCls}>Display Name *</label>
+              <input type="text" value={form.displayName} onChange={handleChange("displayName")}
+                placeholder="e.g. Acme Corporation" className={inputCls} />
+            </div>
+            <div>
+              <label className={labelCls}>Domain</label>
+              <input type="text" value={form.domain} onChange={handleChange("domain")}
+                placeholder="e.g. acme.com" className={inputCls} />
+            </div>
+            <div>
+              <label className={labelCls}>Description</label>
+              <textarea value={form.description} onChange={handleChange("description")}
+                placeholder="Brief description..." rows={2} className={inputCls + " resize-none"} />
+            </div>
+          </>
         )}
-        <div>
-          <label className="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">
-            Display Name *
-          </label>
-          <input
-            type="text"
-            value={form.displayName}
-            onChange={handleChange("displayName")}
-            placeholder="e.g. Acme Corporation"
-            className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-cyan-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">
-            Domain
-          </label>
-          <input
-            type="text"
-            value={form.domain}
-            onChange={handleChange("domain")}
-            placeholder="e.g. acme.com"
-            className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-cyan-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
-          />
-        </div>
-        <div>
-          <label className="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300">
-            Description
-          </label>
-          <textarea
-            value={form.description}
-            onChange={handleChange("description")}
-            placeholder="Brief description of this company..."
-            rows={3}
-            className="w-full resize-none rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm text-gray-900 focus:outline-none focus:ring-2 focus:ring-cyan-500 dark:border-gray-600 dark:bg-gray-800 dark:text-white"
-          />
-        </div>
+
+        {/* ── Step 2: Azure AD Credentials ── */}
+        {step === 2 && (
+          <>
+            <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 dark:border-blue-800 dark:bg-blue-900/10">
+              <p className="text-xs text-blue-800 dark:text-blue-400">
+                Enter the client's Azure AD app registration credentials to fetch their users.
+                You can skip this step if the company doesn't have Azure AD.
+              </p>
+            </div>
+            <div>
+              <label className={labelCls}>Azure AD Tenant ID</label>
+              <input type="text" value={form.azureTenantId} onChange={handleChange("azureTenantId")}
+                placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" className={inputCls + " font-mono"} />
+            </div>
+            <div>
+              <label className={labelCls}>Azure AD Client ID</label>
+              <input type="text" value={form.azureClientId} onChange={handleChange("azureClientId")}
+                placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" className={inputCls + " font-mono"} />
+            </div>
+            <div>
+              <label className={labelCls}>Azure AD Client Secret</label>
+              <input type="password" value={form.azureClientSecret} onChange={handleChange("azureClientSecret")}
+                placeholder="Enter client secret..." className={inputCls + " font-mono"} />
+            </div>
+            <button onClick={handleTestConnection} disabled={testing}
+              className="flex items-center justify-center gap-2 rounded-lg border border-cyan-300 bg-cyan-50 px-4 py-2 text-sm font-medium text-cyan-700 transition-colors hover:bg-cyan-100 disabled:opacity-60 dark:border-cyan-800 dark:bg-cyan-900/20 dark:text-cyan-400">
+              {testing ? (
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-cyan-500/30 border-t-cyan-500" />
+              ) : (
+                <ShieldCheckIcon className="h-4 w-4" />
+              )}
+              Test Connection
+            </button>
+            {azureOk === true && (
+              <div className="flex items-center gap-2 rounded-lg bg-green-50 p-2 text-xs text-green-700 dark:bg-green-900/20 dark:text-green-400">
+                <CheckCircleIcon className="h-4 w-4" /> Connection successful
+              </div>
+            )}
+            {azureOk === false && (
+              <div className="flex items-center gap-2 rounded-lg bg-red-50 p-2 text-xs text-red-700 dark:bg-red-900/20 dark:text-red-400">
+                <XCircleIcon className="h-4 w-4" /> Connection failed — verify credentials
+              </div>
+            )}
+          </>
+        )}
+
+        {/* ── Step 3: Import Users ── */}
+        {step === 3 && (
+          <>
+            {fetchingUsers ? (
+              <div className="flex flex-col items-center gap-3 py-8">
+                <Spinner className="h-8 w-8 text-cyan-500" />
+                <p className="text-sm text-gray-500">Fetching users from Azure AD...</p>
+              </div>
+            ) : azureUsers.length === 0 ? (
+              <div className="py-8 text-center text-sm text-gray-500">
+                No users found in the company's Azure AD tenant.
+              </div>
+            ) : (
+              <>
+                <div className="flex items-center justify-between">
+                  <p className="text-xs text-gray-500">{azureUsers.length} users found — {selectedUsers.size} selected</p>
+                  <button onClick={() => setSelectedUsers(
+                    selectedUsers.size === azureUsers.length ? new Set() : new Set(azureUsers.map(u => u.azureId))
+                  )} className="text-xs text-cyan-600 hover:underline">
+                    {selectedUsers.size === azureUsers.length ? "Deselect all" : "Select all"}
+                  </button>
+                </div>
+                <div className="max-h-64 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-700">
+                  {azureUsers.map((u) => (
+                    <label key={u.azureId}
+                      className="flex cursor-pointer items-center gap-3 border-b border-gray-100 px-3 py-2 transition-colors hover:bg-gray-50 last:border-b-0 dark:border-gray-800 dark:hover:bg-gray-800/50">
+                      <input type="checkbox" checked={selectedUsers.has(u.azureId)}
+                        onChange={() => toggleUser(u.azureId)}
+                        className="h-4 w-4 rounded border-gray-300 text-cyan-600 focus:ring-cyan-500" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-medium text-gray-900 dark:text-white">{u.displayName}</p>
+                        <p className="truncate text-xs text-gray-500">{u.email || u.userPrincipalName}</p>
+                      </div>
+                      <div className="flex flex-col items-end gap-0.5">
+                        {u.department && <span className="text-[10px] text-gray-400">{u.department}</span>}
+                        {u.onPremisesSyncEnabled && (
+                          <span className="rounded-full bg-yellow-100 px-1.5 py-0.5 text-[9px] font-medium text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400">On-Prem Sync</span>
+                        )}
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </>
+            )}
+          </>
+        )}
+
+        {/* ── Step 4: Review ── */}
+        {step === 4 && (
+          <>
+            <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800">
+              <p className="mb-2 text-xs font-semibold text-gray-500">Company</p>
+              <p className="text-sm font-medium text-gray-900 dark:text-white">{form.displayName}</p>
+              {form.domain && <p className="text-xs text-gray-500">{form.domain}</p>}
+            </div>
+            <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800">
+              <p className="mb-2 text-xs font-semibold text-gray-500">Azure AD</p>
+              {form.azureTenantId ? (
+                <p className="text-sm text-green-600 dark:text-green-400">Connected — Tenant: {form.azureTenantId.slice(0, 8)}...</p>
+              ) : (
+                <p className="text-sm text-gray-400">No Azure AD configured</p>
+              )}
+            </div>
+            <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800">
+              <p className="mb-2 text-xs font-semibold text-gray-500">Users to import</p>
+              <p className="text-sm font-medium text-gray-900 dark:text-white">{selectedUsers.size} users selected</p>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Footer */}
-      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-gray-100 px-6 py-4 dark:border-gray-800">
-        <button
-          onClick={onClose}
-          className="rounded-lg px-4 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800"
-        >
-          Cancel
-        </button>
-        <button
-          onClick={handleSave}
-          disabled={saving}
-          className="flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-cyan-700 disabled:opacity-60"
-        >
-          {saving && (
-            <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+      <div className="flex shrink-0 items-center justify-between border-t border-gray-100 px-6 py-4 dark:border-gray-800">
+        <div>
+          {!isEdit && step > 1 && step < 4 && (
+            <button onClick={handleBack}
+              className="rounded-lg px-4 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800">
+              Back
+            </button>
           )}
-          {isEdit ? "Save Changes" : "Create Company"}
-        </button>
+        </div>
+        <div className="flex items-center gap-2">
+          <button onClick={onClose}
+            className="rounded-lg px-4 py-2 text-sm font-medium text-gray-600 transition-colors hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800">
+            Cancel
+          </button>
+          {isEdit ? (
+            <button onClick={handleSaveEdit} disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-cyan-700 disabled:opacity-60">
+              {saving && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />}
+              Save Changes
+            </button>
+          ) : step === 2 && !form.azureTenantId.trim() ? (
+            <button onClick={handleNext} disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-cyan-700 disabled:opacity-60">
+              {saving && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />}
+              Skip & Create
+            </button>
+          ) : step === 4 ? (
+            <button onClick={handleNext}
+              className="flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-green-700">
+              <CheckCircleIcon className="h-4 w-4" /> Done
+            </button>
+          ) : (
+            <button onClick={handleNext} disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-cyan-700 disabled:opacity-60">
+              {saving && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/30 border-t-white" />}
+              {step === 2 ? "Create & Fetch Users" : "Next"}
+            </button>
+          )}
+        </div>
       </div>
     </Modal>
   );
@@ -1673,11 +1865,14 @@ export function Companies() {
 
   const handleCreate = async (form) => {
     try {
-      await companyService.createCompany({
+      const res = await companyService.createCompany({
         name: form.name.toLowerCase().trim().replace(/\s+/g, "-"),
         displayName: form.displayName.trim(),
         domain: form.domain.trim() || null,
         description: form.description.trim() || null,
+        azureTenantId: form.azureTenantId?.trim() || null,
+        azureClientId: form.azureClientId?.trim() || null,
+        azureClientSecret: form.azureClientSecret?.trim() || null,
       });
       toast.success(`Company "${form.displayName}" created`);
       addNotification({
@@ -1688,6 +1883,7 @@ export function Companies() {
       });
       await fetchCompanies();
       refreshCompanies();
+      return res.data; // Return created company for wizard step 3
     } catch (err) {
       const msg =
         err.response?.data?.message ||

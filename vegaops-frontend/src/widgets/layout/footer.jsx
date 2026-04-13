@@ -2,7 +2,16 @@ import PropTypes from "prop-types";
 import { Typography } from "@material-tailwind/react";
 import { HeartIcon } from "@heroicons/react/24/solid";
 
-export function Footer({ brandName, brandLink, routes }) {
+export function Footer({
+  brandName = "VegaNext",
+  brandLink = "https://www.veganext.com",
+  routes = [
+    { name: "VegaNext", path: "https://www.veganext.com" },
+    { name: "About Us", path: "https://veganext.com/about-veganext" },
+    { name: "Insights", path: "https://veganext.com/insights" },
+    { name: "License", path: "https://www.veganext.com" },
+  ],
+}) {
   const year = new Date().getFullYear();
 
   return (
@@ -32,16 +41,6 @@ export function Footer({ brandName, brandLink, routes }) {
   );
 }
 
-Footer.defaultProps = {
-  brandName: "VegaNext",
-  brandLink: "https://www.veganext.com",
-  routes: [
-    { name: "VegaNext", path: "https://www.veganext.com" },
-    { name: "About Us", path: "https://veganext.com/about-veganext" },
-    { name: "Insights", path: "https://veganext.com/insights" },
-    { name: "License", path: "https://www.veganext.com" },
-  ],
-};
 
 Footer.propTypes = {
   brandName: PropTypes.string,
