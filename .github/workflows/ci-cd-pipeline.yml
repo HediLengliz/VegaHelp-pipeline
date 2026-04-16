@@ -156,7 +156,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Trivy filesystem scan
-        uses: aquasecurity/trivy-action@0.24.0
+        uses: aquasecurity/trivy-action@v0.28.0
         with:
           scan-type: fs
           scan-ref: .
@@ -170,14 +170,23 @@ jobs:
 
       - name: Upload Trivy FS SARIF
         if: always() && hashFiles('trivy-fs-results.sarif') != ''
+        continue-on-error: true
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-fs-results.sarif
           category: trivy-fs
 
+      - name: Upload Trivy FS SARIF (artifact fallback)
+        if: always() && hashFiles('trivy-fs-results.sarif') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-fs-sarif
+          path: trivy-fs-results.sarif
+          retention-days: 14
+
       - name: Trivy IaC scan
         if: always()
-        uses: aquasecurity/trivy-action@0.24.0
+        uses: aquasecurity/trivy-action@v0.28.0
         with:
           scan-type: config
           scan-ref: .
@@ -189,10 +198,19 @@ jobs:
 
       - name: Upload Trivy IaC SARIF
         if: always() && hashFiles('trivy-iac-results.sarif') != ''
+        continue-on-error: true
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: trivy-iac-results.sarif
           category: trivy-iac
+
+      - name: Upload Trivy IaC SARIF (artifact fallback)
+        if: always() && hashFiles('trivy-iac-results.sarif') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-iac-sarif
+          path: trivy-iac-results.sarif
+          retention-days: 14
 
   # ──────────────────────────────────────────────
   # Stage 5: Semgrep SAST
@@ -221,10 +239,19 @@ jobs:
 
       - name: Upload SARIF to GitHub Security
         if: always() && hashFiles('semgrep-results.sarif') != ''
+        continue-on-error: true
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: semgrep-results.sarif
           category: semgrep
+
+      - name: Upload Semgrep SARIF (artifact fallback)
+        if: always() && hashFiles('semgrep-results.sarif') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: semgrep-sarif
+          path: semgrep-results.sarif
+          retention-days: 14
 
   # ──────────────────────────────────────────────
   # Stage 6: Docker Build & Push to Docker Hub (matrix)
@@ -295,7 +322,7 @@ jobs:
           cache-to: type=gha,mode=max
 
       - name: Trivy image scan
-        uses: aquasecurity/trivy-action@0.24.0
+        uses: aquasecurity/trivy-action@v0.28.0
         with:
           image-ref: ${{ steps.tag.outputs.full_tag }}
           severity: CRITICAL,HIGH

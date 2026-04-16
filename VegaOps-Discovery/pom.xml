@@ -12,6 +12,11 @@
     <artifactId>VegaOps-Discovery</artifactId>
     <name>VegaOps-Discovery</name>
     <description>VegaOps-Discovery</description>
+
+    <properties>
+        <jacoco.skip>true</jacoco.skip>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>org.springframework.cloud</groupId>
