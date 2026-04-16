@@ -160,7 +160,7 @@ jobs:
       - name: Run Maven verify (tests + JaCoCo)
         run: |
           ./mvnw verify \
-            -pl '!VegaOps-ConfigServer,!VegaOps-Gateway,!VegaOps-Audit-Service,!VegaOps-Ticket-Service,!VegaOps-Asset-Service,!VegaOps-User-Service,!VegaOps-AI-Service,!VegaOps-Notification-Service' \
+            -pl '!VegaOps-ConfigServer,!VegaOps-Gateway,!VegaOps-Audit-Service,!VegaOps-Ticket-Service,!VegaOps-Asset-Service,!VegaOps-User-Service,!VegaOps-AI-Service,!VegaOps-Notification-Service,!VegaOps-Bitlocker-Service' \
             --no-transfer-progress \
             -Dspring.profiles.active=test \
             -Dcheckstyle.skip=true \

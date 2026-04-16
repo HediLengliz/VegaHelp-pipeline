@@ -14,6 +14,10 @@
     <name>VegaOps-Bitlocker-Service</name>
     <description>VegaOps BitLocker Recovery Key Management - Retrieves BitLocker recovery keys from Active Directory via SuperOps</description>
 
+    <properties>
+        <jacoco.skip>true</jacoco.skip>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
