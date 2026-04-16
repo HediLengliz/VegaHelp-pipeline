@@ -1,0 +1,333 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  packages: write
+  actions: read
+  pull-requests: read
+
+env:
+  JAVA_VERSION: "17"
+  NODE_VERSION: "20"
+
+jobs:
+  # ──────────────────────────────────────────────
+  # Stage 1: Maven Build & Package
+  # ──────────────────────────────────────────────
+  maven-build:
+    name: Maven Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+          cache: maven
+
+      - name: Build all modules
+        run: ./mvnw clean package -DskipTests -Dcheckstyle.skip=true --no-transfer-progress -B
+
+      - name: Upload JARs
+        uses: actions/upload-artifact@v4
+        with:
+          name: service-jars
+          path: "**/target/*.jar"
+          retention-days: 1
+
+  # ──────────────────────────────────────────────
+  # Stage 2: Tests & Coverage (strict — 80% + 100% pass)
+  # ──────────────────────────────────────────────
+  tests:
+    name: Tests & Coverage
+    runs-on: ubuntu-latest
+    needs: [maven-build]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+          cache: maven
+
+      - name: Run Maven verify (tests + JaCoCo)
+        run: |
+          ./mvnw verify \
+            --no-transfer-progress -B \
+            -Dspring.profiles.active=test \
+            -Dcheckstyle.skip=true
+
+      - name: Upload JaCoCo reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-reports
+          path: "**/target/site/jacoco/"
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: vegaops-frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: cd vegaops-frontend && npm ci --legacy-peer-deps
+
+      - name: Run Vitest with coverage
+        run: cd vegaops-frontend && npm run test:coverage
+
+      - name: Upload frontend coverage
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage
+          path: vegaops-frontend/coverage/
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # ──────────────────────────────────────────────
+  # Stage 3: SonarCloud Analysis + Quality Gate
+  # ──────────────────────────────────────────────
+  sonarcloud:
+    name: SonarCloud Analysis
+    runs-on: ubuntu-latest
+    needs: [tests]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+          cache: maven
+
+      - name: Download JaCoCo reports
+        uses: actions/download-artifact@v4
+        with:
+          name: jacoco-reports
+          path: .
+
+      - name: Download frontend coverage
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-coverage
+          path: vegaops-frontend/coverage
+
+      - name: Compile for Sonar
+        run: ./mvnw compile -DskipTests -Dcheckstyle.skip=true --no-transfer-progress -B
+
+      - name: SonarCloud Scan
+        uses: SonarSource/sonarqube-scan-action@v4
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+      - name: SonarCloud Quality Gate
+        uses: SonarSource/sonarqube-quality-gate-action@v1
+        timeout-minutes: 5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+
+  # ──────────────────────────────────────────────
+  # Stage 4: Trivy Scan (FS + IaC)
+  # ──────────────────────────────────────────────
+  trivy-scan:
+    name: Trivy FS & IaC Scan
+    runs-on: ubuntu-latest
+    needs: [maven-build]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Trivy filesystem scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: 1
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-fs-results.sarif
+          trivyignores: .trivyignore
+          timeout: 15m
+
+      - name: Upload Trivy FS SARIF
+        if: always() && hashFiles('trivy-fs-results.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-fs-results.sarif
+          category: trivy-fs
+
+      - name: Trivy IaC scan
+        if: always()
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: config
+          scan-ref: .
+          severity: CRITICAL,HIGH
+          exit-code: 1
+          format: sarif
+          output: trivy-iac-results.sarif
+          trivyignores: .trivyignore
+
+      - name: Upload Trivy IaC SARIF
+        if: always() && hashFiles('trivy-iac-results.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-iac-results.sarif
+          category: trivy-iac
+
+  # ──────────────────────────────────────────────
+  # Stage 5: Semgrep SAST
+  # ──────────────────────────────────────────────
+  semgrep-sast:
+    name: Semgrep SAST
+    runs-on: ubuntu-latest
+    needs: [maven-build]
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Semgrep
+        run: |
+          semgrep scan \
+            --config p/default \
+            --config p/owasp-top-ten \
+            --config p/cwe-top-25 \
+            --config p/secrets \
+            --config p/sql-injection \
+            --config semgrep-rules/ \
+            --sarif \
+            --sarif-output semgrep-results.sarif \
+            --error
+
+      - name: Upload SARIF to GitHub Security
+        if: always() && hashFiles('semgrep-results.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: semgrep-results.sarif
+          category: semgrep
+
+  # ──────────────────────────────────────────────
+  # Stage 6: Docker Build & Push to Docker Hub (matrix)
+  # ──────────────────────────────────────────────
+  docker-build-push:
+    name: Docker Build & Push
+    runs-on: ubuntu-latest
+    needs: [sonarcloud, trivy-scan, semgrep-sast]
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - { name: vegahelp-discovery,    dir: VegaOps-Discovery }
+          - { name: vegahelp-config,       dir: VegaOps-ConfigServer }
+          - { name: vegahelp-gateway,      dir: VegaOps-Gateway }
+          - { name: vegahelp-identity,     dir: VegaOps-Identity-Service }
+          - { name: vegahelp-ticket,       dir: VegaOps-Ticket-Service }
+          - { name: vegahelp-audit,        dir: VegaOps-Audit-Service }
+          - { name: vegahelp-asset,        dir: VegaOps-Asset-Service }
+          - { name: vegahelp-bitlocker,    dir: VegaOps-Bitlocker-Service }
+          - { name: vegahelp-user,         dir: VegaOps-User-Service }
+          - { name: vegahelp-ai,           dir: VegaOps-AI-Service }
+          - { name: vegahelp-notification, dir: VegaOps-Notification-Service }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+          distribution: temurin
+          cache: maven
+
+      - name: Build JAR
+        run: |
+          ./mvnw package \
+            -pl ${{ matrix.service.dir }} -am \
+            -DskipTests -Dcheckstyle.skip=true \
+            --no-transfer-progress -B
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Set image tag
+        id: tag
+        run: |
+          SHORT_SHA=$(echo "${{ github.sha }}" | head -c 7)
+          TAG="${{ github.run_number }}-${SHORT_SHA}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "full_tag=${{ secrets.DOCKERHUB_USERNAME }}/vegahelp:${{ matrix.service.name }}-${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ${{ matrix.service.dir }}/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.tag.outputs.full_tag }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/vegahelp:${{ matrix.service.name }}-latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Trivy image scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.tag.outputs.full_tag }}
+          severity: CRITICAL,HIGH
+          exit-code: 1
+          ignore-unfixed: true
+          format: sarif
+          output: trivy-image-${{ matrix.service.name }}.sarif
+          trivyignores: .trivyignore
+
+      - name: Upload Trivy image SARIF
+        if: always() && hashFiles(format('trivy-image-{0}.sarif', matrix.service.name)) != ''
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-image-${{ matrix.service.name }}.sarif
+          category: trivy-image-${{ matrix.service.name }}
+
+  # ──────────────────────────────────────────────
+  # Stage 7: Pipeline summary
+  # ──────────────────────────────────────────────
+  summary:
+    name: Pipeline Summary
+    runs-on: ubuntu-latest
+    needs: [docker-build-push]
+    steps:
+      - name: Print summary
+        run: |
+          echo "============================================"
+          echo "  CI/CD Pipeline Complete"
+          echo "  Branch: ${{ github.ref_name }}"
+          echo "  Commit: ${{ github.sha }}"
+          echo "  Run:    ${{ github.run_number }}"
+          echo "  Stages: Build → Tests → SonarCloud → Trivy → Semgrep → Docker Hub"
+          echo ""
+          echo "  Local k8s deploy (k3d): ./k3s/deploy-local.sh"
+          echo "============================================"

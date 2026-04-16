@@ -1,0 +1,182 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions-dependencies:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "ci"
+
+  - package-ecosystem: "npm"
+    directory: "/vegaops-frontend"
+    schedule:
+      interval: "weekly"
+    groups:
+      frontend-dependencies:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "frontend"
+    open-pull-requests-limit: 10
+
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      docker-dependencies:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "docker"
+
+  - package-ecosystem: "maven"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      backend-parent-dependencies:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "backend"
+
+  - package-ecosystem: "maven"
+    directory: "/VegaOps-ConfigServer"
+    schedule:
+      interval: "weekly"
+    groups:
+      configserver-dependencies:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "backend"
+
+  - package-ecosystem: "maven"
+    directory: "/VegaOps-Discovery"
+    schedule:
+      interval: "weekly"
+    groups:
+      discovery-dependencies:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "backend"
+
+  - package-ecosystem: "maven"
+    directory: "/VegaOps-Gateway"
+    schedule:
+      interval: "weekly"
+    groups:
+      gateway-dependencies:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "backend"
+
+  - package-ecosystem: "maven"
+    directory: "/VegaOps-Identity-Service"
+    schedule:
+      interval: "weekly"
+    groups:
+      identity-dependencies:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "backend"
+
+  - package-ecosystem: "maven"
+    directory: "/VegaOps-Ticket-Service"
+    schedule:
+      interval: "weekly"
+    groups:
+      ticket-dependencies:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "backend"
+
+  - package-ecosystem: "maven"
+    directory: "/VegaOps-Audit-Service"
+    schedule:
+      interval: "weekly"
+    groups:
+      audit-dependencies:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "backend"
+
+  - package-ecosystem: "maven"
+    directory: "/VegaOps-Asset-Service"
+    schedule:
+      interval: "weekly"
+    groups:
+      asset-dependencies:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "backend"
+
+  - package-ecosystem: "maven"
+    directory: "/VegaOps-Bitlocker-Service"
+    schedule:
+      interval: "weekly"
+    groups:
+      bitlocker-dependencies:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "backend"
+
+  - package-ecosystem: "maven"
+    directory: "/VegaOps-User-Service"
+    schedule:
+      interval: "weekly"
+    groups:
+      user-dependencies:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "backend"
+
+  - package-ecosystem: "maven"
+    directory: "/VegaOps-AI-Service"
+    schedule:
+      interval: "weekly"
+    groups:
+      ai-dependencies:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "backend"
+
+  - package-ecosystem: "maven"
+    directory: "/VegaOps-Notification-Service"
+    schedule:
+      interval: "weekly"
+    groups:
+      notification-dependencies:
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "backend"

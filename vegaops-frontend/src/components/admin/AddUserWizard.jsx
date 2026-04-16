@@ -603,7 +603,7 @@ export function AddUserWizard({
   const handleClose = () => {
     if (submitting) return;
     setStep(1);
-    setForm({ ...DEFAULT_FORM, appRole: companyId ? "USER" : "IT_SUPPORT" });
+    setForm({ ...DEFAULT_FORM, appRole: "IT_SUPPORT" });
     setResult(null);
     onClose();
   };

@@ -27,7 +27,7 @@ export function Sidenav({
   const [controller, dispatch] = useMaterialTailwindController();
   const { sidenavType, openSidenav } = controller;
   const { user } = useAuth();
-  const userRole = user?.role || "USER";
+  const userRole = user?.role || "IT_SUPPORT";
 
   const isEmailVerified = user?.emailVerified !== false;
   const [showEmailWarning, setShowEmailWarning] = useState(false);

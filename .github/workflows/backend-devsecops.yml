@@ -9,6 +9,7 @@ permissions:
   contents: read
   security-events: write
   pull-requests: read
+  actions: read
 
 jobs:
   # ──────────────────────────────────────────────
@@ -39,7 +40,6 @@ jobs:
       - name: Upload SARIF to GitHub Security
         if: always() && hashFiles('semgrep-results.sarif') != ''
         uses: github/codeql-action/upload-sarif@v4
-        continue-on-error: true
         with:
           sarif_file: semgrep-results.sarif
           category: semgrep
@@ -73,7 +73,6 @@ jobs:
       - name: Upload Trivy FS SARIF
         if: always() && hashFiles('trivy-fs-results.sarif') != ''
         uses: github/codeql-action/upload-sarif@v4
-        continue-on-error: true
         with:
           sarif_file: trivy-fs-results.sarif
           category: trivy-fs
@@ -93,7 +92,6 @@ jobs:
       - name: Upload Trivy IaC SARIF
         if: always() && hashFiles('trivy-iac-results.sarif') != ''
         uses: github/codeql-action/upload-sarif@v4
-        continue-on-error: true
         with:
           sarif_file: trivy-iac-results.sarif
           category: trivy-iac
@@ -128,12 +126,17 @@ jobs:
       - name: Install frontend dependencies
         run: cd vegaops-frontend && npm ci --legacy-peer-deps
 
-      - name: Run ESLint
+      - name: Run ESLint (incl. security + no-secrets)
         run: cd vegaops-frontend && npm run lint
 
       - name: Run Prettier check
         run: cd vegaops-frontend && npm run format
 
+      - name: Frontend npm audit (high+)
+        run: cd vegaops-frontend && npm audit --audit-level=high --omit=dev
+
+      - name: Frontend outdated check (non-blocking)
+        run: cd vegaops-frontend && npm outdated || true
   # ──────────────────────────────────────────────
   # Job 4: Tests & Coverage
   # ──────────────────────────────────────────────
@@ -248,7 +251,6 @@ jobs:
       - name: Upload Trivy Image SARIF
         if: always() && hashFiles(format('trivy-image-{0}.sarif', matrix.service.name)) != ''
         uses: github/codeql-action/upload-sarif@v4
-        continue-on-error: true
         with:
           sarif_file: "trivy-image-${{ matrix.service.name }}.sarif"
           category: "trivy-image-${{ matrix.service.name }}"

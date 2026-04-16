@@ -2418,8 +2418,6 @@ export function Identity() {
     IT_SUPPORT: "IT Support",
     SUPERADMIN: "Super Admin",
     ADMIN: "Admin",
-    USER: "User",
-    MANAGER: "Manager",
   };
   const roleData = Object.entries(roleDistribution)
     .map(([name, value]) => ({

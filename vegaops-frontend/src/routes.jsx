@@ -124,7 +124,7 @@ export const routes = [
         name: "dashboard",
         path: "/home",
         element: <Home />,
-        roles: ["ADMIN", "SUPERADMIN", "IT_SUPPORT", "USER"],
+        roles: ["ADMIN", "SUPERADMIN", "IT_SUPPORT"],
         prefetch: Home.preload,
       },
       {
@@ -196,7 +196,7 @@ export const routes = [
         name: "tickets",
         path: "/tickets",
         element: <Tickets />,
-        roles: ["ADMIN", "SUPERADMIN", "IT_SUPPORT", "USER"],
+        roles: ["ADMIN", "SUPERADMIN", "IT_SUPPORT"],
         prefetch: Tickets.preload,
       },
       {
@@ -204,7 +204,7 @@ export const routes = [
         name: "create ticket",
         path: "/tickets/create",
         element: <TicketCreate />,
-        roles: ["ADMIN", "SUPERADMIN", "IT_SUPPORT", "USER"],
+        roles: ["ADMIN", "SUPERADMIN", "IT_SUPPORT"],
         hidden: true,
       },
       {
@@ -212,7 +212,7 @@ export const routes = [
         name: "ticket detail",
         path: "/tickets/:id",
         element: <TicketDetail />,
-        roles: ["ADMIN", "SUPERADMIN", "IT_SUPPORT", "USER"],
+        roles: ["ADMIN", "SUPERADMIN", "IT_SUPPORT"],
         hidden: true,
       },
       {
@@ -300,7 +300,7 @@ export const routes = [
         name: "support",
         path: "/support",
         element: <Support />,
-        roles: ["ADMIN", "SUPERADMIN", "IT_SUPPORT", "USER"],
+        roles: ["ADMIN", "SUPERADMIN", "IT_SUPPORT"],
         prefetch: Support.preload,
       },
       {

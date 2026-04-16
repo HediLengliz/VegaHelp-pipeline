@@ -48,13 +48,6 @@ const MS_ROLE_OPTIONS = [
     description: "Unrestricted access to all VegaOps features",
     color: COLORS.danger,
   },
-  {
-    value: "USER",
-    label: "User",
-    jobTitle: "User",
-    description: "Basic access — tickets, my device and profile",
-    color: COLORS.success,
-  },
 ];
 
 function SectionCard({ icon: Icon, title, color = COLORS.primary, children }) {
@@ -95,7 +88,7 @@ export default function MsUserEdit() {
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
-    role: "USER",
+    role: "IT_SUPPORT",
   });
   const [saving, setSaving] = useState(false);
   const [adSyncStatus, setAdSyncStatus] = useState(null); // null | 'syncing' | 'synced' | 'failed'
@@ -113,7 +106,7 @@ export default function MsUserEdit() {
         setForm({
           firstName: u.firstName || "",
           lastName: u.lastName || "",
-          role: u.role || "USER",
+          role: u.role || "IT_SUPPORT",
         });
       })
       .catch((err) => {

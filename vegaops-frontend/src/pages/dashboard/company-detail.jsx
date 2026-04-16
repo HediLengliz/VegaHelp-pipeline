@@ -346,7 +346,7 @@ function UserRow({ user, onClick }) {
             : "bg-gray-100 text-gray-500"
         }`}
       >
-        {user.role || user.status || "USER"}
+        {user.role || user.status || "IT_SUPPORT"}
       </span>
       <ChevronRightIcon className="h-4 w-4 shrink-0 text-gray-400" />
     </div>

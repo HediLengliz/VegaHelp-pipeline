@@ -302,10 +302,9 @@ export function Users() {
 
   const getRoleBadgeColor = (role) => {
     const colors = {
+      SUPERADMIN: "red",
       ADMIN: "red",
-      MANAGER: "blue",
-      USER: "green",
-      GUEST: "gray",
+      IT_SUPPORT: "blue",
     };
     return colors[role] || "gray";
   };
@@ -924,16 +923,10 @@ export function Users() {
                   Manager
                 </MenuItem>
                 <MenuItem
-                  onClick={() => setSelectedRole("USER")}
+                  onClick={() => setSelectedRole("IT_SUPPORT")}
                   className="dark:hover:bg-gray-800"
                 >
-                  User
-                </MenuItem>
-                <MenuItem
-                  onClick={() => setSelectedRole("GUEST")}
-                  className="dark:hover:bg-gray-800"
-                >
-                  Guest
+                  IT Support
                 </MenuItem>
               </MenuList>
             </Menu>
@@ -1030,7 +1023,7 @@ export function Users() {
                           size="sm"
                           variant="gradient"
                           color={getRoleBadgeColor(user.role)}
-                          value={user.role || "USER"}
+                          value={user.role || "IT_SUPPORT"}
                           className="px-2 py-0.5 text-[11px]"
                         />
                       </td>

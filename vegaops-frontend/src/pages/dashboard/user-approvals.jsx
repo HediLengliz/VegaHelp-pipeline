@@ -65,15 +65,14 @@ const roleMap = {
     "bg-teal-50  dark:bg-transparent text-teal-700  dark:text-teal-300  border-teal-200  dark:border-teal-500/30",
   IT_SUPPORT:
     "bg-sky-50   dark:bg-transparent text-sky-700   dark:text-sky-300   border-sky-200   dark:border-sky-500/30",
-  USER: "bg-gray-100 dark:bg-transparent text-gray-600  dark:text-gray-400  border-gray-200  dark:border-gray-600/40",
 };
 
 function RoleBadge({ role }) {
   return (
     <span
-      className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold ${roleMap[role] ?? roleMap.USER}`}
+      className={`inline-block rounded-md border px-2 py-0.5 text-[11px] font-semibold ${roleMap[role] ?? roleMap.IT_SUPPORT}`}
     >
-      {role?.replace(/_/g, " ") ?? "USER"}
+      {role?.replace(/_/g, " ") ?? "IT_SUPPORT"}
     </span>
   );
 }

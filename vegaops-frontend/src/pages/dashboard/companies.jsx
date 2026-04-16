@@ -1737,7 +1737,6 @@ function ProvisionUserDialog({ open, onClose, company, onProvisioned }) {
             >
               <option value="IT_SUPPORT">IT Support</option>
               <option value="ADMIN">Admin</option>
-              <option value="USER">User</option>
             </select>
           </div>
           <div>
@@ -1798,7 +1797,7 @@ export function Companies() {
   const { user } = useAuth();
   const { refreshCompanies } = useCompany();
   const { addNotification } = useNotifications();
-  const userRole = user?.role || "USER";
+  const userRole = user?.role || "IT_SUPPORT";
 
   const [companies, setCompanies] = useState([]);
   const [loading, setLoading] = useState(true);

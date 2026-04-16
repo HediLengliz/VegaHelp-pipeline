@@ -1,0 +1,60 @@
+# Replace NIP_IP at deploy time with the control-plane IP.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grafana
+  namespace: vegahelp-monitoring
+  annotations:
+    cert-manager.io/cluster-issuer: vegahelp-ca-issuer
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [grafana.NIP_IP.nip.io]
+      secretName: grafana-tls
+  rules:
+    - host: grafana.NIP_IP.nip.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: grafana, port: { number: 3000 } } }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: prometheus
+  namespace: vegahelp-monitoring
+  annotations:
+    cert-manager.io/cluster-issuer: vegahelp-ca-issuer
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [prometheus.NIP_IP.nip.io]
+      secretName: prometheus-tls
+  rules:
+    - host: prometheus.NIP_IP.nip.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: prometheus, port: { number: 9090 } } }
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: alertmanager
+  namespace: vegahelp-monitoring
+  annotations:
+    cert-manager.io/cluster-issuer: vegahelp-ca-issuer
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [alerts.NIP_IP.nip.io]
+      secretName: alertmanager-tls
+  rules:
+    - host: alerts.NIP_IP.nip.io
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: alertmanager, port: { number: 9093 } } }
