@@ -171,7 +171,7 @@ public class UserSyncService {
         REPLACED
     }
 
-    @Scheduled(cron = "${integration.user-sync.cron:0 */30 * * * *}")
+    @Scheduled(cron = "${integration.user-sync.cron:0 */15 * * * *}")
     public void scheduledSync() {
         if (!syncEnabled) {
             return;

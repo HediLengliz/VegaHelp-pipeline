@@ -75,7 +75,7 @@ integration:
 
   user-sync:
     enabled: ${USERS_SYNC_ENABLED:true}
-    cron: ${USERS_SYNC_CRON:0 */5 * * * *}
+    cron: ${USERS_SYNC_CRON:0 */15 * * * *}
 
 identity:
   password:
