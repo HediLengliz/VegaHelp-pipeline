@@ -13,6 +13,9 @@ spec:
       labels:
         app: discovery
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       imagePullSecrets:
         - name: dockerhub-secret
       containers:

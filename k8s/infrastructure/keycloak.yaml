@@ -13,6 +13,9 @@ spec:
       labels:
         app: keycloak
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: keycloak
           image: quay.io/keycloak/keycloak:23.0

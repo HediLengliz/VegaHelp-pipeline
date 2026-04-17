@@ -28,6 +28,9 @@ spec:
     metadata: { labels: { app: alertmanager } }
     spec:
       nodeSelector: { role: monitoring }
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: alertmanager
           image: prom/alertmanager:v0.27.0

@@ -60,7 +60,11 @@ spec:
       labels: { app: grafana }
     spec:
       nodeSelector: { role: monitoring }
-      securityContext: { fsGroup: 472, runAsUser: 472 }
+      securityContext:
+        fsGroup: 472
+        runAsUser: 472
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: grafana
           image: grafana/grafana:11.3.1

@@ -128,6 +128,9 @@ spec:
     spec:
       nodeSelector: { role: monitoring }
       serviceAccountName: prometheus
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: prometheus
           image: prom/prometheus:v2.55.1

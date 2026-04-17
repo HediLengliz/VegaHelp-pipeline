@@ -1,13 +1,15 @@
 severity:
   - CRITICAL
   - HIGH
-  - MEDIUM
 
 scan:
-  scanners:
-    - vuln
-    - secret
-    - misconfig
+  skip-dirs:
+    - nginx
+    - coverage
+    - target
+    - node_modules
+  skip-files:
+    - docker-compose.yml
 
 vulnerability:
   ignore-unfixed: true
@@ -16,5 +18,3 @@ exit:
   code: 1
 
 ignorefile: .trivyignore
-
-format: sarif

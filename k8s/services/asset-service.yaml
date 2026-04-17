@@ -15,6 +15,9 @@ spec:
       labels:
         app: asset-service
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       imagePullSecrets:
         - name: dockerhub-secret
       containers:

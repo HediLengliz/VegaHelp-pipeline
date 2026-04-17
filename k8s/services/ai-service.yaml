@@ -15,6 +15,9 @@ spec:
       labels:
         app: ai-service
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       imagePullSecrets:
         - name: dockerhub-secret
       containers:
