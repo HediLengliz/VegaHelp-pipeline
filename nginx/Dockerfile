@@ -8,3 +8,5 @@ RUN apk add --no-cache openssl \
       -subj "/C=US/ST=Dev/L=Local/O=VegaOps/CN=localhost"
 
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD wget --no-verbose --tries=1 --spider --no-check-certificate https://localhost/ || exit 1

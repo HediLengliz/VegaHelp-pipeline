@@ -18,6 +18,7 @@ public class SuperOpsConfig {
     private String dcAssetId;
     private int timeout = 120;
     private Scripts scripts = new Scripts();
+    private Rmm rmm = new Rmm();
 
     @Getter
     @Setter
@@ -26,5 +27,16 @@ public class SuperOpsConfig {
         private String getBitlockerStatus;
         private String enableBitlocker;
         private String disableBitlocker;
+    }
+
+    @Getter
+    @Setter
+    public static class Rmm {
+        private boolean enabled;
+        private String portalUrl;
+        private String appToken;
+        private String csrfToken;
+        /** ISO date when cookies expire, e.g. 2027-04-14 */
+        private String cookieExpiry;
     }
 }

@@ -312,17 +312,49 @@ export function Bitlocker() {
   };
 
   const handleCheckKeyExists = async (asset) => {
-    if (!asset.id) return;
-    setCheckingKey(asset.id);
+    const hostname = asset.hostname || asset.computerName || asset.id;
+    if (!hostname) return;
+    setCheckingKey(asset.id || hostname);
+    const tid = toast.loading(`Retrieving key for ${hostname}...`);
     try {
-      const result = await bitlockerService.hasKey(asset.id);
-      if (result?.hasKey || result === true) {
-        toast.success(`Recovery key exists for ${asset.hostname}`);
+      // Use hostname-based retrieval — goes through full fallback chain (RMM → Script → MS Graph)
+      const keyResult = await bitlockerService.getBitLockerKeyByHostname(hostname);
+      if (keyResult && keyResult.recoveryKey && !keyResult.error) {
+        toast.success(`Recovery key found for ${hostname}`, { id: tid });
+        // Update search result to display the key
+        setSearchResult({
+          name: asset.assignedUserName || hostname,
+          email: asset.assignedUserEmail || "N/A",
+          machine: hostname,
+          protectionStatus: asset.bitlockerStatus || "Protected",
+          key: keyResult.recoveryKey,
+          source: keyResult.source || "AD",
+          encryptionMethod: null,
+          encryptionPercentage: null,
+          volumeStatus: null,
+        });
+      } else if (keyResult && keyResult.recoveryKeys?.length > 0) {
+        const firstKey = keyResult.recoveryKeys[0].recoveryPassword;
+        toast.success(`Recovery key found for ${hostname}`, { id: tid });
+        setSearchResult({
+          name: asset.assignedUserName || hostname,
+          email: asset.assignedUserEmail || "N/A",
+          machine: hostname,
+          protectionStatus: asset.bitlockerStatus || "Protected",
+          key: firstKey,
+          source: keyResult.source || "AD",
+          encryptionMethod: null,
+          encryptionPercentage: null,
+          volumeStatus: null,
+        });
       } else {
-        toast.error(`No recovery key stored for ${asset.hostname}`);
+        toast.error(`No recovery key found for ${hostname}`, { id: tid });
       }
     } catch (error) {
-      toast.error(`Could not check key for ${asset.hostname}`);
+      toast.error(
+        error.response?.data?.error || `Could not retrieve key for ${hostname}`,
+        { id: tid },
+      );
     } finally {
       setCheckingKey(null);
     }
@@ -348,7 +380,11 @@ export function Bitlocker() {
         statusResult.status === "fulfilled" ? statusResult.value : null;
       const keyData = keyResult.status === "fulfilled" ? keyResult.value : null;
 
-      const hasKey = keyData && keyData.source !== "NONE" && !keyData.error;
+      // Extract key from response — handle both direct recoveryKey and recoveryKeys array
+      const extractedKey = keyData?.recoveryKey
+        || keyData?.recoveryKeys?.[0]?.recoveryPassword
+        || null;
+      const hasKey = keyData && extractedKey && keyData.source !== "NONE" && !keyData.error;
       const hasStatus = liveStatus && !liveStatus.error;
 
       if (!hasKey && !hasStatus) {
@@ -381,7 +417,7 @@ export function Bitlocker() {
           encryptionPercentage: liveStatus?.encryptionPercentage ?? null,
           encryptionMethod: liveStatus?.encryptionMethod || null,
           volumeStatus: liveStatus?.volumeStatus || null,
-          key: hasKey ? keyData.recoveryKey : "No recovery key found",
+          key: hasKey ? extractedKey : "No recovery key found",
           source: hasKey ? keyData.source : hasStatus ? "Live Status" : "N/A",
         });
         toast.dismiss(toastId);
@@ -434,27 +470,38 @@ export function Bitlocker() {
   const handleLookupCheckKey = async () => {
     if (!searchResult?.machine) return;
 
-    if (lookupAsset?.id) {
-      await handleCheckKeyExists(lookupAsset);
-      return;
-    }
-
-    const tid = toast.loading(`Checking key for ${searchResult.machine}...`);
+    const tid = toast.loading(`Retrieving key for ${searchResult.machine}...`);
     try {
-      const keyResult = await bitlockerService.getBitLockerKeysFromAD(
+      const keyResult = await bitlockerService.getBitLockerKeyByHostname(
         searchResult.machine,
       );
-      if (keyResult && !keyResult.error && keyResult.source !== "NONE") {
-        toast.success(`Recovery key exists for ${searchResult.machine}`, {
+      const key = keyResult?.recoveryKey
+        || keyResult?.recoveryKeys?.[0]?.recoveryPassword
+        || null;
+
+      if (key) {
+        setSearchResult((prev) => ({
+          ...prev,
+          key,
+          source: keyResult.source || prev?.source || "AD",
+        }));
+        toast.success(`Recovery key retrieved for ${searchResult.machine}`, {
           id: tid,
         });
       } else {
+        setSearchResult((prev) => ({
+          ...prev,
+          key: keyResult?.error || "No recovery key found",
+        }));
         toast.error(`No recovery key found for ${searchResult.machine}`, {
           id: tid,
         });
       }
-    } catch {
-      toast.error(`Could not check key for ${searchResult.machine}`, { id: tid });
+    } catch (error) {
+      toast.error(
+        error.response?.data?.error || `Could not retrieve key for ${searchResult.machine}`,
+        { id: tid },
+      );
     }
   };
 

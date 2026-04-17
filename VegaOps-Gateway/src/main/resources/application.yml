@@ -75,7 +75,7 @@ spring:
                 replacement: /assets/${remaining}
 
         - id: bitlocker-service
-          uri: lb://VEGAOPS-ASSET-SERVICE
+          uri: lb://VEGAOPS-BITLOCKER-SERVICE
           predicates:
             - Path=/bitlocker/**, /bitlocker-service/**, /bitlockerservice/**
           filters:
@@ -85,8 +85,8 @@ spring:
                 fallbackUri: forward:/fallback/bitlocker
             - name: RewritePath
               args:
-                regexp: /(bitlocker|bitlocker-service|bitlockerservice)/(?<remaining>.*)
-                replacement: /assets/bitlocker/${remaining}
+                regexp: /(bitlocker-service|bitlockerservice)/(?<remaining>.*)
+                replacement: /bitlocker/${remaining}
 
         - id: user-service
           uri: lb://VEGAOPS-USER-SERVICE
@@ -186,12 +186,12 @@ management:
   endpoints:
     web:
       exposure:
-        include: "*"
+        include: "health,info,prometheus,gateway"
   endpoint:
     gateway:
       enabled: true
     health:
-      show-details: always
+      show-details: when-authorized
 
 resilience4j:
   circuitbreaker:

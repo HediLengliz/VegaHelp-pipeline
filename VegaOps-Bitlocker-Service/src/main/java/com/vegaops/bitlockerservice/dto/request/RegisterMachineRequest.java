@@ -26,4 +26,10 @@ public class RegisterMachineRequest {
     private String adUsername;
 
     private String notes;
+
+    /** VegaOps company ID for linking machine to a company's Azure AD tenant */
+    private String companyId;
+
+    /** SuperOps asset ID for RMM portal API calls */
+    private String superOpsAssetId;
 }

@@ -131,6 +131,11 @@ spec:
       containers:
         - name: prometheus
           image: prom/prometheus:v2.55.1
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           args:
             - --config.file=/etc/prometheus/prometheus.yml
             - --storage.tsdb.path=/prometheus

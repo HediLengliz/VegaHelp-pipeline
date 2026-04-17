@@ -77,6 +77,14 @@ public class BitLockerMachine {
     @Column(length = 100)
     private String updatedBy;
 
+    /** VegaOps company ID — links machine to a company's Azure AD tenant for Intune operations */
+    @Column(name = "company_id", length = 100)
+    private String companyId;
+
+    /** SuperOps asset ID — used for RMM portal API calls */
+    @Column(name = "superops_asset_id", length = 100)
+    private String superOpsAssetId;
+
     // Helper methods
     public boolean isEnabled() {
         return BitlockerStatus.ENABLED.equals(status);

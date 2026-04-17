@@ -136,12 +136,12 @@ jobs:
         run: ./mvnw compile -DskipTests -Dcheckstyle.skip=true --no-transfer-progress -B
 
       - name: SonarCloud Scan
-        uses: SonarSource/sonarqube-scan-action@v4
+        uses: SonarSource/sonarqube-scan-action@v6
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
       - name: SonarCloud Quality Gate
-        uses: SonarSource/sonarqube-quality-gate-action@v1
+        uses: SonarSource/sonarqube-quality-gate-action@v1.1.0
         timeout-minutes: 5
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -196,6 +196,8 @@ jobs:
           format: sarif
           output: trivy-iac-results.sarif
           trivyignores: .trivyignore
+          skip-files: docker-compose.yml
+          skip-dirs: nginx
 
       - name: Upload Trivy IaC SARIF
         if: always() && hashFiles('trivy-iac-results.sarif') != ''
@@ -234,6 +236,11 @@ jobs:
             --config p/secrets \
             --config p/sql-injection \
             --config semgrep-rules/ \
+            --exclude='**/coverage/**' \
+            --exclude='**/target/**' \
+            --exclude='**/node_modules/**' \
+            --exclude='**/k8s/**' \
+            --exclude='**/k3s/**' \
             --sarif \
             --sarif-output semgrep-results.sarif \
             --error

@@ -38,7 +38,7 @@ integration:
     enabled: ${SUPEROPS_ENABLED:true}
     api-url: ${SUPEROPS_API_URL:https://api.superops.ai/msp}
     api-key: ${SUPEROPS_API_KEY:}
-    subdomain: ${SUPEROPS_SUBDOMAIN:vegaops}
+    subdomain: ${SUPEROPS_SUBDOMAIN:veganext}
     dc-asset-id: ${SUPEROPS_DC_ASSET_ID:6046864717111779328}
     timeout: 120
     scripts:
@@ -46,6 +46,14 @@ integration:
       get-bitlocker-status: ${SUPEROPS_BITLOCKER_STATUS_SCRIPT_ID:3652396098191876096}
       enable-bitlocker: ${SUPEROPS_BITLOCKER_ENABLE_SCRIPT_ID:3652396743087087616}
       disable-bitlocker: ${SUPEROPS_BITLOCKER_DISABLE_SCRIPT_ID:3652396619015380992}
+    rmm:
+      enabled: ${SUPEROPS_RMM_ENABLED:true}
+      portal-url: ${SUPEROPS_RMM_PORTAL_URL:https://portal.veganext.com}
+      app-token: ${SUPEROPS_RMM_APP_TOKEN:}
+      csrf-token: ${SUPEROPS_RMM_CSRF_TOKEN:}
+      cookie-expiry: ${SUPEROPS_RMM_COOKIE_EXPIRY:2027-04-14}
+  identity:
+    url: ${IDENTITY_SERVICE_URL:http://identity-service:8081}
 springdoc:
   api-docs:
     path: /v3/api-docs
@@ -53,6 +61,6 @@ springdoc:
     path: /swagger-ui.html
 logging:
   level:
-    com.vegaops.bitlockerservice: DEBUG
+    com.vegaops.bitlockerservice: ${LOG_LEVEL:INFO}
     org.springframework.web: INFO
-    org.hibernate.SQL: DEBUG
+    org.hibernate.SQL: ${LOG_LEVEL_SQL:WARN}

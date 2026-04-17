@@ -151,10 +151,10 @@ management:
   endpoints:
     web:
       exposure:
-        include: "*"
+        include: "health,info,prometheus"
   endpoint:
     health:
-      show-details: always
+      show-details: when-authorized
 
 # OpenAPI/Swagger
 springdoc:

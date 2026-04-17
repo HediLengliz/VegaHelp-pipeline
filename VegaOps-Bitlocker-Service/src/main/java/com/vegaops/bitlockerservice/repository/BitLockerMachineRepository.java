@@ -18,11 +18,11 @@ public interface BitLockerMachineRepository extends JpaRepository<BitLockerMachi
 
     List<BitLockerMachine> findByStatus(BitlockerStatus status);
 
-    List<BitLockerMachine> findByUserEmail(String userEmail);
-
     boolean existsByComputerName(String computerName);
 
     long countByStatus(BitlockerStatus status);
 
-    long countByUserId(String userId);
+    List<BitLockerMachine> findByCompanyId(String companyId);
+
+    Optional<BitLockerMachine> findBySuperOpsAssetId(String superOpsAssetId);
 }

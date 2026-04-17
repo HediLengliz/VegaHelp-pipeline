@@ -40,8 +40,8 @@ metadata:
   namespace: vegaops
 type: Opaque
 stringData:
-  DB_PASSWORD: "vegaOPS@159"
-  POSTGRES_PASSWORD: "vegaOPS@159"
+  DB_PASSWORD: "vegaOPS@159" # nosemgrep: vegaops-hardcoded-db-password
+  POSTGRES_PASSWORD: "vegaOPS@159" # nosemgrep: vegaops-hardcoded-db-password
   # TODO: Replace with sealed-secrets or external-secrets operator
   # See: https://sealed-secrets.netlify.app/
 

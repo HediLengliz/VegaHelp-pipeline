@@ -1,5 +1,6 @@
 package com.vegaops.bitlockerservice.integration.superops;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.vegaops.bitlockerservice.integration.superops.dto.ScriptExecutionRequest;
 import com.vegaops.bitlockerservice.integration.superops.dto.ScriptExecutionResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -9,29 +10,22 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
 
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /**
- * SuperOps script execution client.
- *
- * Uses the SuperOps internal API to execute PowerShell scripts on remote assets.
- * The exact API endpoints were captured from the SuperOps UI (F12 Network tab).
- *
- * To capture the endpoints yourself:
- *   1. Open SuperOps PSA → Assets → select a device → Run Script
- *   2. Open F12 DevTools → Network tab
- *   3. Execute a script and observe the POST request
- *   4. The URL pattern is typically: POST {apiUrl}/api/v1/scripts/execute
- *   5. Update the SCRIPT_EXECUTE_PATH constant below if different
+ * SuperOps script execution client for enable/disable BitLocker operations.
+ * Uses the SuperOps MSP GraphQL API mutation {@code runScriptOnAsset}.
+ * Endpoint: {@code POST https://api.superops.ai/msp}
  */
 @Component
 @Slf4j
 public class SuperOpsScriptClient {
 
-    private static final String SCRIPT_EXECUTE_PATH = "/graphql";
-
     private final SuperOpsConfig config;
     private final WebClient webClient;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public SuperOpsScriptClient(SuperOpsConfig config, WebClient.Builder webClientBuilder) {
         this.config = config;
@@ -46,12 +40,7 @@ public class SuperOpsScriptClient {
                 && config.getApiKey() != null && !config.getApiKey().isBlank();
     }
 
-    /**
-     * Execute a PowerShell script on a remote asset via SuperOps GraphQL API.
-     *
-     * Uses the executeScriptOnAssets mutation which is part of the SuperOps MSP API.
-     * The script must already be registered in SuperOps with a known script ID.
-     */
+    /** Execute a PowerShell script on a remote asset via SuperOps MSP GraphQL API. */
     public ScriptExecutionResponse executeScript(ScriptExecutionRequest request) {
         if (!isEnabled()) {
             log.warn("SuperOps integration is disabled — cannot execute script {}", request.getScriptId());
@@ -67,31 +56,34 @@ public class SuperOpsScriptClient {
                     ? request.getAssetId()
                     : config.getDcAssetId();
 
-            // Build script parameters as JSON string
-            String paramsJson = "{}";
-            if (request.getParameters() != null && !request.getParameters().isEmpty()) {
-                StringBuilder sb = new StringBuilder("{");
+            // Build scriptArguments as list of {name, value} objects
+            List<Map<String, String>> scriptArgs = new ArrayList<>();
+            if (request.getParameters() != null) {
                 request.getParameters().forEach((k, v) ->
-                        sb.append("\\\"").append(k).append("\\\":\\\"").append(v).append("\\\","));
-                sb.setLength(sb.length() - 1);
-                sb.append("}");
-                paramsJson = sb.toString();
+                        scriptArgs.add(Map.of("name", k, "value", v)));
             }
 
-            // SuperOps GraphQL mutation for script execution
-            String mutation = String.format("""
-                {
-                  "query": "mutation { executeScriptOnAssets(input: { scriptId: \\"%s\\", assetIds: [\\"%s\\"], parameters: \\"%s\\" }) { success activityId message } }"
-                }
-                """, request.getScriptId(), targetAssetId, paramsJson);
+            Map<String, Object> variables = Map.of(
+                    "input", Map.of(
+                            "assetId", targetAssetId,
+                            "scriptId", request.getScriptId(),
+                            "scriptArguments", scriptArgs
+                    )
+            );
+
+            Map<String, Object> payload = Map.of(
+                    "query", "mutation($input: RunScriptInput!) { runScriptOnAsset(input: $input) { actionConfigId script scriptArguments addedBy } }",
+                    "variables", variables
+            );
+
+            String body = objectMapper.writeValueAsString(payload);
 
             log.info("Executing SuperOps script {} on asset {}", request.getScriptId(), targetAssetId);
 
             String responseBody = webClient.post()
-                    .uri(SCRIPT_EXECUTE_PATH)
                     .header("Authorization", "Bearer " + config.getApiKey())
                     .header("CustomerSubDomain", config.getSubdomain())
-                    .bodyValue(mutation)
+                    .bodyValue(body)
                     .retrieve()
                     .bodyToMono(String.class)
                     .timeout(Duration.ofSeconds(config.getTimeout()))
@@ -99,19 +91,18 @@ public class SuperOpsScriptClient {
 
             log.debug("SuperOps response: {}", responseBody);
 
-            // Parse response — look for success and activityId
-            if (responseBody != null && responseBody.contains("\"success\":true")) {
-                String activityId = extractJsonField(responseBody, "activityId");
+            if (responseBody != null && responseBody.contains("\"actionConfigId\"")) {
+                String actionConfigId = extractJsonField(responseBody, "actionConfigId");
                 return ScriptExecutionResponse.builder()
                         .success(true)
-                        .activityId(activityId)
+                        .activityId(actionConfigId)
                         .status("PENDING")
                         .build();
             } else {
-                String errorMsg = extractJsonField(responseBody, "message");
+                log.warn("SuperOps script execution returned no actionConfigId: {}", responseBody);
                 return ScriptExecutionResponse.builder()
                         .success(false)
-                        .errorMessage(errorMsg != null ? errorMsg : "Unknown error from SuperOps")
+                        .errorMessage("Script execution failed — check SuperOps script ID and asset ID")
                         .status("FAILED")
                         .build();
             }
@@ -126,10 +117,7 @@ public class SuperOpsScriptClient {
         }
     }
 
-    /**
-     * Retrieve BitLocker recovery keys by executing the get-bitlocker-key script
-     * on the Domain Controller.
-     */
+    /** Retrieve BitLocker recovery keys by executing a script on the Domain Controller. */
     public ScriptExecutionResponse getBitLockerKey(String computerName) {
         return executeScript(ScriptExecutionRequest.builder()
                 .scriptId(config.getScripts().getGetBitlockerKey())
@@ -138,9 +126,7 @@ public class SuperOpsScriptClient {
                 .build());
     }
 
-    /**
-     * Get live BitLocker encryption status from a remote machine.
-     */
+    /** Get live BitLocker encryption status from a remote machine. */
     public ScriptExecutionResponse getBitLockerStatus(String computerName, String assetId) {
         return executeScript(ScriptExecutionRequest.builder()
                 .scriptId(config.getScripts().getGetBitlockerStatus())
@@ -149,9 +135,7 @@ public class SuperOpsScriptClient {
                 .build());
     }
 
-    /**
-     * Enable BitLocker on a remote machine via SuperOps script execution.
-     */
+    /** Enable BitLocker on a remote machine via SuperOps script execution. */
     public ScriptExecutionResponse enableBitLocker(String computerName, String driveLetter) {
         return executeScript(ScriptExecutionRequest.builder()
                 .scriptId(config.getScripts().getEnableBitlocker())
@@ -162,9 +146,7 @@ public class SuperOpsScriptClient {
                 .build());
     }
 
-    /**
-     * Disable BitLocker on a remote machine via SuperOps script execution.
-     */
+    /** Disable BitLocker on a remote machine via SuperOps script execution. */
     public ScriptExecutionResponse disableBitLocker(String computerName, String driveLetter) {
         return executeScript(ScriptExecutionRequest.builder()
                 .scriptId(config.getScripts().getDisableBitlocker())

@@ -18,6 +18,9 @@ public class BitLockerKeyResponse {
     private int keysFound;
     private String message;
     private String error;
+    private String source;
+    private String recoveryKey;
+    private String assetTag;
     private List<RecoveryKey> recoveryKeys;
     private LocalDateTime timestamp;
 

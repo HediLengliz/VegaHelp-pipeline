@@ -17,6 +17,18 @@ spec:
         - name: keycloak
           image: quay.io/keycloak/keycloak:23.0
           args: ["start-dev"]
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "250m"
+            limits:
+              memory: "1Gi"
+              cpu: "500m"
           ports:
             - containerPort: 8080
           env:

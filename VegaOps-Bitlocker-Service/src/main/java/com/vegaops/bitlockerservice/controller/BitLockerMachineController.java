@@ -7,7 +7,6 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -18,7 +17,6 @@ import java.util.Map;
 @RestController
 @RequestMapping("/bitlocker/machines")
 @RequiredArgsConstructor
-@Slf4j
 @Tag(name = "BitLocker Machine Management", description = "Manage BitLocker-enabled machines")
 public class BitLockerMachineController {
 
@@ -39,14 +37,12 @@ public class BitLockerMachineController {
     @Operation(summary = "Get all registered machines")
     public ResponseEntity<List<BitLockerMachineResponse>> getAllMachines(
             @RequestHeader(value = "X-User-Id", defaultValue = "system") String userId,
-            @RequestHeader(value = "X-User-Role", defaultValue = "USER") String userRole) {
+            @RequestHeader(value = "X-User-Role", defaultValue = "IT_SUPPORT") String userRole) {
 
-        // Role-based filtering (Gateway already validated the role)
-        if ("USER".equals(userRole)) {
+        if ("IT_SUPPORT".equals(userRole)) {
             return ResponseEntity.ok(machineService.getMachinesByUser(userId));
-        } else {
-            return ResponseEntity.ok(machineService.getAllMachines());
         }
+        return ResponseEntity.ok(machineService.getAllMachines());
     }
 
     @GetMapping("/{computerName}")

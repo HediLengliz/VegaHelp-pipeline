@@ -42,6 +42,8 @@ public class BitLockerMachineService {
                 .adUsername(request.getAdUsername())
                 .status(BitlockerStatus.UNKNOWN)
                 .notes(request.getNotes())
+                .companyId(request.getCompanyId())
+                .superOpsAssetId(request.getSuperOpsAssetId())
                 .createdBy(createdBy)
                 .build();
 
@@ -68,11 +70,7 @@ public class BitLockerMachineService {
         return BitLockerMachineResponse.fromEntity(machine);
     }
 
-    /**
-     * Enable BitLocker on a machine.
-     * Strategy: Try MS Graph/Intune first, fall back to SuperOps script execution.
-     * Updates local DB status regardless of remote execution result.
-     */
+    /** Enable BitLocker: try MS Graph first, fall back to SuperOps script. */
     @Transactional
     public BitLockerMachineResponse enableBitLocker(String computerName, String updatedBy) {
         BitLockerMachine machine = machineRepository.findByComputerName(computerName)
@@ -89,17 +87,27 @@ public class BitLockerMachineService {
         boolean remoteSuccess = false;
         String source = "none";
 
-        // Strategy 1: Try MS Graph / Intune
-        if (msGraphClient.isEnabled()) {
+        // Try per-company Intune sync (forces device to apply BitLocker policies)
+        if (machine.getCompanyId() != null && !machine.getCompanyId().isBlank()) {
+            try {
+                remoteSuccess = msGraphClient.syncDeviceForCompany(computerName, machine.getCompanyId());
+                if (remoteSuccess) source = "Intune-CompanySync";
+            } catch (Exception e) {
+                log.warn("Per-company Intune sync failed for {}: {}", computerName, e.getMessage());
+            }
+        }
+
+        // Fallback: default tenant MS Graph
+        if (!remoteSuccess && msGraphClient.isEnabled()) {
             try {
                 remoteSuccess = msGraphClient.triggerBitLockerAction(computerName, "enable");
                 if (remoteSuccess) source = "MS-Graph-Intune";
             } catch (Exception e) {
-                log.warn("MS Graph enable failed for {}, trying SuperOps: {}", computerName, e.getMessage());
+                log.warn("MS Graph enable failed for {}: {}", computerName, e.getMessage());
             }
         }
 
-        // Strategy 2: Fall back to SuperOps script
+        // Fallback: SuperOps script
         if (!remoteSuccess && superOpsClient.isEnabled()) {
             ScriptExecutionResponse result = superOpsClient.enableBitLocker(computerName, "C:");
             remoteSuccess = result.isSuccess();
@@ -111,13 +119,13 @@ public class BitLockerMachineService {
             }
         }
 
+        // Mark as enabled optimistically — status will be corrected on next live check
+        machine.markAsEnabled("XtsAes256");
+
         if (remoteSuccess) {
-            machine.markAsEnabled("XtsAes256");
             log.info("BitLocker ENABLED for machine={} via {} by {}", computerName, source, updatedBy);
         } else {
-            // Mark as enabled in DB anyway (optimistic) — status will be corrected on next live check
-            machine.markAsEnabled("XtsAes256");
-            log.warn("BitLocker enable command sent for machine={} but no remote confirmation (marked enabled optimistically)", computerName);
+            log.warn("No remote confirmation for machine={} — marked enabled optimistically", computerName);
             auditService.logAction(AuditAction.BITLOCKER_ENABLE_FAILED, computerName,
                     updatedBy, updatedBy, null, false, 0,
                     "No remote execution backend available", "Marked enabled optimistically", null);
@@ -128,11 +136,7 @@ public class BitLockerMachineService {
         return BitLockerMachineResponse.fromEntity(machine);
     }
 
-    /**
-     * Disable BitLocker on a machine.
-     * Strategy: Try SuperOps script first (Intune doesn't support direct disable),
-     * then fall back to optimistic DB update.
-     */
+    /** Disable BitLocker: uses SuperOps script (Intune doesn't support direct disable). */
     @Transactional
     public BitLockerMachineResponse disableBitLocker(String computerName, String updatedBy) {
         BitLockerMachine machine = machineRepository.findByComputerName(computerName)
@@ -148,7 +152,6 @@ public class BitLockerMachineService {
 
         boolean remoteSuccess = false;
 
-        // SuperOps is the primary path for disabling (Intune doesn't support direct disable)
         if (superOpsClient.isEnabled()) {
             ScriptExecutionResponse result = superOpsClient.disableBitLocker(computerName, "C:");
             remoteSuccess = result.isSuccess();
@@ -173,12 +176,26 @@ public class BitLockerMachineService {
         return BitLockerMachineResponse.fromEntity(machine);
     }
 
-    /**
-     * Get live BitLocker status from remote sources (MS Graph + SuperOps).
-     * Falls back to cached DB status if both are unavailable.
-     */
+    /** Get live BitLocker status: per-company Intune → default MS Graph → SuperOps → DB cache. */
     public Map<String, Object> getLiveStatus(String computerName) {
-        // Strategy 1: Try MS Graph / Intune for device encryption state
+        // Try per-company Intune first
+        var machineOpt = machineRepository.findByComputerName(computerName);
+        if (machineOpt.isPresent() && machineOpt.get().getCompanyId() != null) {
+            try {
+                Map<String, Object> companyStatus = msGraphClient.getEncryptionStatusForCompany(
+                        computerName, machineOpt.get().getCompanyId());
+                if (Boolean.TRUE.equals(companyStatus.get("success"))) {
+                    auditService.logAction(AuditAction.BITLOCKER_STATUS_CHECK, computerName,
+                            "system", "System", null, true, 0,
+                            null, "Live status from company Intune", null);
+                    return companyStatus;
+                }
+            } catch (Exception e) {
+                log.debug("Per-company Intune status failed for {}: {}", computerName, e.getMessage());
+            }
+        }
+
+        // Fallback: default tenant MS Graph
         if (msGraphClient.isEnabled()) {
             try {
                 Map<String, Object> graphStatus = msGraphClient.getEncryptionStatus(computerName);
@@ -193,7 +210,6 @@ public class BitLockerMachineService {
             }
         }
 
-        // Strategy 2: Try SuperOps script for live status
         if (superOpsClient.isEnabled()) {
             try {
                 ScriptExecutionResponse result = superOpsClient.getBitLockerStatus(computerName, null);
@@ -211,7 +227,6 @@ public class BitLockerMachineService {
             }
         }
 
-        // Strategy 3: Fall back to cached DB status
         return machineRepository.findByComputerName(computerName)
                 .map(machine -> Map.<String, Object>of(
                         "computerName", computerName,
@@ -232,9 +247,5 @@ public class BitLockerMachineService {
                 .orElseThrow(() -> new IllegalArgumentException("Machine not found: " + computerName));
         machineRepository.delete(machine);
         log.info("Deleted BitLocker machine: {}", computerName);
-    }
-
-    public long countByStatus(BitlockerStatus status) {
-        return machineRepository.countByStatus(status);
     }
 }

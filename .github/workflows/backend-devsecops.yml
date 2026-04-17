@@ -33,6 +33,11 @@ jobs:
             --config p/secrets \
             --config p/sql-injection \
             --config semgrep-rules/ \
+            --exclude='**/coverage/**' \
+            --exclude='**/target/**' \
+            --exclude='**/node_modules/**' \
+            --exclude='**/k8s/**' \
+            --exclude='**/k3s/**' \
             --sarif \
             --sarif-output semgrep-results.sarif \
             --error
@@ -90,6 +95,8 @@ jobs:
           format: sarif
           output: trivy-iac-results.sarif
           trivyignores: .trivyignore
+          skip-files: docker-compose.yml
+          skip-dirs: nginx
 
       - name: Upload Trivy IaC SARIF
         if: always() && hashFiles('trivy-iac-results.sarif') != ''

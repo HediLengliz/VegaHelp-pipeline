@@ -25,28 +25,28 @@
             <div class='fl pad1y space-right2'>
                 <span class="strong">0% </span>
                 <span class="quiet">Statements</span>
-                <span class='fraction'>0/18</span>
+                <span class='fraction'>0/23</span>
             </div>
         
             
             <div class='fl pad1y space-right2'>
                 <span class="strong">0% </span>
                 <span class="quiet">Branches</span>
-                <span class='fraction'>0/8</span>
+                <span class='fraction'>0/1</span>
             </div>
         
             
             <div class='fl pad1y space-right2'>
                 <span class="strong">0% </span>
                 <span class="quiet">Functions</span>
-                <span class='fraction'>0/4</span>
+                <span class='fraction'>0/1</span>
             </div>
         
             
             <div class='fl pad1y space-right2'>
                 <span class="strong">0% </span>
                 <span class="quiet">Lines</span>
-                <span class='fraction'>0/15</span>
+                <span class='fraction'>0/23</span>
             </div>
         
             
@@ -92,64 +92,64 @@
 <a name='L27'></a><a href='#L27'>27</a>
 <a name='L28'></a><a href='#L28'>28</a>
 <a name='L29'></a><a href='#L29'>29</a>
-<a name='L30'></a><a href='#L30'>30</a></td><td class="line-coverage quiet"><span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
+<a name='L30'></a><a href='#L30'>30</a></td><td class="line-coverage quiet"><span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-no">&nbsp;</span>
 <span class="cline-any cline-neutral">&nbsp;</span>
-<span class="cline-any cline-neutral">&nbsp;</span></td><td class="text"><pre class="prettyprint lang-js">import React, { useState, useEffect } from "react";
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-no">&nbsp;</span>
+<span class="cline-any cline-neutral">&nbsp;</span></td><td class="text"><pre class="prettyprint lang-js"><span class="cstat-no" title="statement not covered" >import React, { useState, useEffect } from "react";<span class="fstat-no" title="function not covered" ><span class="branch-0 cbranch-no" title="branch not covered" ></span></span></span>
 &nbsp;
-const DEFAULT_DURATION = <span class="cstat-no" title="statement not covered" >1200;</span>
+<span class="cstat-no" title="statement not covered" >const DEFAULT_DURATION = 1200;</span>
 &nbsp;
-export function <span class="fstat-no" title="function not covered" >AnimatedCounter({</span> value = <span class="branch-0 cbranch-no" title="branch not covered" >0, d</span>uration = <span class="branch-0 cbranch-no" title="branch not covered" >DEFAULT_DURATION }) {</span>
-  const [count, <span class="cstat-no" title="statement not covered" >setCount] = useState(0);</span>
+<span class="cstat-no" title="statement not covered" >export function AnimatedCounter({ value = 0, duration = DEFAULT_DURATION }) {</span>
+<span class="cstat-no" title="statement not covered" >  const [count, setCount] = useState(0);</span>
 &nbsp;
-<span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >  useEffect(() =&gt; {</span></span>
+<span class="cstat-no" title="statement not covered" >  useEffect(() =&gt; {</span>
 <span class="cstat-no" title="statement not covered" >    if (!value) {</span>
 <span class="cstat-no" title="statement not covered" >      setCount(0);</span>
 <span class="cstat-no" title="statement not covered" >      return;</span>
-    }
+<span class="cstat-no" title="statement not covered" >    }</span>
 &nbsp;
-    let start;
-    let raf;
-    const <span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >step = (t</span>s) =&gt; {</span>
-<span class="cstat-no" title="statement not covered" >      if (!start) <span class="cstat-no" title="statement not covered" >start = ts;</span></span>
-      const progress = <span class="cstat-no" title="statement not covered" >Math.min((ts - start) / duration, 1);</span>
-      const ease = <span class="cstat-no" title="statement not covered" >1 - Math.pow(1 - progress, 4);</span>
+<span class="cstat-no" title="statement not covered" >    let start;</span>
+<span class="cstat-no" title="statement not covered" >    let raf;</span>
+<span class="cstat-no" title="statement not covered" >    const step = (ts) =&gt; {</span>
+<span class="cstat-no" title="statement not covered" >      if (!start) start = ts;</span>
+<span class="cstat-no" title="statement not covered" >      const progress = Math.min((ts - start) / duration, 1);</span>
+<span class="cstat-no" title="statement not covered" >      const ease = 1 - Math.pow(1 - progress, 4);</span>
 <span class="cstat-no" title="statement not covered" >      setCount(Math.floor(ease * value));</span>
-<span class="cstat-no" title="statement not covered" >      if (progress &lt; 1) <span class="cstat-no" title="statement not covered" >raf = requestAnimationFrame(step);</span></span>
-    };
+<span class="cstat-no" title="statement not covered" >      if (progress &lt; 1) raf = requestAnimationFrame(step);</span>
+<span class="cstat-no" title="statement not covered" >    };</span>
 &nbsp;
 <span class="cstat-no" title="statement not covered" >    raf = requestAnimationFrame(step);</span>
-<span class="cstat-no" title="statement not covered" ><span class="fstat-no" title="function not covered" >    return () =&gt; <span class="cstat-no" title="statement not covered" >c</span>ancelAnimationFrame(raf);</span></span>
-  }, [value, duration]);
+<span class="cstat-no" title="statement not covered" >    return () =&gt; cancelAnimationFrame(raf);</span>
+<span class="cstat-no" title="statement not covered" >  }, [value, duration]);</span>
 &nbsp;
 <span class="cstat-no" title="statement not covered" >  return &lt;span&gt;{count}&lt;/span&gt;;</span>
-}
+<span class="cstat-no" title="statement not covered" >}</span>
 &nbsp;</pre></td></tr></table></pre>
 
                 <div class='push'></div><!-- for sticky footer -->
@@ -157,7 +157,7 @@ export function <span class="fstat-no" title="function not covered" >AnimatedCou
             <div class='footer quiet pad2 space-top1 center small'>
                 Code coverage generated by
                 <a href="https://istanbul.js.org/" target="_blank" rel="noopener noreferrer">istanbul</a>
-                at 2026-04-02T15:58:00.960Z
+                at 2026-04-17T00:30:32.754Z
             </div>
         <script src="../../../prettify.js"></script>
         <script>

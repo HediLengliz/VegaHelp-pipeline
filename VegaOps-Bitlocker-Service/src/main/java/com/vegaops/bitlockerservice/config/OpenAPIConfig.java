@@ -37,8 +37,9 @@ public class OpenAPIConfig {
                                 All endpoints are secured via the API Gateway (JWT/OAuth2).
 
                                 ### Required Roles
-                                - `IT_ADMIN` - Full access to BitLocker operations
-                                - `SUPER_ADMIN` - Administrative access
+                                - `IT_SUPPORT` - Standard BitLocker operations
+                                - `ADMIN` - Full access to BitLocker operations
+                                - `SUPERADMIN` - Administrative access
                                 """)
                         .version("1.0.0")
                         .contact(new Contact()

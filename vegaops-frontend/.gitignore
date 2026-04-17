@@ -11,6 +11,7 @@ package-lock.json
 yarn.lock
 
 node_modules
+coverage
 dist
 dist-ssr
 *.local

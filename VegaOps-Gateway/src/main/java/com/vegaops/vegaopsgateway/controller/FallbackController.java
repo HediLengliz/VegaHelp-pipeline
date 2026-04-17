@@ -2,6 +2,7 @@ package com.vegaops.vegaopsgateway.controller;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -13,32 +14,32 @@ import java.util.Map;
 @RequestMapping("/fallback")
 public class FallbackController {
 
-    @RequestMapping("/identity")
+    @GetMapping("/identity")
     public ResponseEntity<Map<String, Object>> identityFallback() {
         return buildFallbackResponse("Identity Service");
     }
 
-    @RequestMapping("/asset")
+    @GetMapping("/asset")
     public ResponseEntity<Map<String, Object>> assetFallback() {
         return buildFallbackResponse("Asset Service");
     }
 
-    @RequestMapping("/bitlocker")
+    @GetMapping("/bitlocker")
     public ResponseEntity<Map<String, Object>> bitlockerFallback() {
         return buildFallbackResponse("Bitlocker Service");
     }
 
-    @RequestMapping("/ticket")
+    @GetMapping("/ticket")
     public ResponseEntity<Map<String, Object>> ticketFallback() {
         return buildFallbackResponse("Ticket Service");
     }
 
-    @RequestMapping("/audit")
+    @GetMapping("/audit")
     public ResponseEntity<Map<String, Object>> auditFallback() {
         return buildFallbackResponse("Audit Service");
     }
 
-    @RequestMapping("/user")
+    @GetMapping("/user")
     public ResponseEntity<Map<String, Object>> userFallback() {
         return buildFallbackResponse("User Service");
     }

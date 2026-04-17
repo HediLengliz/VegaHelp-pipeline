@@ -64,6 +64,11 @@ spec:
       containers:
         - name: grafana
           image: grafana/grafana:11.3.1
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           ports: [{ containerPort: 3000 }]
           env:
             - name: GF_SECURITY_ADMIN_USER

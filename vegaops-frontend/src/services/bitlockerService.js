@@ -1,6 +1,6 @@
 import api from "./api";
 
-const BITLOCKER_API = "/assets/bitlocker";
+const BITLOCKER_API = "/bitlocker";
 
 export const bitlockerService = {
   // Get BitLocker recovery key by hostname (checks local DB first, then AD via SuperOps)

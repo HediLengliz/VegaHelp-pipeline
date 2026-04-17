@@ -30,6 +30,8 @@ public class BitLockerMachineResponse {
     private Integer encryptionPercentage;
     private String protectedVolume;
     private String notes;
+    private String companyId;
+    private String superOpsAssetId;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     private String createdBy;
@@ -51,6 +53,8 @@ public class BitLockerMachineResponse {
                 .encryptionPercentage(machine.getEncryptionPercentage())
                 .protectedVolume(machine.getProtectedVolume())
                 .notes(machine.getNotes())
+                .companyId(machine.getCompanyId())
+                .superOpsAssetId(machine.getSuperOpsAssetId())
                 .createdAt(machine.getCreatedAt())
                 .updatedAt(machine.getUpdatedAt())
                 .createdBy(machine.getCreatedBy())
