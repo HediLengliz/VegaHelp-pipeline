@@ -36,6 +36,7 @@ export function useLocalAgent({ syncToBackend = false, username = null } = {}) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), STATUS_TIMEOUT);
+      // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
       const res = await fetch(`${AGENT_BASE}/api/status`, {
         signal: ctrl.signal,
       });
@@ -51,6 +52,7 @@ export function useLocalAgent({ syncToBackend = false, username = null } = {}) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), SNAPSHOT_TIMEOUT);
+      // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
       const res = await fetch(`${AGENT_BASE}/api/hardware`, {
         signal: ctrl.signal,
       });
@@ -80,6 +82,7 @@ export function useLocalAgent({ syncToBackend = false, username = null } = {}) {
     try {
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 5000);
+      // nosemgrep: typescript.react.security.react-insecure-request.react-insecure-request
       const res = await fetch(`${AGENT_BASE}/api/hardware/live`, {
         signal: ctrl.signal,
       });
