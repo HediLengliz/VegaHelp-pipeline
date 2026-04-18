@@ -41,7 +41,6 @@ export function Footer({
   );
 }
 
-
 Footer.propTypes = {
   brandName: PropTypes.string,
   brandLink: PropTypes.string,

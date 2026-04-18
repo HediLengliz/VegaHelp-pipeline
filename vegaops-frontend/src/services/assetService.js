@@ -162,32 +162,23 @@ export const assetService = {
 
   // BITLOCKER — routed through /bitlocker/** gateway route to BitLocker Service
   getBitlockerKeyByAssetId: async (assetId, reason) => {
-    const response = await api.get(
-      `/bitlocker/keys/asset/${assetId}`,
-      {
-        params: { reason },
-      },
-    );
+    const response = await api.get(`/bitlocker/keys/asset/${assetId}`, {
+      params: { reason },
+    });
     return response.data;
   },
 
   getBitlockerKeyByTag: async (assetTag, reason) => {
-    const response = await api.get(
-      `/bitlocker/keys/tag/${assetTag}`,
-      {
-        params: { reason },
-      },
-    );
+    const response = await api.get(`/bitlocker/keys/tag/${assetTag}`, {
+      params: { reason },
+    });
     return response.data;
   },
 
   getBitlockerKeyByHostname: async (hostname, reason) => {
-    const response = await api.get(
-      `/bitlocker/keys/hostname/${hostname}`,
-      {
-        params: { reason },
-      },
-    );
+    const response = await api.get(`/bitlocker/keys/hostname/${hostname}`, {
+      params: { reason },
+    });
     return response.data;
   },
 

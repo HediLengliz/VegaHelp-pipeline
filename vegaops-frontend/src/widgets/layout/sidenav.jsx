@@ -233,7 +233,6 @@ export function Sidenav({
   );
 }
 
-
 Sidenav.propTypes = {
   brandImg: PropTypes.string,
   brandName: PropTypes.string,

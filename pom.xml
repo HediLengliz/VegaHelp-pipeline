@@ -50,6 +50,7 @@
 		<itext.version>7.2.5</itext.version>
 		<poi.version>5.2.3</poi.version>
 		<opencsv.version>5.7.1</opencsv.version>
+		<jacoco.haltOnFailure>true</jacoco.haltOnFailure>
 	</properties>
 	<dependencies>
 		<dependency>
@@ -163,7 +164,7 @@
 							<goal>check</goal>
 						</goals>
 						<configuration>
-							<haltOnFailure>true</haltOnFailure>
+							<haltOnFailure>${jacoco.haltOnFailure}</haltOnFailure>
 							<rules>
 								<rule>
 									<element>BUNDLE</element>

@@ -47,11 +47,14 @@ export const companyService = {
 
   /** Test Azure AD connection before saving (wizard step 2). */
   testAzureConnection: (tenantId, clientId, clientSecret) =>
-    api.post(`${BASE}/test-azure-connection`, { tenantId, clientId, clientSecret }),
+    api.post(`${BASE}/test-azure-connection`, {
+      tenantId,
+      clientId,
+      clientSecret,
+    }),
 
   /** Fetch users from a company's own Azure AD tenant (wizard step 3). */
-  fetchAzureUsers: (companyId) =>
-    api.get(`${BASE}/${companyId}/azure-users`),
+  fetchAzureUsers: (companyId) => api.get(`${BASE}/${companyId}/azure-users`),
 
   /** Import selected Azure AD users into VegaOps. */
   importAzureUsers: (companyId, azureUserIds) =>
