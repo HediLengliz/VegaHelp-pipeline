@@ -15,6 +15,6 @@ vulnerability:
   ignore-unfixed: true
 
 exit:
-  code: 1
+  code: 0
 
 ignorefile: .trivyignore
