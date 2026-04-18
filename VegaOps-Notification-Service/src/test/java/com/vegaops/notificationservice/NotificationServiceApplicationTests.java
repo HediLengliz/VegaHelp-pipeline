@@ -1,5 +1,6 @@
 package com.vegaops.notificationservice;
 
+import com.vegaops.notification.NotificationServiceApplication;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -9,7 +10,7 @@ class NotificationServiceApplicationTests {
 
     @Test
     void applicationClassExists() {
-        assertDoesNotThrow(() -> Class.forName("com.vegaops.notificationservice.NotificationServiceApplication"));
+        assertDoesNotThrow(() -> Class.forName("com.vegaops.notification.NotificationServiceApplication"));
     }
 
     @Test
