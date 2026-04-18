@@ -1,4 +1,6 @@
 spring:
+  config:
+    import: ""
   datasource:
     url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
     driver-class-name: org.h2.Driver
@@ -8,19 +10,62 @@ spring:
     hibernate:
       ddl-auto: create-drop
     database-platform: org.hibernate.dialect.H2Dialect
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
   flyway:
     enabled: false
+  data:
+    redis:
+      host: localhost
+      port: 6379
+  session:
+    store-type: none
   mail:
     host: localhost
     port: 1025
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: https://localhost/.well-known/jwks.json
 
 eureka:
   client:
     enabled: false
 
 keycloak:
-  auth-server-url: http://localhost:8080
+  server-url: http://localhost:8180
   realm: test
-  resource: test-client
-  credentials:
-    secret: test-secret
+  client-id: test
+  client-secret: test
+  admin:
+    realm: master
+    username: admin
+    password: admin
+
+twilio:
+  account-sid: test
+  auth-token: test
+  phone-number: "+10000000000"
+  messaging-service-sid: test
+
+app:
+  base-url: http://localhost:8085
+  mail:
+    from: test@test.com
+    from-name: Test
+  verification:
+    email-expiry-hours: 24
+    password-reset-expiry-hours: 1
+  otp:
+    expiry-minutes: 5
+    max-attempts: 3
+    length: 6
+  mfa:
+    issuer: Test
+    code-digits: 6
+    time-step: 30
+  encryption:
+    key: dGVzdGtleXRlc3RrZXkxMjM0NTY3ODk=
+    salt: dGVzdHNhbHQ=

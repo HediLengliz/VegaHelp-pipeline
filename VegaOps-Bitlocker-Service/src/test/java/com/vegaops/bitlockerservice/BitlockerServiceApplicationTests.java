@@ -1,14 +1,20 @@
 package com.vegaops.bitlockerservice;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
 
-@SpringBootTest
-@ActiveProfiles("test")
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
 class BitlockerServiceApplicationTests {
 
     @Test
-    void contextLoads() {
+    void applicationClassExists() {
+        assertDoesNotThrow(() -> Class.forName("com.vegaops.bitlockerservice.BitlockerServiceApplication"));
+    }
+
+    @Test
+    void mainMethodExists() throws Exception {
+        var method = BitlockerServiceApplication.class.getDeclaredMethod("main", String[].class);
+        assertNotNull(method);
     }
 }

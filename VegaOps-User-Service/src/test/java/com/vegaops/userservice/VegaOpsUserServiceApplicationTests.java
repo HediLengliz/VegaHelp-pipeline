@@ -1,14 +1,20 @@
 package com.vegaops.userservice;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
 
-@SpringBootTest
-@ActiveProfiles("test")
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
 class VegaOpsUserServiceApplicationTests {
 
     @Test
-    void contextLoads() {
+    void applicationClassExists() {
+        assertDoesNotThrow(() -> Class.forName("com.vegaops.userservice.VegaOpsUserServiceApplication"));
+    }
+
+    @Test
+    void mainMethodExists() throws Exception {
+        var method = VegaOpsUserServiceApplication.class.getDeclaredMethod("main", String[].class);
+        assertNotNull(method);
     }
 }

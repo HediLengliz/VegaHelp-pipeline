@@ -2,16 +2,24 @@ spring:
   config:
     import: ""
   datasource:
-    url: jdbc:h2:mem:testdb
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
     driver-class-name: org.h2.Driver
     username: sa
-    password: ""
+    password:
   jpa:
     hibernate:
       ddl-auto: create-drop
     database-platform: org.hibernate.dialect.H2Dialect
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
   flyway:
     enabled: false
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: https://localhost/.well-known/jwks.json
 
 eureka:
   client:
@@ -20,3 +28,21 @@ eureka:
 integration:
   superops:
     enabled: false
+    api-url: http://localhost
+    api-key: test
+    subdomain: test
+    dc-asset-id: "0"
+    timeout: 5
+    scripts:
+      get-bitlocker-key: "0"
+      get-bitlocker-status: "0"
+      enable-bitlocker: "0"
+      disable-bitlocker: "0"
+    rmm:
+      enabled: false
+      portal-url: http://localhost
+      app-token: test
+      csrf-token: test
+      cookie-expiry: "2099-01-01"
+  identity:
+    url: http://localhost:8081

@@ -1,4 +1,6 @@
 spring:
+  config:
+    import: ""
   datasource:
     url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
     driver-class-name: org.h2.Driver
@@ -8,18 +10,51 @@ spring:
     hibernate:
       ddl-auto: create-drop
     database-platform: org.hibernate.dialect.H2Dialect
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
   flyway:
     enabled: false
-  kafka:
-    bootstrap-servers: localhost:9092
+  data:
+    redis:
+      host: localhost
+      port: 6379
   elasticsearch:
     uris: http://localhost:9200
+  kafka:
+    bootstrap-servers: localhost:9092
+    listener:
+      missing-topics-fatal: false
+  mail:
+    host: localhost
+    port: 1025
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: https://localhost/.well-known/jwks.json
 
 eureka:
   client:
     enabled: false
 
-superops:
-  api:
-    key: test-key
-    base-url: http://localhost:8080
+services:
+  identity-url: http://localhost:8081
+
+integration:
+  superops:
+    enabled: false
+    api-url: http://localhost
+    api-key: test
+    subdomain: test
+    client-id: "0"
+    timeout: 5
+    sync-interval-ms: 999999999
+    full-sync-interval-ms: 999999999
+
+spring.autoconfigure.exclude:
+  - org.springframework.boot.autoconfigure.elasticsearch.ElasticsearchClientAutoConfiguration
+  - org.springframework.boot.autoconfigure.elasticsearch.ElasticsearchRestClientAutoConfiguration
+  - org.springframework.boot.autoconfigure.data.elasticsearch.ElasticsearchDataAutoConfiguration
+  - org.springframework.boot.autoconfigure.data.elasticsearch.ElasticsearchRepositoriesAutoConfiguration
+  - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
