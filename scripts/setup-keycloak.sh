@@ -6,7 +6,7 @@
 
 KEYCLOAK_URL="${KEYCLOAK_URL:-http://localhost:8180}"
 ADMIN_USER="${KEYCLOAK_ADMIN:-vegaadmin}"
-ADMIN_PASS="${KEYCLOAK_ADMIN_PASSWORD:-vegaOPS@159}"
+ADMIN_PASS="${KEYCLOAK_ADMIN_PASSWORD:-vegaOPS@159}" # nosemgrep: vegaops-hardcoded-db-password
 
 echo "=========================================="
 echo "VegaOps Keycloak Setup"

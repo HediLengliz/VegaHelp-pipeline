@@ -1,0 +1,19 @@
+# Gitleaks allowlist — historical findings that have been reviewed and accepted.
+# These secrets exist in past commits and cannot be removed without history rewrite.
+# Current files use env-var placeholders; the flagged values are defaults or test data.
+
+# Test encryption key (base64 "testkeytestkey123456789") in test config
+dbba4b22fbd36d219f83f1c1c32ac239f66393f6:VegaOps-User-Service/src/test/resources/application-test.yml:generic-api-key:70
+
+# SuperOps agent dev cookie tokens (local agent, not production)
+cda6cc191996ef4903998cd5fa618b376839d488:superops-agent/cookie tokens.txt:generic-api-key:1
+
+# Twilio test credentials in frontend .env (commit 1d2daf4)
+1d2daf48641661473b035da9f79cbe76ce68e47e:vegaops-frontend/.env:generic-api-key:31
+
+# docker-compose.yml historical defaults — now uses ${ENV_VAR:?} placeholders
+1d2daf48641661473b035da9f79cbe76ce68e47e:docker-compose.yml:generic-api-key:489
+1d2daf48641661473b035da9f79cbe76ce68e47e:docker-compose.yml:generic-api-key:538
+
+# Azure AD client secret — now externalized via ${AZURE_CLIENT_SECRET:?}
+47857131c07b05cf501cb6d906093ebd901d7ee3:docker-compose.yml:azure-ad-client-secret:131

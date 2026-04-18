@@ -20,6 +20,14 @@ build/
 # Documentation
 docs/
 *.md
+*.MD
+
+# Semgrep rules (contain pattern literals, not real secrets)
+semgrep-rules/
+
+# Local agents (intentional localhost HTTP servers)
+superops-agent/
+vegaops-device-agent/
 
 # Binary and archive files
 *.jar
