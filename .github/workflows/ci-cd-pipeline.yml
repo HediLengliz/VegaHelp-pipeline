@@ -205,14 +205,14 @@ jobs:
             --config p/secrets
             --config p/sql-injection
             --config semgrep-rules/
-            --exclude='**/coverage/**'
-            --exclude='**/target/**'
-            --exclude='**/node_modules/**'
-            --exclude='**/k8s/**'
-            --exclude='**/k3s/**'
-            --exclude='**/nginx/**'
-            --exclude='docker-compose.yml'
-            --exclude='vegaops-frontend/**'
+            --exclude=**/coverage/**
+            --exclude=**/target/**
+            --exclude=**/node_modules/**
+            --exclude=**/k8s/**
+            --exclude=**/k3s/**
+            --exclude=**/nginx/**
+            --exclude=docker-compose.yml
+            --exclude=vegaops-frontend/**
             --sarif
             --sarif-output semgrep-backend-results.sarif
             --error
